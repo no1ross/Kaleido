@@ -1,9 +1,10 @@
 namespace Kaleido.Registry;
 
 /// <summary>
-/// The central registry's view of every processor and query source (#553). The registry serves a
-/// caller-filtered view at <c>GET /registry</c>; participants hydrate a full copy and filter it for
-/// in-host consumers such as MCP. Each service version's status is a separate document,
+/// A registry view of published processors and query sources (#553, #632). The central authority serves
+/// a caller-filtered aggregate at <c>GET /registry</c>; each service serves only its own version at
+/// <c>GET /{service}/{version}/registry</c>. Central participants hydrate a full copy for in-host
+/// readers such as MCP. Each centrally registered service version's status is a separate document,
 /// <see cref="KaleidoRegistryStatus"/>.
 /// </summary>
 /// <remarks>
@@ -14,7 +15,7 @@ namespace Kaleido.Registry;
 public record KaleidoRegistry
 {
     /// <summary>
-    /// The processors published by the central registry, across every registered service version.
+    /// The processors in this view: one service version locally or all registered versions centrally.
     /// </summary>
     public IReadOnlyCollection<ProcessRegistryItem> Processes { get; init; }
         = [];
@@ -50,7 +51,7 @@ public record KaleidoRegistry
     public bool IsPartial { get; init; }
 
     /// <summary>
-    /// UTC timestamp of the central registry's view. When served from a cache, it reflects the age
+    /// UTC timestamp of this registry view. When served from a cache, it reflects the age
     /// of the underlying data — not the time it was sent.
     /// </summary>
     public DateTimeOffset GeneratedAt { get; init; }

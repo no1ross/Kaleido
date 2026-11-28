@@ -1,0 +1,3 @@
+# Kaleido.Clients
+
+A transport-neutral package bundle for libraries that reference [`Kaleido.Process.Client`](../../../Capabilities/Process/Kaleido.Process.Client/README.md), [`Kaleido.Queryable.Client`](../../../Capabilities/Queryable/Kaleido.Queryable.Client/README.md) and [`Kaleido.Registry.Client`](../../../Capabilities/Registry/Kaleido.Registry.Client/README.md) contracts. This bundle has no runtime code, gateway configuration, client registration or automatic Registry participation. A service selects its transport, such as [`Kaleido.Clients.Http`](../Kaleido.Clients.Http/README.md), when it composes its host; a library can stay independent of that choice.

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Composed Process, Queryable and Registry HTTP clients over one gateway pipeline.</Description>
+		<PackageTags>kaleido;clients;http;composition</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Kaleido.Clients\Kaleido.Clients.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Http.Client\Kaleido.Process.Http.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Http.Client\Kaleido.Queryable.Http.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Http.Client\Kaleido.Registry.Http.Client.csproj" />
+	</ItemGroup>
+</Project>

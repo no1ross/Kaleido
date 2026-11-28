@@ -15,7 +15,7 @@ builder.Services.AddKaleido(builder.Configuration, new()
     ServiceVersion = "3",
     Assemblies = [typeof(Program).Assembly],
 })
-    .AddHosting()
+    .AddCapabilities()
     .AddSqliteProviders("orders");
 
 // After building the host, before processing requests:

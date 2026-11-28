@@ -23,6 +23,24 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
         return builder;
     }
 
+    /// <summary>Installs version-pinned local discovery without registering with the central Registry.</summary>
+    /// <param name="builder">The configured Kaleido builder.</param>
+    /// <param name="options">Shared gateway settings; configuration overrides supplied values.</param>
+    /// <returns>The same builder.</returns>
+    public static IKaleidoBuilder AddLocalRegistryHttpClient(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.AddRegistryHttpClient(options);
+        if (!builder.Services.Any(x => x.ServiceType == typeof(ICentralRegistrySource)))
+        {
+            builder.Services.TryAddSingleton(TimeProvider.System);
+            builder.Services.TryAddSingleton<IKaleidoTransportSelector, KaleidoTransportSelector>();
+            builder.Services.TryAddScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryTargetResolver>();
+        }
+
+        return builder;
+    }
+
     /// <summary>Explicitly opts a service into Registry hydration and HTTP publication/heartbeat when it has callable capabilities.</summary>
     /// <param name="builder">The host builder.</param>
     /// <param name="options">Gateway client settings from code; configuration overrides them.</param>

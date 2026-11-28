@@ -35,6 +35,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
                 new QueryableRegistryItem
                 {
                     ServiceName = "code-sets",
+                    ServiceVersion = "3",
                     Name = "CodeSetSource",
                     Bindings = new RegistryTransportBindings
                     {
@@ -155,7 +156,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         var metadata = new Mock<IKaleidoLocalCapabilities>();
         metadata.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
         {
-            Queryables = [new QueryableRegistryItem { Name = "CodeSetSource", ServiceName = "code-sets" }],
+            Queryables = [new QueryableRegistryItem { Name = "CodeSetSource", ServiceName = "code-sets", ServiceVersion = "3" }],
         });
         var sut = CreateSut(contributions: [metadata.Object]);
 
@@ -172,7 +173,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         var metadata = new Mock<IKaleidoLocalCapabilities>();
         metadata.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
         {
-            Queryables = [new QueryableRegistryItem { Name = "CodeSetSource", ServiceName = "code-sets" }],
+            Queryables = [new QueryableRegistryItem { Name = "CodeSetSource", ServiceName = "code-sets", ServiceVersion = "3" }],
         });
         var transport = new Mock<IQueryableRegistryBindingContributor>();
         transport.Setup(x => x.Bind(It.IsAny<QueryableRegistryItem>(), It.IsAny<KaleidoServiceOptions>()))
@@ -222,7 +223,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         var processes = new Mock<IKaleidoLocalCapabilities>();
         processes.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
         {
-            Processes = [new ProcessRegistryItem { ServiceName = "code-sets", Name = "code-sets" }],
+            Processes = [new ProcessRegistryItem { ServiceName = "code-sets", ServiceVersion = "3", Name = "code-sets" }],
         });
         var sut = CreateSut(contributions: [local.Object, processes.Object]);
 

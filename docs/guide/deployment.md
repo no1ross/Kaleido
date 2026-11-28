@@ -28,8 +28,10 @@ flowchart LR
 
 The gateway maps `/{service}/{version}` to the host pool of that version; one service host maps
 only its own version. Deploy each gateway mapping with its version and keep the older mapping
-while its processes still need to run. The registry publishes logical routes and status, never
-instance addresses ([ADR 0040](../decisions/0040-central-registry-only-and-versioned-routes.md)).
+while its processes still need to run. A capability service serves `/{service}/{version}/registry`
+for that version even without a central Registry; a local-mode outbound client knows the target version
+and follows only its published bindings through the gateway. When present, the central authority
+publishes logical routes and status across services, never instance addresses ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)).
 
 | Concern | How it stays correct |
 | --- | --- |

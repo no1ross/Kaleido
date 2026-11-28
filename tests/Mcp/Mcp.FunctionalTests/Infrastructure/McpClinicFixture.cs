@@ -202,7 +202,7 @@ public class McpClinicFixture : IAsyncLifetime
                                 && type.Namespace != WardNamespace
                                 && (withWard || type.Namespace != HandOffNamespace),
                         })
-                            .AddHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
+                            .AddCapabilities(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
                             .AddInMemoryProviders()
                             .AddHttp()
                             .AddProcessHttpBindings()
@@ -297,7 +297,7 @@ public class McpClinicFixture : IAsyncLifetime
                         Assemblies = [typeof(McpClinicFixture).Assembly],
                         TypeFilter = type => type.Namespace == WardNamespace,
                     })
-                        .AddHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+                        .AddCapabilities(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None })
                         .AddInMemoryProviders()
                         .AddHttp()
                         .AddProcessHttpBindings()

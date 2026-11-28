@@ -48,13 +48,17 @@ internal sealed partial class KaleidoRegistryService(
     // The snapshot carries its revision, computed once when it was built (#553): readers are served it
     // as it is, however many check it.
     public Task<KaleidoRegistry> GetUnfilteredAsync(CancellationToken cancellationToken) =>
-        SnapshotAsync(refresh: false, cancellationToken);
+        SnapshotAsync(source, refresh: false, cancellationToken);
 
-    public async Task<KaleidoRegistry> GetForCallerAsync(
+    public Task<KaleidoRegistry> GetForCallerAsync(bool refresh, CancellationToken cancellationToken) =>
+        GetForCallerAsync(source, refresh, cancellationToken);
+
+    internal async Task<KaleidoRegistry> GetForCallerAsync(
+        IKaleidoRegistrySource selected,
         bool refresh,
         CancellationToken cancellationToken)
     {
-        var response = await SnapshotAsync(refresh, cancellationToken);
+        var response = await SnapshotAsync(selected, refresh, cancellationToken);
 
         // Scope the aggregate to the inbound caller's persona — capabilities the caller may not
         // invoke are omitted. The snapshot holds the unfiltered union; filtering is per-request.
@@ -77,15 +81,15 @@ internal sealed partial class KaleidoRegistryService(
     // A full registry (the control registry's, or a participant's copy of it, #553) is kept by its source in
     // memory, with a revision: readers take the latest hydrated copy, without a per-service snapshot or
     // downstream fan-out. A failed read keeps the source's last good copy, marked partial.
-    private async Task<KaleidoRegistry> SnapshotAsync(bool refresh, CancellationToken cancellationToken)
+    private async Task<KaleidoRegistry> SnapshotAsync(IKaleidoRegistrySource selected, bool refresh, CancellationToken cancellationToken)
     {
         if (refresh)
         {
-            await source.RefreshAsync(cancellationToken);
+            await selected.RefreshAsync(cancellationToken);
             LogRegistryRebuilt(logger);
         }
 
-        var full = await source.GetAsync(cancellationToken);
+        var full = await selected.GetAsync(cancellationToken);
         EnsureOneEntryProcessor([.. full.Processes]);
         var result = full with { IsPartial = full.Errors.Count > 0 || full.Missing.Count > 0 };
 

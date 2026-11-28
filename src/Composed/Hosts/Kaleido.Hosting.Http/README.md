@@ -1,19 +1,26 @@
 # Kaleido.Hosting.Http
 
-This HTTP host composition package provides the opt-in fluent endpoint surface `MapKaleido()` on an ASP.NET `IEndpointRouteBuilder`. It does **not** choose capabilities, a provider or Registry participation. It maps no routes by itself. Each explicit `IKaleidoHttpEndpointBuilder` extension delegates to its owning adapter: `MapProcess()` to Process.Http.Server's `MapProcessor()`, `MapQueryable()` to Queryable.Http.Server's `MapQueryable()`, and `MapCentralRegistry()` to Registry.Http.Server's `MapKaleidoControlRegistry()`. The returned interface carries one shared root route group, so later calls remain siblings rather than nesting their routes; conventions applied before or after selections reach only those Kaleido routes, not other host endpoints. If a host leaves the neutral authorization mode unspecified, it defaults to `Authenticated`: mapping requires a host authentication scheme, and an undeclared step refuses anonymous callers even without a host-wide `RequireAuthorization()` convention.
+`AddHttpHosting()` is the one registration call for an HTTP capability service after `AddKaleido(...)`. It calls neutral `AddCapabilities()`, shared `AddHttp()`, installs the local versioned Registry read, and installs Process/Queryable HTTP adapters for capabilities found in the configured scan assemblies. It does **not** choose a store, register with the central Registry, install a credential handler or configure the host's ASP.NET authentication middleware. The host still chooses stores explicitly and adds its own authentication/authorization.
 
-For a service that registered local Process and Queryable via `AddHosting()`, calls `AddHttp()` and `AddProcessHttpServer()`, and explicitly chose its required stores:
+After building the host, `app.MapKaleido()` maps this composed service's `GET /{service}/{version}/registry` and its installed Process/Queryable routes. These route groups alone receive Kaleido's filters and host conventions; unrelated host endpoints retain their own JSON, errors and headers. The local registry lists only this service version's registered capabilities and the HTTP bindings actually mapped by the composed host. It stays readable independently of the central authority, filters discovery by the authenticated caller's capability policies, and gives an unfiltered view to a caller satisfying the host's `Kaleido:Registry:LocalReaderPolicy` (or `KaleidoHttpHostingOptions.LocalReaderPolicy` from code, overridden by configuration). Use an app-only service policy for that reader role, never a user's role. Its ETag is private and caller-specific when filtered. The host still enforces authorization on the execution endpoint.
 
 ```csharp
+builder.Services.AddKaleido(builder.Configuration, new()
+{
+    ServiceName = "orders",
+    ServiceVersion = "1",
+    Assemblies = [typeof(Program).Assembly],
+})
+    .AddHttpHosting()
+    .AddSqliteProviders("orders");
+
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapKaleido().MapQueryable().MapProcess().RequireAuthorization();
+app.MapKaleido();
 ```
 
-A dedicated central Registry host instead calls `AddServer()`, `AddHttp()`, `AddControlRegistry()`, chooses a Registry store, calls `AddRegistryHttpServer()`, then maps **only** its fixed authority endpoints:
+If the service also needs cross-service discovery, it explicitly opts into `AddRegistryHttpParticipation()`; the service keeps its local read, but its outbound clients use the hydrated full central Registry and never fall back to local reads when the authority is unavailable. Local-only outbound clients use [`Kaleido.Clients.Http`](../../Libraries/Kaleido.Clients.Http/README.md) and require a known target service/version. The gateway still owns actual destinations.
 
-```csharp
-app.MapKaleido().MapCentralRegistry();
-```
+A dedicated authority host calls `AddCentralRegistryHttpHosting(serverOptions?, httpOptions?, registryOptions?)` instead, chooses its Registry store, then maps `app.MapKaleido().MapCentralRegistry()`. That host does not automatically publish Process/Queryable capabilities or start a Registry participant. A direct owner-registration host can still use `MapKaleido().MapProcess().MapQueryable()` with individually chosen `Add*` registrations; in that form the root maps nothing until the owner selects endpoints. Calling `MapProcess()` again on a composed `AddHttpHosting()` root is a duplicate mapping error.
 
-The central Registry remains the only authority for distributed discovery and route selection. An HTTP service that must be remotely discovered **separately opts into** `AddRegistryHttpParticipation()` and publishes its capability HTTP bindings; mapping local routes alone never publishes them. A Registry authority host does not register itself as a client. There is no `MapLocalRegistry()`: the old per-service Registry HTTP route was removed. The underlying three owner mappers remain public for hosts that prefer to call them directly. The [composed TestServer suite](../../../../tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/KaleidoHttpCompositionFunctionalTests.cs) checks that host endpoints and host exception pages keep their own responses while selected Kaleido routes alone echo correlation and answer malformed headers/state paths with structured 400s. An explicit `MapProcess()` or `MapQueryable()` checks `AddHttp()` and the effective neutral Server authorization mode; `MapProcess()` also requires `AddProcessHttpServer()`. Both require a configured host authentication scheme when enforcement is on; the capability adapters own per-step/source/view ZeroTrust rules. Generic Process submission cannot bypass the rule that keeps an undeclared step off a direct route, while declared steps still enforce their roles. See [ADR 0050](../../../../docs/decisions/0050-explicit-http-host-mapping.md) and [HTTP architecture](../../../../docs/architecture/transports/http.md).
+See [ADR 0050](../../../../docs/decisions/0050-explicit-http-host-mapping.md), [ADR 0053](../../../../docs/decisions/0053-versioned-local-registry-and-optional-central-participation.md), [ADR 0054](../../../../docs/decisions/0054-composed-client-and-http-host-entry-points.md) and the [HTTP transport map](../../../../docs/architecture/transports/http.md).

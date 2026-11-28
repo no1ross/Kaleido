@@ -23,7 +23,7 @@ public static class KaleidoHostingServiceCollectionExtensions
     /// <returns>The same builder, for chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
     /// <exception cref="KaleidoConfigurationException">Hosting was registered twice, or owner settings or registrations are invalid.</exception>
-    public static IKaleidoBuilder AddHosting(
+    public static IKaleidoBuilder AddCapabilities(
         this IKaleidoBuilder builder,
         KaleidoServerOptions? serverOptions = null,
         KaleidoEventOptions? eventOptions = null,
@@ -35,7 +35,7 @@ public static class KaleidoHostingServiceCollectionExtensions
 
         if (services.Any(x => x.ServiceType == typeof(IHostedService) && x.ImplementationInstance is KaleidoProviderRegistrationCheck))
         {
-            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration, "AddHosting() was called more than once on this service collection.");
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration, "AddCapabilities() was called more than once on this service collection.");
         }
 
         builder.AddServer(serverOptions);

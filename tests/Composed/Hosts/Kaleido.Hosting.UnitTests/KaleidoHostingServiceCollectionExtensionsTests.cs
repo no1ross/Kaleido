@@ -21,9 +21,9 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
         });
 
     [Fact]
-    public void AddHosting_WithNoCapabilities_NeedsNoEventingOrProvider()
+    public void AddCapabilities_WithNoCapabilities_NeedsNoEventingOrProvider()
     {
-        var builder = NewBuilder(_ => false).AddHosting();
+        var builder = NewBuilder(_ => false).AddCapabilities();
 
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(KaleidoEventOptions));
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IProcessorRuntime));
@@ -32,9 +32,9 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
     }
 
     [Fact]
-    public void AddHosting_WithStepsAndSources_ComposesBothRuntimesAndEventing()
+    public void AddCapabilities_WithStepsAndSources_ComposesBothRuntimesAndEventing()
     {
-        var builder = NewBuilder(type => type == typeof(TestStep) || type == typeof(TestSource)).AddHosting();
+        var builder = NewBuilder(type => type == typeof(TestStep) || type == typeof(TestSource)).AddCapabilities();
 
         Assert.Single(builder.Services, x => x.ServiceType == typeof(IProcessorRuntime));
         Assert.Single(builder.Services, x => x.ServiceType == typeof(IQueryableService));
@@ -42,7 +42,7 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
     }
 
     [Fact]
-    public void AddHosting_ConfiguredServiceRule_IsSnapshotForBothCapabilities()
+    public void AddCapabilities_ConfiguredServiceRule_IsSnapshotForBothCapabilities()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:DefaultAuthorization:Policy"] = "configured" })
@@ -50,7 +50,7 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
         var roles = new List<string> { "operator" };
         var options = new KaleidoServerOptions { DefaultAuthorization = new AuthorizationMetadata("code", roles) };
         var builder = NewBuilder(type => type == typeof(TestStep) || type == typeof(TestSource), configuration)
-            .AddHosting(serverOptions: options);
+            .AddCapabilities(serverOptions: options);
         roles.Add("later");
         var process = Assert.IsType<KaleidoProcessOptions>(Assert.Single(builder.Services,
             x => x.ServiceType == typeof(KaleidoProcessOptions)).ImplementationInstance).DefaultAuthorization;
@@ -64,10 +64,10 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
     }
 
     [Fact]
-    public void AddHosting_CapabilityRulesOverrideTheServiceDefault()
+    public void AddCapabilities_CapabilityRulesOverrideTheServiceDefault()
     {
         var builder = NewBuilder(type => type == typeof(TestStep) || type == typeof(TestSource))
-            .AddHosting(
+            .AddCapabilities(
                 serverOptions: new() { DefaultAuthorization = new AuthorizationMetadata("service", []) },
                 processOptions: new() { DefaultAuthorization = new AuthorizationMetadata("process", []) },
                 queryableOptions: new() { DefaultAuthorization = new AuthorizationMetadata("queryable", []) });
@@ -81,11 +81,11 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
     }
 
     [Fact]
-    public void AddHosting_Twice_RejectsDuplicateRegistration()
+    public void AddCapabilities_Twice_RejectsDuplicateRegistration()
     {
-        var builder = NewBuilder(_ => false).AddHosting();
+        var builder = NewBuilder(_ => false).AddCapabilities();
 
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.AddHosting());
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.AddCapabilities());
 
         Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, exception.Code);
     }

@@ -65,6 +65,25 @@ public sealed class KaleidoEndpointRouteBuilderExtensionsTests : SutFixture
         Assert.Empty(((IEndpointRouteBuilder)app).DataSources.SelectMany(x => x.Endpoints));
     }
 
+    [Fact]
+    public void ComposedServiceRoot_CannotAlsoMapTheCentralAuthority()
+    {
+        var host = WebApplication.CreateBuilder();
+        host.Services.AddKaleido(host.Configuration, new()
+        {
+            ServiceName = "member",
+            ServiceVersion = "2",
+            Assemblies = [typeof(KaleidoEndpointRouteBuilderExtensionsTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } });
+        using var app = host.Build();
+        var local = app.MapKaleido();
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(local.MapCentralRegistry);
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+    }
+
     [Theory]
     [InlineData(nameof(KaleidoEndpointRouteBuilderExtensions.MapProcess))]
     [InlineData(nameof(KaleidoEndpointRouteBuilderExtensions.MapQueryable))]

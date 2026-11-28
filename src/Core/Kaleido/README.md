@@ -37,7 +37,7 @@ For the full repository model, see:
 ## What this project is for
 
 Reference this project when you need to:
-- bootstrap Kaleido with `AddKaleido()`; use `AddHosting()` for neutral host composition or register only the needed owners explicitly
+- bootstrap Kaleido with `AddKaleido()`; use `AddCapabilities()` for neutral host composition or register only the needed owners explicitly
 - register assemblies via `KaleidoServiceOptions.Assemblies` in the options passed to `AddKaleido()`
 - work with shared metadata primitives (`TypeDescriber`, `ConstraintMapper`)
 - find step/handler declarations in [`Kaleido.Process`](../../Capabilities/Process/Kaleido.Process/README.md) and query source/view declarations in [`Kaleido.Queryable`](../../Capabilities/Queryable/Kaleido.Queryable/README.md)

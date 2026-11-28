@@ -2,7 +2,33 @@
 Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder
 Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder.Endpoints.get -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
 Kaleido.Hosting.Http.KaleidoEndpointRouteBuilderExtensions
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.<Clone>$() -> Kaleido.Hosting.Http.KaleidoHttpHostingOptions!
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Events.get -> Kaleido.Eventing.KaleidoEventOptions?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Events.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Equals(Kaleido.Hosting.Http.KaleidoHttpHostingOptions? other) -> bool
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Http.get -> Kaleido.Http.Server.KaleidoHttpServerOptions?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Http.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.KaleidoHttpHostingOptions() -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.LocalReaderPolicy.get -> string?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.LocalReaderPolicy.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Process.get -> Kaleido.Process.KaleidoProcessOptions?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Process.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.ProcessHttp.get -> Kaleido.Process.Http.Server.KaleidoProcessHttpOptions?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.ProcessHttp.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Queryable.get -> Kaleido.Queryable.KaleidoQueryableOptions?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Queryable.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Server.get -> Kaleido.Server.KaleidoServerOptions?
+Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Server.init -> void
+Kaleido.Hosting.Http.KaleidoHttpHostingServiceCollectionExtensions
+override Kaleido.Hosting.Http.KaleidoHttpHostingOptions.Equals(object? obj) -> bool
+override Kaleido.Hosting.Http.KaleidoHttpHostingOptions.GetHashCode() -> int
+override Kaleido.Hosting.Http.KaleidoHttpHostingOptions.ToString() -> string!
 static Kaleido.Hosting.Http.KaleidoEndpointRouteBuilderExtensions.MapKaleido(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder!
 static Kaleido.Hosting.Http.KaleidoEndpointRouteBuilderExtensions.MapProcess(this Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder! builder) -> Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder!
 static Kaleido.Hosting.Http.KaleidoEndpointRouteBuilderExtensions.MapQueryable(this Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder! builder) -> Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder!
 static Kaleido.Hosting.Http.KaleidoEndpointRouteBuilderExtensions.MapCentralRegistry(this Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder! builder) -> Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder!
+static Kaleido.Hosting.Http.KaleidoHttpHostingOptions.operator !=(Kaleido.Hosting.Http.KaleidoHttpHostingOptions? left, Kaleido.Hosting.Http.KaleidoHttpHostingOptions? right) -> bool
+static Kaleido.Hosting.Http.KaleidoHttpHostingOptions.operator ==(Kaleido.Hosting.Http.KaleidoHttpHostingOptions? left, Kaleido.Hosting.Http.KaleidoHttpHostingOptions? right) -> bool
+static Kaleido.Hosting.Http.KaleidoHttpHostingServiceCollectionExtensions.AddCentralRegistryHttpHosting(this Kaleido.IKaleidoBuilder! builder, Kaleido.Server.KaleidoServerOptions? serverOptions = null, Kaleido.Http.Server.KaleidoHttpServerOptions? httpOptions = null, Kaleido.Registry.Server.KaleidoRegistryOptions? registryOptions = null) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Hosting.Http.KaleidoHttpHostingServiceCollectionExtensions.AddHttpHosting(this Kaleido.IKaleidoBuilder! builder, Kaleido.Hosting.Http.KaleidoHttpHostingOptions? options = null) -> Kaleido.IKaleidoBuilder!

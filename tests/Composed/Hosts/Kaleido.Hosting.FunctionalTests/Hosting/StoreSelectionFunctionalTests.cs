@@ -74,7 +74,7 @@ public sealed class StoreSelectionFunctionalTests
                 Assemblies = [typeof(ConsoleHostingTests).Assembly],
                 TypeFilter = type => type == typeof(ConsoleHostingTests.StartStep) || type == typeof(ConsoleHostingTests.StartStepHandler)
                     || type == typeof(ConsoleHostingTests.LocalSource),
-            }).AddHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None });
+            }).AddCapabilities(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None });
             chooseStores(builder);
         })
         .Build();

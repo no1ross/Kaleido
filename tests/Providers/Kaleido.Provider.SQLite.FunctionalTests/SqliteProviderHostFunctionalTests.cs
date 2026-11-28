@@ -209,7 +209,7 @@ public sealed class SqliteProviderHostFunctionalTests
             ServiceVersion = "3",
             Assemblies = [typeof(Handoffs.BeginHandoff).Assembly],
             TypeFilter = type => type.Namespace == typeof(Handoffs.BeginHandoff).Namespace,
-        }).AddHosting().AddSqliteProviders("orders"))
+        }).AddCapabilities().AddSqliteProviders("orders"))
         .Build();
 
     private static async Task EnsureCreatedAsync(IHost host)

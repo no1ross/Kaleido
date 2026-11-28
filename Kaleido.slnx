@@ -54,6 +54,10 @@
     <File Path="src/AGENTS.md" />
     <File Path="src/Directory.Build.props" />
   </Folder>
+  <Folder Name="/src/Composed/Libraries/">
+    <Project Path="src/Composed/Libraries/Kaleido.Clients.Http/Kaleido.Clients.Http.csproj" />
+    <Project Path="src/Composed/Libraries/Kaleido.Clients/Kaleido.Clients.csproj" />
+  </Folder>
   <Folder Name="/src/Core/">
     <File Path="src/Core/AGENTS.md" />
     <Project Path="src/Core/Kaleido/Kaleido.csproj" />
@@ -154,6 +158,9 @@
     <Project Path="tests/Providers/Kaleido.Provider.InMemory.FunctionalTests/Kaleido.Provider.InMemory.FunctionalTests.csproj" />
     <Project Path="tests/Providers/Kaleido.Provider.SQLite.UnitTests/Kaleido.Provider.SQLite.UnitTests.csproj" />
     <Project Path="tests/Providers/Kaleido.Provider.SQLite.FunctionalTests/Kaleido.Provider.SQLite.FunctionalTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Composed/Libraries/">
+    <Project Path="tests/Composed/Libraries/Kaleido.Clients.Http.UnitTests/Kaleido.Clients.Http.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <File Path="tools/Directory.Packages.props" />

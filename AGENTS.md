@@ -54,7 +54,8 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [`Kaleido.Server`](./src/Transports/Kaleido.Server/README.md) | neutral authorization mode/default | ASP.NET, Registry client, runtime logic |
 | [`Kaleido.Http`](./src/Transports/Http/Kaleido.Http/README.md) | shared HTTP JSON, headers, errors and route prefix | ASP.NET, capability/Registry URLs |
 | [`Kaleido.Http.Server`](./src/Transports/Http/Kaleido.Http.Server/README.md) | shared ASP.NET filters, correlation and caller handling | Registry wiring, capability execution |
-| [`Kaleido.Hosting`](./src/Composed/Hosts/Kaleido.Hosting/README.md) | neutral capability registration and required-store checks | transport, provider choice, mandatory Registry client |
+| [Hosting](./src/Composed/Hosts/Kaleido.Hosting/README.md), [HTTP](./src/Composed/Hosts/Kaleido.Hosting.Http/README.md) | capability/HTTP composition | implicit stores or Registry authority |
+| [Clients](./src/Composed/Libraries/Kaleido.Clients/README.md), [HTTP](./src/Composed/Libraries/Kaleido.Clients.Http/README.md) | neutral contracts; HTTP client bundle | host authority or runtime |
 | [`Kaleido.Http.Client`](./src/Transports/Http/Kaleido.Http.Client/README.md) | shared named `IHttpClientFactory` gateway pipeline, caller credential guard, safe reads | Registry URLs, dynamic capability routing, Process idempotency |
 | [`Kaleido.Mcp`](./src/Mcp/Mcp/README.md) | caller-filtered MCP tools, forms, schemas and invocation | transport or client internals |
 | [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | Core-only portable Registry item/binding/read contracts | authority, HTTP/gRPC implementation |
