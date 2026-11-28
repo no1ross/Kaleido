@@ -11,6 +11,7 @@
 
 	<ItemGroup>
 		<Using Include="Kaleido" />
+		<Using Include="System.Diagnostics.CodeAnalysis" />
 	</ItemGroup>
 
 	<ItemGroup>

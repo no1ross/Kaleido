@@ -24,3 +24,5 @@ KAL0019 | Kaleido.Layout | Warning | A type with behavior must be declared in a 
 KAL0020 | Kaleido.Layout | Warning | Do not exclude a type with behavior from code coverage
 KAL0021 | Kaleido.Design | Warning | A wall-clock read that decides behavior uses the injected TimeProvider
 KAL0022 | Kaleido.Design | Warning | One try covering an effect and a later operation must not handle their failure as one
+KAL0023 | Kaleido.Architecture | Error | Source assemblies must not use forbidden higher-layer or transport dependencies
+KAL0024 | Kaleido.Architecture | Error | Foundation must not declare HTTP wire error and response contracts

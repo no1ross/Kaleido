@@ -75,7 +75,7 @@ public sealed class AsyncDisposableScopeFunctionalTests
             Assemblies = [typeof(AsyncDisposableScopeFunctionalTests).Assembly],
             TypeFilter = type => type.Namespace == typeof(AsyncDisposableScopeFunctionalTests).Namespace,
         })
-            .AddHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+            .AddCapabilities(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None })
             .AddInMemoryProviders()
             .AddHttp()
             .AddProcessHttpServer();

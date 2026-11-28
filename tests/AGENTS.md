@@ -24,6 +24,7 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Http.Server.UnitTests` | `src/Transports/Http/Kaleido.Http.Server` generic ASP.NET infrastructure |
 | `Kaleido.Http.Client.UnitTests` | `src/Transports/Http/Kaleido.Http.Client` shared outbound pipeline and credential guard |
 | `Kaleido.Hosting.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting` neutral registration and provider-presence checks |
+| `Kaleido.Clients.Http.UnitTests` | `src/Composed/Libraries/Kaleido.Clients.Http` explicit HTTP client bundle registration |
 | `Kaleido.Hosting.Http.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting.Http` explicit fluent mapping and host conventions |
 | `Kaleido.Hosting.Http.FunctionalTests` | HTTP roles, caller hops, ZeroTrust, async scopes and guide flows |
 | `Kaleido.Hosting.FunctionalTests` | Non-web Process/Queryable jobs without Registry; explicit provider choice |
@@ -45,7 +46,7 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Analyzers.Source.UnitTests` | contributor `KAL0xxx` rules |
 | `Kaleido.Analyzers.Testing.UnitTests` | test `KAL1xxx` rules |
 
-Project-wide imports belong in each test `.csproj` as `<Using Include="..." />`, not `GlobalUsings.cs`. Assembly-boundary checks are pending source analyzers (#591), not SUT unit fixtures.
+Project-wide imports belong in each test `.csproj` as `<Using Include="..." />`, not `GlobalUsings.cs`. Assembly-boundary checks use KAL0023–KAL0024 source analyzers (#591), not SUT unit fixtures.
 
 ## Warnings
 

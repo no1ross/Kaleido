@@ -216,6 +216,49 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     }
 
     [Fact]
+    public async Task OneCallHttpHosting_MapsLocalCatalogAndInstalledCapabilitiesWithoutACentralAuthority()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddTestJwtBearer();
+        builder.Services.AddAuthorization(options => options.AddPolicy("registry-reader", policy => policy.RequireRole("registry-reader")));
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "clinic",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = type => type.Namespace == typeof(Scenarios.ReviewOrderStep).Namespace,
+        })
+            .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.ZeroTrust }, LocalReaderPolicy = "registry-reader" })
+            .AddInMemoryProviders();
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapKaleido();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reader", "reviewer"]));
+
+        using var local = await client.GetAsync("/clinic/1/registry", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, local.StatusCode);
+        var catalog = Assert.IsType<KaleidoRegistry>(await local.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Contains(catalog.Queryables, source => source.Name == nameof(Scenarios.CatalogSource));
+        Assert.DoesNotContain(catalog.Queryables, source => source.Name == nameof(Scenarios.UndeclaredSource));
+        Assert.Contains(catalog.Processes, process => process.Steps?.Any(step => step.Name == nameof(Scenarios.ReviewOrderStep)) == true);
+        Assert.All(catalog.Queryables.SelectMany(x => x.Bindings.Http), binding => Assert.StartsWith("/clinic/1/", binding.Path, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry", TestContext.Current.CancellationToken)).StatusCode);
+        using var query = await client.PostAsJsonAsync(QueryUrl, new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, query.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("registry-reader", ["registry-reader"]));
+        using var full = await client.GetAsync("/clinic/1/registry", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, full.StatusCode);
+        var unfiltered = Assert.IsType<KaleidoRegistry>(await full.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Contains(unfiltered.Queryables, source => source.Name == nameof(Scenarios.UndeclaredSource));
+        Assert.NotEqual(local.Headers.ETag, full.Headers.ETag);
+    }
+
+    [Fact]
     public async Task ReaderOnlyHost_MapsNoCapabilityOrRegistryEndpoints()
     {
         var builder = WebApplication.CreateBuilder();
@@ -226,7 +269,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
             ServiceVersion = "1",
             Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
             TypeFilter = _ => false,
-        }).AddHosting().AddHttp();
+        }).AddCapabilities().AddHttp();
         var app = builder.Build();
         app.MapKaleido();
         app.MapGet("/outside", () => Results.Text("outside"));
@@ -293,7 +336,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
             Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
             TypeFilter = type => type.Namespace == typeof(Scenarios.ReviewOrderStep).Namespace,
         })
-            .AddHosting(serverOptions: useDefaultAuthorizationMode ? new() : new() { AuthorizationMode = mode })
+            .AddCapabilities(serverOptions: useDefaultAuthorizationMode ? new() : new() { AuthorizationMode = mode })
             .AddInMemoryProviders()
             .AddHttp()
             .AddProcessHttpServer();

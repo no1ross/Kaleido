@@ -8,17 +8,19 @@ other.
 
 | I want to | Register | See |
 | --- | --- | --- |
-| Publish a local Queryable service over HTTP | `AddEventing()` + `AddQueryable()` + `AddServer()` + `AddHttp()`; choose its outbox store and `MapQueryable()`; no central client required | [Queryable HTTP server](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Server/README.md) |
+| Publish a local Queryable service over HTTP | `AddHttpHosting()` + explicit outbox store, then `MapKaleido()`; its versioned local Registry needs no central client | [HTTP hosting](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) |
+| Let service applications read the full local catalog for routing | `Kaleido:Registry:LocalReaderPolicy` names a host ASP.NET policy that admits only app-only callers; other reads stay caller-filtered | [Local Registry listener](../../src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md) |
 | Participate in Registry over HTTP | `AddRegistryHttpParticipation()`; one gateway at `Kaleido:BaseUrl` and a hydrated unfiltered Registry | [Registry HTTP client](../../src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) |
-| Call a remote Queryable source or view | Register `AddRegistryHttpParticipation()` + `AddQueryableHttpClient()`, start the host to hydrate Registry, then use `IKaleidoQueryableClientFactory` with a neutral `QueryRequest` | [Queryable HTTP client](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/README.md) |
-| Publish to AI agents | `AddHttp()` + `AddRegistryHttpParticipation()` + `AddProcessHttpClient()` + `AddQueryableHttpClient()` + `AddMcp()` with token exchange; no local capability runtime required for a reader-only host | [MCP README](../../src/Mcp/Mcp/README.md) |
+| Call a known remote service/version without central Registry | `AddHttpClients()` and `IKaleidoQueryableClientFactory.GetClient(service, version)`; fetch only the target's local Registry through the gateway | [HTTP clients](../../src/Composed/Libraries/Kaleido.Clients.Http/README.md) |
+| Call a remote service by current version from central Registry | `AddHttpClients()` + explicit `AddRegistryHttpParticipation()`; start the host to hydrate Registry | [Queryable HTTP client](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/README.md) |
+| Publish to AI agents | `AddHttp()` + `AddHttpClients()` + `AddRegistryHttpParticipation()` + `AddMcp()` with token exchange; the reader-only MCP host still needs the central full catalog | [MCP README](../../src/Mcp/Mcp/README.md) |
 | Publish several services to agents in one place | One reader-only MCP host: general tools use caller-filtered Registry discovery, while hydrated metadata and Process results drive pinned continuations; no per-service client URLs | [MCP guide](getting-started.md#6-publish-it-to-ai-agents-mcp) |
 
 ## Central registry
 
 | I want to | Register or configure | See |
 | --- | --- | --- |
-| Host the control registry over HTTP | `AddControlRegistry()` + `AddRegistryStore<T>()` + `MapKaleidoControlRegistry()` | [Registry README](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md) |
+| Host the control registry over HTTP | `AddCentralRegistryHttpHosting()` + explicit `AddRegistryStore<T>()` + `MapKaleido().MapCentralRegistry()` | [HTTP hosting](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) |
 | Share cached views across registry nodes | register `IDistributedCache` on the registry host; tune `Kaleido:Registry:Cache` | [Registry cache](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#cache-kaleidoregistrycache) |
 | Participate as a service or Registry reader | `AddRegistryHttpParticipation()` with gateway `Kaleido:BaseUrl` | [Participant README](../../src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md#taking-part-in-the-control-registry) |
 

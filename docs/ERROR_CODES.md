@@ -179,9 +179,9 @@ Every HTTP client code is prefixed `httpclient_`; startup validates the one gate
 | Constant | Code | Meaning |
 | --- | --- | --- |
 | `RequestFailed` | `registryclient_request_failed` | A registry call failed; the transport status is present if it answered |
-| `EmptyResponse` | `registryclient_empty_response` | The central registry answered successfully without a required document |
-| `InvalidResponse` | `registryclient_invalid_response` | The central registry answered with an invalid document |
-| `RouteUnavailable` | `registryclient_route_unavailable` | The hydrated registry has no usable route for the requested service, version, transport or capability |
+| `EmptyResponse` | `registryclient_empty_response` | The selected central or local registry answered successfully without a required document |
+| `InvalidResponse` | `registryclient_invalid_response` | The selected central or local registry answered with an invalid document |
+| `RouteUnavailable` | `registryclient_route_unavailable` | The selected central or version-pinned local registry has no usable route, or a local target could not be reached or validated |
 
 ---
 

@@ -58,7 +58,7 @@ public sealed class McpLookupTests(LookupFixture fixture)
         Assert.All(states.Seen, state =>
         {
             Assert.StartsWith(StatePrefix, state, StringComparison.Ordinal);
-            Assert.DoesNotContain("Ava", state, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"patientId\"", state, StringComparison.Ordinal);
             Assert.DoesNotContain("patientId", Decoded(state), StringComparison.Ordinal);
         });
     }

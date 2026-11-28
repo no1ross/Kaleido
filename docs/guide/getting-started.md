@@ -142,29 +142,22 @@ services.AddKaleido(configuration, new()
     ServiceVersion = "1",
     Assemblies = [typeof(OrderSource).Assembly],
 })
-    .AddEventing()
-    .AddProcess()
-    .AddQueryable()
-    .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None }) // local evaluation only
+    .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // local evaluation only
     .AddInMemoryProviders()   // local evaluation only: nothing survives a restart
-    .AddHttp()
-    .AddProcessHttpServer()
-    .AddProcessHttpBindings()
-    .AddQueryableHttpBindings()
     .AddRegistryHttpParticipation()
-    .AddProcessHttpClient();
+    .AddHttpClients();
 ```
 
-`AddKaleido()` installs only the foundation; `AddEventing()` installs the outbox-backed writer, `AddProcess()`/`AddQueryable()` register their runtimes, and `AddServer()` configures authorization. `AddInMemoryProviders()` explicitly chooses process state, idempotency records and an event outbox that live in this process and are lost on restart. Without a choice the host does not start (`stores_not_chosen`): a service
+`AddKaleido()` installs only the foundation. `AddHttpHosting()` composes Server authorization, discovered Process/Queryable capabilities, Eventing, their HTTP adapters and the service's own caller-filtered `GET /orders/1/registry`; it neither chooses a store nor starts central Registry participation. `AddInMemoryProviders()` explicitly chooses process state, idempotency records and an event outbox that live in this process and are lost on restart. Without a choice the host does not start (`stores_not_chosen`): a service
 never keeps them in memory by accident. A deployed service registers durable stores instead
 ([Persistence](persistence.md), [ADR 0028](../decisions/0028-stores-are-chosen-explicitly.md)).
 
 <!-- snippet: getting-started-map -->
 ```csharp
-endpoints.MapKaleido().MapProcess().MapQueryable();
+endpoints.MapKaleido();
 ```
 
-The composition maps local endpoints only. This service also opts into Registry participation to publish its HTTP bindings and adds the Process HTTP client for the later cross-service return hand-off; a local-only service needs neither. A dedicated Registry authority uses `app.MapKaleido().MapCentralRegistry()` instead. See the [HTTP hosting README](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) for the separate host roles.
+`MapKaleido()` maps the installed local capability endpoints and the versioned local Registry read. This example separately opts into central Registry participation for full cross-service discovery and adds the HTTP client bundle for the later hand-off; a local-only service can omit participation but must supply a target name/version for outbound calls. A dedicated authority calls `AddCentralRegistryHttpHosting()`, chooses its store, and maps `app.MapKaleido().MapCentralRegistry()`. See the [HTTP hosting README](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) for the separate host roles.
 
 > `AuthorizationMode.None` leaves every capability open, for local evaluation. The default is
 > `Authenticated`; see [Callers and correlation](callers-and-correlation.md).
@@ -236,8 +229,7 @@ services.AddKaleido(configuration, new()
     .AddHttp()
     .AddKaleidoClientHandler<TokenExchangeHandler>()
     .AddRegistryHttpParticipation(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
-    .AddProcessHttpClient()
-    .AddQueryableHttpClient()
+    .AddHttpClients()
     .AddMcp();
 ```
 

@@ -22,7 +22,7 @@ public static class KaleidoRegistryClientServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IKaleidoRegistrySource>(provider => provider.GetRequiredService<CentralRegistrySource>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, CentralRegistrySync>());
         services.TryAddSingleton<IKaleidoTransportSelector, KaleidoTransportSelector>();
-        services.TryAddScoped<IKaleidoRegistryTargetResolver, KaleidoRegistryTargetResolver>();
+        services.Replace(ServiceDescriptor.Scoped<IKaleidoRegistryTargetResolver, KaleidoRegistryTargetResolver>());
         services.TryAddSingleton<ControlRegistryRegistrar>();
         services.TryAddSingleton<IControlRegistryRegistrar>(provider => provider.GetRequiredService<ControlRegistryRegistrar>());
 

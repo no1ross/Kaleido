@@ -9,13 +9,29 @@ namespace Kaleido.Hosting.Http;
 /// <summary>Explicit HTTP endpoint composition over the capability and central Registry owners.</summary>
 public static partial class KaleidoEndpointRouteBuilderExtensions
 {
-    /// <summary>Creates a root for explicitly selected Kaleido HTTP endpoints; maps none by itself.</summary>
+    /// <summary>Creates a root for explicitly selected endpoints, or maps the installed service's HTTP capabilities and local registry after AddHttpHosting.</summary>
     /// <param name="endpoints">The host's route builder.</param>
     /// <returns>A builder that shares host conventions across selected endpoint groups.</returns>
     public static IKaleidoHttpEndpointBuilder MapKaleido(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        return new KaleidoHttpEndpointBuilder(endpoints.MapGroup(string.Empty));
+        var root = new KaleidoHttpEndpointBuilder(endpoints.MapGroup(string.Empty));
+        if (endpoints.ServiceProvider.GetService<KaleidoHttpHostingSelection>() is { } hosted)
+        {
+            root.Endpoints.MapKaleidoLocalRegistry();
+            root.MarkMapped("LocalRegistry");
+            if (hosted.Process)
+            {
+                root.MapProcess();
+            }
+
+            if (hosted.Queryable)
+            {
+                root.MapQueryable();
+            }
+        }
+
+        return root;
     }
 
     /// <summary>Maps the local Process execute, step and state endpoints through its HTTP adapter.</summary>

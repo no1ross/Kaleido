@@ -21,10 +21,10 @@ applies the rules you declared and records what happened.
 flowchart LR
     caller["UI / service / AI agent"]
     mcp["Kaleido.Mcp<br/>(caller-visible tools)"]
-    client["Kaleido.Process/Queryable.Http.Client<br/>(registry-resolved calls)"]
+    client["Kaleido.Clients.Http<br/>(published bindings from known local version or central view)"]
     gateway["Gateway<br/>/{service}/{version}"]
-    registry["Kaleido.Registry.Server + Registry.Http.Server<br/>(central discovery)"]
-    http["Process/Queryable.Http.Server<br/>(versioned endpoints)"]
+    registry["Kaleido.Registry.Server + Registry.Http.Server<br/>(optional central discovery)"]
+    http["Process/Queryable.Http.Server<br/>(versioned endpoints and local registry)"]
     core["Kaleido foundation + hosted Process / Queryable / Eventing"]
     store[("your stores<br/>(state, outbox, idempotency)")]
 
@@ -33,8 +33,12 @@ flowchart LR
     mcp --> client --> gateway
     gateway --> http --> core --> store
     http -- "register + heartbeat" --> registry
-    client -- "hydrate" --> registry
+    client -- "hydrate when opted in" --> registry
 ```
+
+Without central participation, an outbound client instead reads only the known target's
+`/{service}/{version}/registry` through the gateway. It never guesses a current version or
+switches discovery modes during an outage ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)). The MCP reader shown above still uses central discovery for an agent's full tool list.
 
 ## Reading order
 

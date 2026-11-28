@@ -183,25 +183,17 @@ builder.Services
         ServiceVersion = "1",
         Assemblies = [typeof(Program).Assembly],
     })
-    .AddEventing() // Outbox writer and health check; the provider is chosen below.
-    .AddProcess()
-    .AddQueryable()
-    .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None }) // Local evaluation only.
-    .AddInMemoryProviders() // Local evaluation only: state, outbox and replay are lost on restart.
-    .AddHttp()
-    .AddProcessHttpServer()
-    .AddProcessHttpBindings()
-    .AddQueryableHttpBindings()
-    .AddRegistryHttpParticipation();
+    .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // Local evaluation only; installs the outbox writer and HTTP adapters.
+    .AddInMemoryProviders(); // Local evaluation only: state, outbox and replay are lost on restart.
 
 var app = builder.Build();
 
-app.MapKaleido().MapProcess().MapQueryable();
+app.MapKaleido();
 
 app.Run();
 ```
 
-`AddEventing()` registers the outbox-backed writer and binds `Kaleido:Events`; `AddProcess()` registers steps and handlers, and `AddQueryable()` registers sources and views. `AddKaleido()` installs only the shared baseline. Local capability endpoints require no Registry client; `AddRegistryHttpParticipation()` explicitly opts in to publishing installed HTTP bindings and hydrating discovery. `MapProcessor()` and `MapQueryable()` serve local capability routes independently; [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http/README.md) now composes explicitly selected Process, Queryable or central Registry HTTP endpoints through `MapKaleido()`; Process outbound contracts and their HTTP adapter are separate, explicit projects, with local Process unaffected by Registry participation. `ServiceVersion` is required for versioned service endpoints.
+`AddKaleido()` installs only the shared baseline. `AddHttpHosting()` discovers Process/Queryable capabilities, registers Eventing and HTTP adapters and this service's caller-filtered `/{service}/{version}/registry` in one call; `MapKaleido()` maps their routes after the host is built. `AddRegistryHttpParticipation()` is separate and hydrates the central view for outbound clients. Without it, [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http/README.md) resolves only a known target service/version from that target's local Registry through the gateway. The central authority has a distinct HTTP hosting entry point and `/registry` API; neither a local endpoint nor an outbound client silently starts it. `ServiceVersion` is required for versioned service endpoints.
 
 `Assemblies` is required even for client-only hosts. A missing or empty list fails at `AddKaleido()` with `missing_assembly`; there is no implicit calling-assembly scan.
 
@@ -307,7 +299,8 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | [`Kaleido.Http`](src/Transports/Http/Kaleido.Http) | Shared HTTP JSON, headers, errors and route prefix |
 | [`Kaleido.Http.Server`](src/Transports/Http/Kaleido.Http.Server) | Generic ASP.NET filters and caller handling |
 | [`Kaleido.Http.Client`](src/Transports/Http/Kaleido.Http.Client) | Shared named gateway HTTP pipeline and caller-credential guard |
-| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) | Neutral host registration and explicit fluent Process/Queryable/central Registry endpoint composition |
+| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) | Neutral `AddCapabilities()`; one-call HTTP service or explicit central-authority hosting |
+| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) / [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http) | Neutral outbound contract bundle; one-call Process/Queryable/Registry HTTP client registration |
 | [`Kaleido.Registry`](src/Capabilities/Registry/Kaleido.Registry) | Core-only Registry descriptions, bindings and read contracts |
 | [`Kaleido.Registry.Server`](src/Capabilities/Registry/Kaleido.Registry.Server) / [`Kaleido.Registry.Client`](src/Capabilities/Registry/Kaleido.Registry.Client) | Separate central authority and explicit participant |
 | [`Kaleido.Registry.Http`](src/Capabilities/Registry/Kaleido.Registry.Http) / [`Server`](src/Capabilities/Registry/Kaleido.Registry.Http.Server) / [`Client`](src/Capabilities/Registry/Kaleido.Registry.Http.Client) | Fixed HTTP URLs, listener and participant adapter |
@@ -336,7 +329,9 @@ dotnet add package Kaleido.Process --prerelease                      # local pro
 dotnet add package Kaleido.Queryable --prerelease                    # local query sources and views
 dotnet add package Kaleido.Process.Http.Server --prerelease          # local Process HTTP endpoints
 dotnet add package Kaleido.Queryable.Http.Server --prerelease        # local Queryable HTTP endpoints
-dotnet add package Kaleido.Hosting.Http --prerelease                 # explicit HTTP endpoint composition
+dotnet add package Kaleido.Hosting.Http --prerelease                 # composed HTTP service or central authority
+dotnet add package Kaleido.Clients --prerelease                     # neutral outbound contracts
+dotnet add package Kaleido.Clients.Http --prerelease                # Process, Queryable and Registry HTTP clients
 dotnet add package Kaleido.Registry.Http.Client --prerelease         # central Registry participation
 dotnet add package Kaleido.Process.Http.Client --prerelease          # remote Process calls
 dotnet add package Kaleido.Queryable.Http.Client --prerelease        # remote Queryable calls

@@ -90,8 +90,8 @@ Kaleido uses `TimeProvider` where time is a production dependency, not where tim
 - For dictionary initializers, use old syntax with `[key] = value` - collection expressions use `=>` which is different
 
 ## Using statements
-- Use global usings where appropriate to reduce redundant using statements
-- Keep using statements minimal and project-specific
+- Declare global usings with MSBuild `<Using>` items, never `global using` in `.cs` files. Put imports shared across an area in that area's `Directory.Build.props` and project-specific imports in its `.csproj`; use `Static="true"` or `Alias` when needed.
+- Keep using statements minimal and project-specific; IDE0005 in the warning-as-error build catches unused imports.
 
 ## Build details
 

@@ -1,6 +1,6 @@
 # Kaleido.Http.Server
 
-This project owns **generic ASP.NET Core HTTP server mechanics**: JSON body binding, endpoint-scoped error/JSON/caller/correlation filters, ASP.NET authorization and correlation trust. It does not map a Process, Queryable or central Registry endpoint. Those routes and their options belong to capability-specific adapters, Registry HTTP and composed Hosting HTTP; the higher adapters are still being migrated under #585.
+This project owns **generic ASP.NET Core HTTP server mechanics**: JSON body binding, endpoint-scoped error/JSON/caller/correlation filters, ASP.NET authorization and correlation trust. It does not map a Process, Queryable or central Registry endpoint. Those routes and their options belong to capability-specific adapters, Registry HTTP and composed Hosting HTTP.
 
 The project references only neutral [`Kaleido.Server`](../../Kaleido.Server/README.md) and shared [`Kaleido.Http`](../Kaleido.Http/README.md), with foundation transitively available through Server. In particular it has no Platform, Process, Queryable or central Registry project reference. `Kaleido.Registry.AuthorizationMetadata` is a shared authorization declaration in the **Core** package, not a dependency on the central Registry project.
 

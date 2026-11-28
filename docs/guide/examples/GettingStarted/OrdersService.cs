@@ -1,18 +1,11 @@
-using Kaleido.Eventing;
+using Kaleido.Clients.Http;
 using Kaleido.Guide.Examples.Callers;
 using Kaleido.Http.Client.Calls;
 using Kaleido.Http.Client.Registration;
 using Kaleido.Hosting.Http;
 using Kaleido.Http.Server;
 using Kaleido.Mcp;
-using Kaleido.Process;
-using Kaleido.Process.Http;
-using Kaleido.Process.Http.Client;
-using Kaleido.Process.Http.Server;
 using Kaleido.Provider.InMemory;
-using Kaleido.Queryable;
-using Kaleido.Queryable.Http;
-using Kaleido.Queryable.Http.Client;
 using Kaleido.Registry.Http.Client;
 using Kaleido.Server;
 using Microsoft.AspNetCore.Builder;
@@ -36,24 +29,17 @@ public static class OrdersService
             ServiceVersion = "1",
             Assemblies = [typeof(OrderSource).Assembly],
         })
-            .AddEventing()
-            .AddProcess()
-            .AddQueryable()
-            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None }) // local evaluation only
+            .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // local evaluation only
             .AddInMemoryProviders()   // local evaluation only: nothing survives a restart
-            .AddHttp()
-            .AddProcessHttpServer()
-            .AddProcessHttpBindings()
-            .AddQueryableHttpBindings()
             .AddRegistryHttpParticipation()
-            .AddProcessHttpClient();
+            .AddHttpClients();
         // end snippet
     }
 
     public static void MapOrders(IEndpointRouteBuilder endpoints)
     {
         // snippet: getting-started-map
-        endpoints.MapKaleido().MapProcess().MapQueryable();
+        endpoints.MapKaleido();
         // end snippet
     }
 
@@ -80,8 +66,7 @@ public static class OrdersService
             .AddHttp()
             .AddKaleidoClientHandler<TokenExchangeHandler>()
             .AddRegistryHttpParticipation(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
-            .AddProcessHttpClient()
-            .AddQueryableHttpClient()
+            .AddHttpClients()
             .AddMcp();
         // end snippet
     }

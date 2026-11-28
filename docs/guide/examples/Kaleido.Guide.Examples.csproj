@@ -38,6 +38,7 @@
         <ProjectReference Include="..\..\..\src\Mcp\Mcp\Kaleido.Mcp.csproj" />
         <ProjectReference Include="..\..\..\src\Observability\Observability.OpenTelemetry\Kaleido.Observability.OpenTelemetry.csproj" />
         <ProjectReference Include="..\..\..\tools\analyzers\Kaleido.Analyzers\Kaleido.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\src\Composed\Libraries\Kaleido.Clients.Http\Kaleido.Clients.Http.csproj" />
     </ItemGroup>
 
 </Project>

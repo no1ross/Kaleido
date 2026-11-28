@@ -73,6 +73,38 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     }
 
     [Fact]
+    public void AddLocalRegistryHttpClient_RegistersOnlyAnExplicitVersionResolver()
+    {
+        var builder = Builder(Gateway);
+        builder.AddLocalRegistryHttpClient();
+
+        using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var scope = provider.CreateScope();
+        Assert.IsType<KaleidoLocalRegistryTargetResolver>(scope.ServiceProvider.GetRequiredService<IKaleidoRegistryTargetResolver>());
+        Assert.DoesNotContain(provider.GetServices<IHostedService>(), service => service.GetType().Name is "CentralRegistrySync" or "ControlRegistryRegistrar");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LocalAndCentralRegistration_AlwaysChooseCentralWhenParticipationIsExplicit(bool localFirst)
+    {
+        var builder = Builder(Gateway);
+        if (localFirst)
+        {
+            builder.AddLocalRegistryHttpClient().AddRegistryHttpParticipation();
+        }
+        else
+        {
+            builder.AddRegistryHttpParticipation().AddLocalRegistryHttpClient();
+        }
+
+        using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var scope = provider.CreateScope();
+        Assert.IsType<KaleidoRegistryTargetResolver>(scope.ServiceProvider.GetRequiredService<IKaleidoRegistryTargetResolver>());
+    }
+
+    [Fact]
     public void AddRegistryHttpParticipation_RequiresTheGatewayBaseUrl()
     {
         var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder([]).AddRegistryHttpParticipation());
