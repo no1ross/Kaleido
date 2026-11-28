@@ -2,10 +2,10 @@
     <Import Project="$(MSBuildThisFileDirectory)..\Directory.Packages.props" />
     <ItemGroup>
         <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
-        <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.34" />
-        <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="8.0.34" />
-        <PackageVersion Include="Microsoft.Data.Sqlite" Version="8.0.34" />
-        <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.34" />
+        <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+        <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+        <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
         <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.15" />
         <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
         <!-- FakeTimeProvider (#460): timed background tests await timer registration before advancing the 10.11.1 clock. -->
@@ -16,7 +16,7 @@
         <!-- Reference-assembly test packages require Roslyn >= 4.11.0; only the test Workspaces
              versions move, while shipped analyzer projects retain their 4.8.0 minimum compiler. -->
         <PackageVersion Include="Basic.Reference.Assemblies" Version="1.8.15" />
-        <PackageVersion Include="Basic.Reference.Assemblies.Net80" Version="1.8.15" />
+        <PackageVersion Include="Basic.Reference.Assemblies.Net100" Version="1.8.15" />
         <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.11.0" />
         <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="4.11.0" />
     </ItemGroup>

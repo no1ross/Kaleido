@@ -11,7 +11,4 @@ support ([versioning and support](../docs/VERSIONING.md)).
   is stable and listed in [ERROR_CODES.md](../docs/ERROR_CODES.md).
 - **Security problems:** never in an issue; follow [SECURITY.md](./SECURITY.md).
 
-**Runtimes.** Kaleido supports a .NET runtime while Microsoft does. .NET 8 and .NET 9 reach their end
-of support on 10 November 2026: run services on .NET 10 or later after that. Kaleido selects vetted
-net8-compatible Microsoft.Extensions 10.x packages; ASP.NET Core/EF Core remain on 8.x until a
-separate target-framework decision ([support window](../docs/VERSIONING.md#support-window)).
+**Runtimes.** Kaleido's runtime packages require `net10.0` and a supported .NET 10 or later runtime. .NET 8 and .NET 9 reached end of support on 10 November 2026. Services upgrading from earlier Kaleido previews must retarget and deploy a supported runtime and review ASP.NET Core/EF Core behavior ([support window](../docs/VERSIONING.md#support-window)).

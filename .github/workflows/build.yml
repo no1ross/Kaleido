@@ -65,13 +65,11 @@ jobs:
     - name: Check AGENTS.md size
       run: python3 tools/docs/check-agents-size.py
 
-    # The SDK from global.json builds; the .NET 8 runtime is installed too, because the packages
-    # target net8.0 and the tests must run on the runtime consumers use (docs/VERSIONING.md).
+    # The SDK from global.json builds and runs the net10.0 tests (docs/VERSIONING.md).
     - name: Setup .NET
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
       with:
         global-json-file: global.json
-        dotnet-version: 8.0.x
 
     # Whitespace and final newlines as .editorconfig states them (#462). The build enforces code style
     # but not these. Folder mode: no MSBuild load (seconds), and every C# file in src, tools, tests and
@@ -229,7 +227,6 @@ jobs:
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
       with:
         global-json-file: global.json
-        dotnet-version: 8.0.x
 
     - name: Restore
       run: dotnet restore Kaleido.slnx

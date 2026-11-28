@@ -315,8 +315,8 @@ gRPC is not implemented or included in the current project and package set; its 
 
 ### Prerequisites
 
-- **Using the packages:** they target `net8.0`, so a service runs on .NET 8 or later; run it on a supported runtime (.NET 10 after .NET 8 reaches end of support on 10 November 2026) with vetted net8-compatible Microsoft.Extensions 10.x dependencies; the SQLite/ASP.NET Core packages remain on 8.x until a target-framework decision ([support window](docs/VERSIONING.md#support-window), [ADR 0052](docs/decisions/0052-net8-compatible-package-lines.md)). `Kaleido.Http.Server`, `Kaleido.Registry.Http` and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`). Trimmed and NativeAOT publishing are not supported ([deployment modes](docs/VERSIONING.md#deployment-modes)).
-- **Building this repository:** the .NET 10 SDK, pinned in `global.json` (#578).
+- **Using the packages:** they target `net10.0` only, so a service must run on .NET 10 or later ([support window](docs/VERSIONING.md#support-window), [ADR 0055](docs/decisions/0055-net10-only-runtime-target.md)). `Kaleido.Http.Server`, `Kaleido.Registry.Http` and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`). An existing .NET 8/9 host must retarget and deploy a supported runtime before updating Kaleido; upgrade the exact-version Kaleido package set together and review ASP.NET Core/EF Core behavior. Trimmed and NativeAOT publishing are not supported ([deployment modes](docs/VERSIONING.md#deployment-modes)).
+- **Building this repository:** the .NET 10 SDK and C# 14, pinned in `global.json` and `Directory.Build.props`. Visual Studio users need Visual Studio 2026 with .NET 10 support; the `dotnet` CLI does not require Visual Studio.
 
 ### Install
 

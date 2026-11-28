@@ -19,7 +19,7 @@ internal sealed class ToolCatalogCache : IToolCatalogCache
     // One per distinct caller-visible registry: far more than the roles a host serves.
     internal const int Capacity = 256;
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, LinkedListNode<(string Key, ToolCatalog Catalog)>> _entries = new(StringComparer.Ordinal);
     private readonly LinkedList<(string Key, ToolCatalog Catalog)> _recency = new();
 

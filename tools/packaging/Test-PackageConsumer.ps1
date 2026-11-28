@@ -178,7 +178,7 @@ foreach ($package in $packed) {
         continue
     }
 
-    foreach ($required in "lib/net8.0/$id.dll", "lib/net8.0/$id.xml") {
+    foreach ($required in "lib/net10.0/$id.dll", "lib/net10.0/$id.xml") {
         if ($package.Entries -notcontains $required) { $failures.Add("$id has no $required") }
     }
 }
@@ -188,7 +188,7 @@ if (-not (@($core.Metadata.dependencies.group.dependency) | Where-Object { "$($_
 
 # --- 3. Symbols ------------------------------------------------------------------------------------------
 foreach ($package in $symbols) {
-    if ($package.Entries -notcontains "lib/net8.0/$($package.Id).pdb") { $failures.Add("$($package.File) has no lib/net8.0/$($package.Id).pdb") }
+    if ($package.Entries -notcontains "lib/net10.0/$($package.Id).pdb") { $failures.Add("$($package.File) has no lib/net10.0/$($package.Id).pdb") }
 }
 
 if ($RequireDeterministic) {
@@ -262,7 +262,7 @@ try {
     @"
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -526,7 +526,7 @@ public sealed class StartHandler : IProcessStepHandler<StartStep>
     @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

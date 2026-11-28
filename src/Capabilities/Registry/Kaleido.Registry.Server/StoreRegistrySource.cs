@@ -33,7 +33,7 @@ internal sealed class StoreRegistrySource(
     TimeProvider time)
     : IKaleidoRegistrySource, IRegistryStatusReader
 {
-    private readonly object _versionGate = new();
+    private readonly Lock _versionGate = new();
     private string[] _capabilityKey = [];
     private string[] _statusKey = [];
     private string[] _availabilityKey = [];
