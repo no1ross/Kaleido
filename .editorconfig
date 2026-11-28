@@ -318,7 +318,7 @@ dotnet_diagnostic.MA0182.severity = none
 dotnet_diagnostic.MA0182.severity = none
 
 ; Registry source and publication contracts are consumed by friend assemblies, not inside the contract assembly
-[src/Capabilities/Registry/Kaleido.Registry/{IKaleidoLocalCapabilities,IKaleidoRegistrySource}.cs]
+[src/Capabilities/Registry/Kaleido.Registry/{IKaleidoLocalCapabilities,IKaleidoRegistrySource,KaleidoLocalRegistry}.cs]
 dotnet_diagnostic.MA0182.severity = none
 
 ; Shared HTTP failure mapping is consumed by the capability clients through InternalsVisibleTo

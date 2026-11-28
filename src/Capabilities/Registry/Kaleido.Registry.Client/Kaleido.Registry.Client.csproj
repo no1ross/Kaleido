@@ -22,5 +22,7 @@
 		<InternalsVisibleTo Include="Kaleido.Process.Http.Client.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Client" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Http.Client" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Http.Client.UnitTests" />
 	</ItemGroup>
 </Project>

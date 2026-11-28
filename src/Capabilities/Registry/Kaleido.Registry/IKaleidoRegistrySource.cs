@@ -1,10 +1,10 @@
 namespace Kaleido.Registry;
 
 /// <summary>
-/// The full central registry (#553): from the store in the registry host, or from the hydrated
-/// copy on a participant. Both expose <see cref="KaleidoRegistry"/> with capability status and
-/// <see cref="KaleidoRegistryAvailability"/> for each service version. In-host readers filter
-/// the full copy per caller; lookups and hand-offs use it without per-service discovery.
+/// A registry source: the authority's store, a participant's hydrated full central copy (#553),
+/// or the local service version's own catalog (#632). It exposes <see cref="KaleidoRegistry"/>
+/// and <see cref="KaleidoRegistryAvailability"/>; in-host readers filter the selected view per
+/// caller. Central-mode lookups use the full copy, not a per-service fetch.
 /// </summary>
 internal interface IKaleidoRegistrySource
 {

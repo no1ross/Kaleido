@@ -21,7 +21,7 @@ public sealed class InMemoryProviderHostFunctionalTests
                 ServiceVersion = "1",
                 Assemblies = [typeof(Orders.ReviewStep).Assembly],
                 TypeFilter = type => type.Namespace == typeof(Orders.ReviewStep).Namespace,
-            }).AddHosting().AddInMemoryProviders())
+            }).AddCapabilities().AddInMemoryProviders())
             .Build();
         await host.StartAsync(TestContext.Current.CancellationToken);
         Guid processId;

@@ -16,7 +16,7 @@ For the full repository model, see:
 - `KaleidoServiceCollectionExtensions` — `AddKaleido()` entry point; assemblies come from `KaleidoServiceOptions.Assemblies` and no provider is selected here
 - `IKaleidoBuilder` / `KaleidoBuilder` — shared builder abstraction carrying `Services`, `Assemblies`, `Configuration` and `ServiceOptions`
 - `IKaleidoCorrelationContextAccessor` — scoped correlation accessor registered by bootstrap (a pre-existing registration wins)
-- no event writer, outbox store or publisher: hosts currently compose capability/Eventing registrations explicitly. Planned `Kaleido.Hosting` (#597) will centralize that composition and required-provider checks; relay hosts separately add `AddOutboxRelay<TPublisher>()` and the typed dispatchers for stored event families (ADR 0036).
+- no event writer, outbox store or publisher: hosts can use [`Kaleido.Hosting`](../../Composed/Hosts/Kaleido.Hosting/README.md) to compose capability/Eventing registrations and check required providers; relay hosts separately add `AddOutboxRelay<TPublisher>()` and the typed dispatchers for stored event families (ADR 0036).
 
 ### Shared abstractions
 - `TypeDescriber` (internal concrete singleton) — converts CLR types and properties into `DataTypeDescriptor` values; HTTP maps those into wire `DataTypeMetadata`
@@ -24,7 +24,7 @@ For the full repository model, see:
 - `Registry/KaleidoAuthorizationAttribute` and `Registry/AuthorizationMetadata` — shared declaration and effective rule for Process steps and Queryable sources/views, both in the `Kaleido.Registry` namespace; the central control registry is a separate later owner
 - `KaleidoCorrelationContext` — shared ambient identity model for requests/workflows
 - Event publication, redaction, relay and outbox types belong to [`Kaleido.Eventing`](../../Events/Kaleido.Eventing/README.md); the foundation supplies only the shared `DataClassificationAttribute` inspection used by event and metadata owners (ADR 0013, ADR 0025).
-- `Kaleido.Exceptions` — shared `KaleidoValidationException` (400), `KaleidoAuthorizationException` (401/403), `KaleidoConfigurationException` and `KaleidoFrameworkException` (500). The Process-owned `ProcessConcurrencyException` (`Kaleido.Process.Exceptions`) reports process-state conflicts (409). HTTP error bodies belong to `Kaleido.Platform` during extraction (see [`docs/ERROR_CODES.md`](../../../docs/ERROR_CODES.md)).
+- `Kaleido.Exceptions` — shared `KaleidoValidationException` (400), `KaleidoAuthorizationException` (401/403), `KaleidoConfigurationException` and `KaleidoFrameworkException` (500). The Process-owned `ProcessConcurrencyException` (`Kaleido.Process.Exceptions`) reports process-state conflicts (409). HTTP error bodies belong to [`Kaleido.Http`](../../Transports/Http/Kaleido.Http/README.md) (see [`docs/ERROR_CODES.md`](../../../docs/ERROR_CODES.md)).
 
 ### Queryable runtime
 - [`Kaleido.Queryable`](../../Capabilities/Queryable/Kaleido.Queryable/README.md) owns source/view declarations, query planning and execution, and explicit `AddQueryable()` registration.
@@ -37,7 +37,7 @@ For the full repository model, see:
 ## What this project is for
 
 Reference this project when you need to:
-- bootstrap Kaleido with `AddKaleido()`; currently compose the needed owner registrations explicitly while `AddHosting()` is being implemented in #597
+- bootstrap Kaleido with `AddKaleido()`; use `AddCapabilities()` for neutral host composition or register only the needed owners explicitly
 - register assemblies via `KaleidoServiceOptions.Assemblies` in the options passed to `AddKaleido()`
 - work with shared metadata primitives (`TypeDescriber`, `ConstraintMapper`)
 - find step/handler declarations in [`Kaleido.Process`](../../Capabilities/Process/Kaleido.Process/README.md) and query source/view declarations in [`Kaleido.Queryable`](../../Capabilities/Queryable/Kaleido.Queryable/README.md)

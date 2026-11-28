@@ -1,0 +1,7 @@
+# Kaleido.Clients.Http
+
+Call `AddHttpClients(options?)` after `AddKaleido(...)` to register the Registry, Process and Queryable HTTP clients over one named gateway pipeline. The caller supplies `Kaleido:BaseUrl` (or code options); the bundle does not install a provider, local capability runtime, central Registry authority or participation.
+
+Without central participation, every outbound target must be supplied as `(service, version)`: the client reads only `/{service}/{version}/registry` through the gateway, validates the target and its published bindings and revalidates its bounded per-target cache. An unversioned call fails rather than guessing a current version. `AddRegistryHttpParticipation()` is separately opt-in, before or after `AddHttpClients()`, and selects the existing hydrated central registry and current-version behavior without falling back to per-service reads on a central outage. Service-own reads use the host's standard credential handler and never borrow an inbound user's token; target hosts configure `Kaleido:Registry:LocalReaderPolicy` for trusted unfiltered app reads. The actual Process/Queryable endpoint still authorizes the inbound caller.
+
+The neutral [`Kaleido.Clients`](../Kaleido.Clients/README.md) bundle is sufficient for libraries that name only outbound contracts. See [local/central Registry decision](../../../../docs/decisions/0053-versioned-local-registry-and-optional-central-participation.md).

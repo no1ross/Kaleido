@@ -69,4 +69,8 @@ internal static class DiagnosticIds
 
     /// <summary>One try covers two operations with effects on different collaborators, and its catch handles the failure as one: it cannot tell which failed (#537).</summary>
     public const string OneTryTwoEffects = "KAL0022";
+
+    public const string ProjectDependency = "KAL0023";
+
+    public const string FoundationHttpContract = "KAL0024";
 }

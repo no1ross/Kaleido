@@ -41,7 +41,7 @@ internal sealed partial class ControlRegistryRegistrar(
 {
     internal static readonly TimeSpan DeregisterTimeout = TimeSpan.FromSeconds(5);
 
-    private readonly KaleidoRegistry _local = Combine(capabilities, processBindings, queryableBindings, serviceOptions);
+    private readonly KaleidoRegistry _local = new KaleidoLocalRegistry(capabilities, processBindings, queryableBindings, serviceOptions).Capabilities();
     private string _buildVersion = string.Empty;
     private volatile bool _registered;
     private volatile bool _hasRegistered;
@@ -56,28 +56,6 @@ internal sealed partial class ControlRegistryRegistrar(
 
     // How far a wait moves from its nominal value (-1..1 of the spread); random unless a test fixes it.
     internal Func<double> Jitter { get; init; } = () => (Random.Shared.NextDouble() * 2) - 1;
-
-    private static KaleidoRegistry Combine(
-        IEnumerable<IKaleidoLocalCapabilities> capabilities,
-        IEnumerable<IProcessRegistryBindingContributor> processBindings,
-        IEnumerable<IQueryableRegistryBindingContributor> queryableBindings,
-        KaleidoServiceOptions service)
-    {
-        var local = capabilities.Select(x => x.Capabilities()).ToArray();
-        IReadOnlyCollection<ProcessRegistryItem> processes = [.. local.SelectMany(x => x.Processes)];
-        IReadOnlyCollection<QueryableRegistryItem> queryables = [.. local.SelectMany(x => x.Queryables)];
-        foreach (var contributor in processBindings)
-        {
-            processes = [.. processes.Select(item => contributor.Bind(item, service))];
-        }
-
-        foreach (var contributor in queryableBindings)
-        {
-            queryables = [.. queryables.Select(item => contributor.Bind(item, service))];
-        }
-
-        return new KaleidoRegistry { Processes = processes, Queryables = queryables };
-    }
 
     internal static string ReadBuildVersion(Assembly? serviceAssembly)
     {

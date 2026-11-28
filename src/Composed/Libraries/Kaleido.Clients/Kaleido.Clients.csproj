@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Transport-neutral Process, Queryable and Registry client contract bundle for libraries.</Description>
+		<PackageTags>kaleido;clients;contracts;composition</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Client\Kaleido.Process.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Client\Kaleido.Queryable.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+	</ItemGroup>
+</Project>

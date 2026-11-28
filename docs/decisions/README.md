@@ -68,6 +68,8 @@ Framework-shaping decisions, with the alternatives considered and why. Issues an
 | [0050](./0050-explicit-http-host-mapping.md) | Hosting.Http explicitly maps chosen capability or central Registry endpoints; distributed discovery remains central and opt-in | Accepted | #585, #624, #611, #582 |
 | [0051](./0051-mcp-uses-service-identity.md) | MCP initialize reports the host's one Kaleido ServiceName/ServiceVersion; Registry BuildVersion remains separate, and MCP options use shared startup binding | Accepted | #585, #625, #463 |
 | [0052](./0052-net8-compatible-package-lines.md) | Keep the net8 target while selecting vetted Microsoft.Extensions 10.x dependencies; defer unsupported majors | Accepted | #630, #585, #579 |
+| [0053](./0053-versioned-local-registry-and-optional-central-participation.md) | Each service version exposes its own caller-filtered registry; central participation is opt-in; local-mode callers know the target version | Accepted; supersedes ADR 0040's no-local-registry and mandatory-participation choices | #632, #585 |
+| [0054](./0054-composed-client-and-http-host-entry-points.md) | Neutral/HTTP client bundles and one-call capability HTTP hosting keep Registry authority separate | Accepted; supersedes ADR 0050's empty-root rule for opted-in service hosts | #633, #585 |
 
 Earlier decisions still to be recorded (correlation model, authorization responses, error-code
 ownership, telemetry, health checks, event envelopes, case ownership and identity tagging) are

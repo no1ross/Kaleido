@@ -87,7 +87,7 @@ public sealed class GuideEventsFunctionalTests
             .AddHttp()
             .AddProcessHttpServer();
         var host = builder.Build();
-        OrdersService.MapOrders(host);
+        host.MapKaleido().MapProcess().MapQueryable();
         await host.StartAsync(Cancel);
         return host;
     }

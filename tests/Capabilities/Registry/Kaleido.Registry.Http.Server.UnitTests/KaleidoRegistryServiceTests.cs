@@ -49,6 +49,18 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public async Task GetForCaller_WithLocalSource_DoesNotReadTheCentralRegistry()
+    {
+        var local = new Mock<IKaleidoRegistrySource>();
+        local.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([], [new QueryableRegistryItem { Name = "Local", ServiceName = "member", ServiceVersion = "2" }]));
+
+        var registry = await CreateSut().GetForCallerAsync(local.Object, refresh: false, Cancel);
+
+        Assert.Equal("Local", Assert.Single(registry.Queryables).Name);
+        source.Verify(x => x.GetAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task GetForCaller_WhenRefreshed_AsksTheCentralSourceBeforeReading()
     {
         var sut = CreateSut();

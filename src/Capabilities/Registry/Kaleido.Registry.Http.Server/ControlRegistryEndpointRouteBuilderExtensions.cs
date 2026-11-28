@@ -177,7 +177,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             ? await httpContext.RequestServices.GetRequiredService<IKaleidoUnfilteredRegistry>().GetUnfilteredAsync(cancellationToken)
             : await httpContext.RequestServices.GetRequiredService<IKaleidoRegistryService>().GetForCallerAsync(refresh: false, cancellationToken);
 
-        return RegistryResult(httpContext, registry, options.HeartbeatInterval);
+        return httpContext.RegistryResult(registry, options.HeartbeatInterval);
     }
 
     private static async Task<IResult> StatusAsync(HttpContext httpContext, [FromServices] KaleidoRegistryOptions options, [FromServices] IRegistryStatusReader statuses, CancellationToken cancellationToken)
@@ -240,7 +240,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
     /// <c>Cache-Control</c>, 304 when <c>If-None-Match</c> matches, and 502 with the body for a partial
     /// response under <c>?strict</c>.
     /// </summary>
-    private static IResult RegistryResult(HttpContext httpContext, KaleidoRegistry response, TimeSpan? cacheTtl)
+    internal static IResult RegistryResult(this HttpContext httpContext, KaleidoRegistry response, TimeSpan? cacheTtl)
     {
         var strict = httpContext.Request.Query.ContainsKey("strict");
 

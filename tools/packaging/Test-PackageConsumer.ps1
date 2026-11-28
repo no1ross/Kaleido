@@ -78,6 +78,8 @@ $libraries = @(
     "Kaleido.Registry.Http.Client",
     "Kaleido.Hosting",
     "Kaleido.Hosting.Http",
+    "Kaleido.Clients",
+    "Kaleido.Clients.Http",
     "Kaleido.Mcp",
     "Kaleido.Observability.OpenTelemetry",
     "Kaleido.Provider",
@@ -272,6 +274,7 @@ $runtimeReferences
 
     @"
 using Kaleido;
+using Kaleido.Clients.Http;
 using Kaleido.Eventing;
 using Kaleido.Hosting.Http;
 using Kaleido.Http.Client.Registration;
@@ -309,13 +312,10 @@ registryBuilder.Services.AddKaleido(registryBuilder.Configuration, new()
     Assemblies = [typeof(StartStep).Assembly],
     TypeFilter = _ => false,
 })
-    .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
-    .AddHttp()
-    .AddControlRegistry()
-    .AddInMemoryRegistryStore()
-    .AddRegistryHttpServer();
+    .AddCentralRegistryHttpHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+    .AddInMemoryRegistryStore();
 var registryApp = registryBuilder.Build();
-registryApp.MapKaleidoControlRegistry();
+registryApp.MapKaleido().MapCentralRegistry();
 await registryApp.StartAsync();
 
 var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -337,15 +337,9 @@ builder.Services
         ServiceVersion = "1",
         Assemblies = [typeof(StartStep).Assembly],
     })
-    .AddEventing()
-    .AddProcess()
-    .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
-    .AddHttp()
-    .AddProcessHttpServer()
-    .AddProcessHttpBindings()
+    .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } })
     .AddRegistryHttpParticipation()
-    .AddProcessHttpClient()
-    .AddQueryableHttpClient()
+    .AddHttpClients()
     .AddMcp()
     .AddSqliteContextProvider(connection)
     .AddSqliteOutboxProvider(connection)
@@ -367,7 +361,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<SqliteKaleidoContextDbContext>().Database.EnsureCreatedAsync();
 }
 
-app.MapKaleido().MapProcess();
+app.MapKaleido();
 app.MapKaleidoMcp("/mcp");
 
 await app.StartAsync();
@@ -387,6 +381,13 @@ try
 
     using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
     using var registryHttp = new HttpClient { BaseAddress = new Uri(registryApp.Urls.First()) };
+
+    using var localResponse = await http.GetAsync("/host/1/registry");
+    if (!localResponse.IsSuccessStatusCode || !(await localResponse.Content.ReadAsStringAsync()).Contains("StartStep", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("local registry did not publish this service's Process step");
+        return 1;
+    }
 
     using var registryResponse = await registryHttp.GetAsync("/registry");
     var body = await registryResponse.Content.ReadAsStringAsync();

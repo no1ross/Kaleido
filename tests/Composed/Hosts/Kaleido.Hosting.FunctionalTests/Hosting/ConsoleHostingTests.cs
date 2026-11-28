@@ -35,7 +35,7 @@ public sealed class ConsoleHostingTests
                     ServiceVersion = "1",
                     Assemblies = [typeof(ConsoleHostingTests).Assembly],
                     TypeFilter = type => type == typeof(StartStep) || type == typeof(LocalSource),
-                }).AddHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None });
+                }).AddCapabilities(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None });
                 services.AddSingleton<ConsoleJob>();
                 services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<ConsoleJob>());
             })
