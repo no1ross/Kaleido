@@ -5,7 +5,7 @@
 		<Compile Include="..\..\Shared\AnalyzerTestHarness.cs" />
 		<Compile Include="..\..\Shared\SutFixture.cs" />
 		<PackageReference Include="Basic.Reference.Assemblies" />
-		<PackageReference Include="Basic.Reference.Assemblies.Net80" />
+		<PackageReference Include="Basic.Reference.Assemblies.Net100" />
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\tools\analyzers\Kaleido.Analyzers.Source\Kaleido.Analyzers.Source.csproj" />

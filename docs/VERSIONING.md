@@ -60,29 +60,15 @@ Each package records its public API in two files in its project's `.PublicAPI` f
 
 ## Runtime
 
-- The packages target **`net8.0`**: a service runs on .NET 8 or later. `Kaleido.Server`,
-  `Kaleido.Http.Server`, `Kaleido.Queryable.Http.Server`, `Kaleido.Registry.Http.Server` and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`).
-- The repository builds with the **.NET 10 SDK** pinned in [`global.json`](../global.json) (#578). Moving to a newer SDK is a deliberate change with its own issue; the packages' target framework does not follow the SDK.
-- CI builds and tests on Linux with the .NET 8 runtime installed, so the target framework is the
-  runtime the tests run on.
-- Changing the target framework, or adding one, is a maintainer decision recorded in an issue.
+- The runtime packages target **`net10.0` only** ([ADR 0055](decisions/0055-net10-only-runtime-target.md), #579): services must target .NET 10 or later, with a supported runtime installed. `Kaleido.Server`, `Kaleido.Http.Server`, `Kaleido.Queryable.Http.Server`, `Kaleido.Registry.Http.Server` and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`). The separate compiler-hosted analyzer package targets `netstandard2.0`, not an older Kaleido runtime.
+- The repository builds with the **.NET 10 SDK** pinned in [`global.json`](../global.json) (#578) and C# 14. The SDK is a contributor requirement; framework-dependent deployments need a .NET 10 runtime and, where applicable, an ASP.NET Core runtime. CI builds and runs tests on .NET 10.
+- Changing the target framework, or adding an older target, is a maintainer decision recorded in an issue.
 
 ### Support window
 
-Kaleido supports a runtime while Microsoft does ([ADR 0035](decisions/0035-runtime-support-window-at-1-0.md),
-#528). Microsoft's [.NET support policy](https://dotnet.microsoft.com/platform/support/policy/dotnet-core)
-ends support for .NET 8 and .NET 9 on **10 November 2026**: after that, run Kaleido services on .NET 10
-or later. Kaleido 1.x keeps working on .NET 8, but on a runtime that gets no security patches.
+Kaleido supports a runtime while Microsoft does ([ADR 0055](decisions/0055-net10-only-runtime-target.md), #579). Microsoft's [.NET support policy](https://dotnet.microsoft.com/platform/support/policy/dotnet-core) ended support for .NET 8 and .NET 9 on **10 November 2026**. Current Kaleido runtime packages require .NET 10 or later; earlier releases that targeted `net8.0` are historical and do not make an unsupported runtime secure.
 
-Kaleido now selects patched, `net8.0`-compatible Microsoft.Extensions 10.x packages (including the
-10.11.0 dotnet/extensions line), while ASP.NET Core and EF Core remain on their 8.0.x lines
-([ADR 0052](decisions/0052-net8-compatible-package-lines.md)). This keeps the library consumable on
-`net8.0`; it does **not** restore security support to an end-of-life .NET 8 runtime. A service on a
-supported runtime may override dependency versions when their assets support its target framework;
-NuGet uses the higher version, but 11.x Microsoft.Extensions packages warn that they are untested on
-`net8.0`, and ASP.NET Core/EF Core 11.x require `net11.0`. Do not suppress those support warnings. The
-repository's SDK can build `net10.0`; adding that target remains a separate maintainer decision
-(#579).
+The ASP.NET Core, EF Core and SQLite packages now use compatible .NET 10 lines, alongside Microsoft.Extensions 10.x. Update all Kaleido packages together (they have exact sibling versions), target and deploy a supported .NET 10 runtime, and check host authentication, HTTP serialization and EF Core query behavior when upgrading from an earlier preview. Do not select .NET 11-only dependency versions for a .NET 10 host or suppress target-support warnings. ADR 0035 and ADR 0052 describe the earlier `net8.0` decision, not the current runtime minimum.
 
 ### Deployment modes
 

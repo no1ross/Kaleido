@@ -10,7 +10,7 @@ internal sealed partial class InMemoryKaleidoRegistryStore : IKaleidoRegistrySto
     private readonly Dictionary<(string Service, string Version, string Build), (RegistryRegistrationRecord Registration, KaleidoRegistry Capabilities)> _registrations = [];
     private readonly Dictionary<Guid, RegistryInstanceRecord> _instances = [];
     private readonly Dictionary<string, string> _current = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
     private (DateTimeOffset ResumedUtc, DateTimeOffset LastSeenUtc)? _watch;
 
     public InMemoryKaleidoRegistryStore(ILogger<InMemoryKaleidoRegistryStore> logger) => LogInMemoryStoreActive(logger);

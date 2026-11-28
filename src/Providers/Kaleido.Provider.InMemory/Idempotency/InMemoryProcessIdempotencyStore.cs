@@ -6,7 +6,7 @@ namespace Kaleido.Provider.InMemory.Idempotency;
 internal sealed partial class InMemoryProcessIdempotencyStore : IProcessIdempotencyStore
 {
     private readonly Dictionary<string, IdempotencyRecord> _results = new(StringComparer.Ordinal);
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
     private readonly TimeProvider _time;
 
     public InMemoryProcessIdempotencyStore(TimeProvider time, ILogger<InMemoryProcessIdempotencyStore> logger)

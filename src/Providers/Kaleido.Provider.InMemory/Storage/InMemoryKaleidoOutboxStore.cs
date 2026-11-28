@@ -8,7 +8,7 @@ internal sealed partial class InMemoryKaleidoOutboxStore : IKaleidoOutboxStore
 {
     private readonly Dictionary<Guid, OutboxEntry> _outbox = [];
     private readonly Dictionary<Guid, KaleidoOutboxRelay> _relays = [];
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
     private readonly TimeProvider _time;
 
     public InMemoryKaleidoOutboxStore(TimeProvider time, ILogger<InMemoryKaleidoOutboxStore> logger)

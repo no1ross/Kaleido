@@ -107,12 +107,11 @@ internal sealed class AnalyzerTest<TAnalyzer>
                     path: fileName));
         }
 
-        // Net80 reference-pack only (Basic.Reference.Assemblies) — matching the
-        // old harness's ReferenceAssemblies.Net.Net80. Using the test process's
-        // TPA would pull in real framework deps that collide with in-source stubs.
+        // Net100 reference-pack only (Basic.Reference.Assemblies); using the test
+        // process's TPA would pull in real framework deps that collide with in-source stubs.
         var references =
             new List<MetadataReference>(
-                Basic.Reference.Assemblies.ReferenceAssemblies.Net80);
+                Basic.Reference.Assemblies.Net100.References.All);
 
         foreach (var group in TestState.ReferenceSources.GroupBy(x => x.AssemblyName))
         {

@@ -10,7 +10,7 @@ internal sealed partial class InMemoryProcessContextStore : IProcessContextStore
 {
     private readonly ILogger<InMemoryProcessContextStore> _logger;
     private readonly ConcurrentDictionary<ProcessKey, ProcessContext> _contexts = new();
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
 
     public InMemoryProcessContextStore(ILogger<InMemoryProcessContextStore> logger)
     {

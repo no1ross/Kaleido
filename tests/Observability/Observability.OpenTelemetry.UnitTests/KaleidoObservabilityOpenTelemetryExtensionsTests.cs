@@ -20,7 +20,7 @@ public sealed class KaleidoObservabilityOpenTelemetryExtensionsTests
 {
     // A source/meter the host instrumentation listens to (ASP.NET Core traces, runtime metrics).
     private const string AspNetCoreSource = "Microsoft.AspNetCore";
-    private const string RuntimeMeter = "OpenTelemetry.Instrumentation.Runtime";
+    private const string RuntimeMeter = "System.Runtime";
 
     private static ServiceProvider BuildHost(
         KaleidoOpenTelemetryOptions? options = null,

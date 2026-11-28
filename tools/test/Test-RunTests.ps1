@@ -79,13 +79,13 @@ try {
     Assert (($disk -join ';') -eq 'tests/A.Tests/A.Tests.csproj;tests/B.Tests/B.Tests.csproj;tests/C.Tests/C.Tests.csproj') 'projects on disk are found (bin/obj ignored)'
 
     # --- The build output ----------------------------------------------------------------------
-    # A real project built for net8.0, with a stale net7.0 output and a reference assembly beside it.
+    # A real project built for net10.0, with a stale net7.0 output and a reference assembly beside it.
     $probe = Join-Path $work 'probe/Probe.Tests'
     New-Item -ItemType Directory -Path $probe -Force | Out-Null
     Set-Content (Join-Path $probe 'Probe.Tests.csproj') @'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
   </PropertyGroup>
@@ -99,14 +99,14 @@ try {
     & dotnet build (Join-Path $probe 'Probe.Tests.csproj') -c Release -nologo -v quiet 2>&1 | Out-Null
     Assert ($LASTEXITCODE -eq 0) 'the probe project builds'
 
-    foreach ($decoy in 'bin/Release/net7.0', 'bin/Release/net8.0/ref') {
+    foreach ($decoy in 'bin/Release/net7.0', 'bin/Release/net10.0/ref') {
         New-Item -ItemType Directory -Path (Join-Path $probe $decoy) -Force | Out-Null
         Set-Content (Join-Path $probe "$decoy/Probe.Tests.dll") 'not the build output'
     }
 
     # The old rule (the first Probe.Tests.dll found recursively) is ambiguous here: the search finds the
     # build output and both decoys, in an order the file system decides (#486), so it may pick a decoy.
-    $expectedPath = [IO.Path]::GetFullPath((Join-Path $probe 'bin/Release/net8.0/Probe.Tests.dll'))
+    $expectedPath = [IO.Path]::GetFullPath((Join-Path $probe 'bin/Release/net10.0/Probe.Tests.dll'))
     $recursiveMatches = @(Get-ChildItem (Join-Path $probe 'bin/Release') -Recurse -Filter 'Probe.Tests.dll' | ForEach-Object { $_.FullName })
     Assert ($recursiveMatches.Count -eq 3 -and $recursiveMatches -contains $expectedPath) "the recursive search finds the build output and both decoys ($($recursiveMatches -join ', '))"
 

@@ -1,7 +1,10 @@
 # Deployment
 
 Running a Kaleido service for real: several instances, the database schema, health, and what to
-watch. The wiring examples are compiled (`docs/guide/examples/Deployment`).
+watch. The wiring examples are compiled (`docs/guide/examples/Deployment`). Deploy a supported
+.NET 10 runtime (and ASP.NET Core runtime for web hosts); earlier .NET 8/9 hosts must be upgraded
+before consuming `net10.0` Kaleido packages. Check the host's authentication and EF Core query
+behavior when moving its dependencies to the .NET 10 line.
 
 ## Several instances
 

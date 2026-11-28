@@ -5,7 +5,6 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
 		<ProjectReference Include="..\Kaleido.Hosting\Kaleido.Hosting.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Http.Server\Kaleido.Process.Http.Server.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Http.Server\Kaleido.Queryable.Http.Server.csproj" />

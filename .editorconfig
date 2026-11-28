@@ -292,7 +292,7 @@ dotnet_diagnostic.RCS1226.severity = warning   ; Paragraphs in documentation com
 dotnet_diagnostic.RCS1247.severity = warning   ; Documentation tags: <code> on its own lines, <c> inline
 dotnet_diagnostic.MA0182.severity = warning    ; Unused internal type (off in the shared bases, below)
 ; Off, with the reason
-dotnet_diagnostic.MA0190.severity = none       ; Partial property for GeneratedRegex - the net8.0 regex generator supports partial methods only
+dotnet_diagnostic.MA0190.severity = none       ; Existing GeneratedRegex partial method is clear; changing it to a property has no benefit
 dotnet_diagnostic.MA0038.severity = none       ; Deprecated duplicate of CA1822 (enforced above); misreports primary-constructor members as static
 dotnet_diagnostic.MA0041.severity = none       ; Deprecated duplicate of CA1822 (enforced above); flags members that are instance by design (an exception's Code)
 dotnet_diagnostic.MA0018.severity = none       ; Deprecated duplicate of CA1000

@@ -9,11 +9,8 @@ it links. Everyone taking part follows the [code of conduct](./CODE_OF_CONDUCT.m
 
 ## Set up
 
-- Install the **.NET 10 SDK** (pinned in [`global.json`](../global.json), #578); the packages target
-  `net8.0`, so the .NET 8 runtime is needed to run the tests.
-- `global.json` looks for the SDK in the running `dotnet`'s own folder first, then in `C:\dotnet`: on a
-  machine that allows no installer, extract the SDK and the .NET 8 runtimes from their zips there and
-  set `DOTNET_ROOT=C:\dotnet`, so the test executables find the runtime too.
+- Install the **.NET 10 SDK** (pinned in [`global.json`](../global.json), #578), including the .NET 10 runtime needed to run the `net10.0` tests. This repository compiles with C# 14; for Visual Studio, use Visual Studio 2026 with .NET 10 support. The `dotnet` CLI works without Visual Studio.
+- `global.json` looks for the SDK in the running `dotnet`'s own folder first, then in `C:\dotnet`: on a machine that allows no installer, extract the SDK and .NET 10 runtimes from their zips there and set `DOTNET_ROOT=C:\dotnet`, so the test executables find the runtime too.
 
 ```bash
 dotnet build Kaleido.slnx

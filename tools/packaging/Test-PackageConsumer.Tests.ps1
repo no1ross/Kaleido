@@ -117,7 +117,7 @@ try {
     # Empty symbols: the PDB removed from a symbols package.
     $broken = New-Feed "empty-symbols"
     Edit-Package (Join-Path $broken "Kaleido.Http.$version.snupkg") { param($zip) @($zip.Entries | Where-Object { $_.FullName -like '*.pdb' }) | ForEach-Object { $_.Delete() } }
-    Assert-Fails "a symbols package without its PDB" $broken "has no lib/net8.0/Kaleido.Http.pdb"
+    Assert-Fails "a symbols package without its PDB" $broken "has no lib/net10.0/Kaleido.Http.pdb"
 
     # A repository-only analyzer injected into a library package.
     $broken = New-Feed "leaked-analyzer"

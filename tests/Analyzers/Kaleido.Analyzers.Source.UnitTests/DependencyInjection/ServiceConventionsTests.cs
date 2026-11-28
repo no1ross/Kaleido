@@ -36,7 +36,7 @@ public class Worker { }
         CSharpCompilation.Create(
             "Kaleido.Probe",
             [CSharpSyntaxTree.ParseText("using Microsoft.Extensions.DependencyInjection;\n" + source + DependencyInjection)],
-            Basic.Reference.Assemblies.ReferenceAssemblies.Net80,
+            Basic.Reference.Assemblies.Net100.References.All,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
     private static ServiceRegistrationModel.ServiceLifetime? LifetimeOf(ServiceRegistrationModel model, string typeName) =>
