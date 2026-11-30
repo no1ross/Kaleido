@@ -29,12 +29,9 @@ flowchart LR
     i2 -- "events (claimed with a lease)" --> pub
 ```
 
-The gateway maps `/{service}/{version}` to the host pool of that version; one service host maps
-only its own version. Deploy each gateway mapping with its version and keep the older mapping
-while its processes still need to run. A capability service serves `/{service}/{version}/registry`
-for that version even without a central Registry; a local-mode outbound client knows the target version
-and follows only its published bindings through the gateway. When present, the central authority
-publishes logical routes and status across services, never instance addresses ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)).
+For the default no-central setup, deploy each version's service behind its own stable BaseUrl origin (a load balancer can serve a pool). Each service maps local `GET /registry`, `/processes/...` and `/queryable/...` on its own origin; the Registry lists only that service's version and its published relative bindings, and remains available without central participation. A purpose-built orchestration/API backend explicitly configures `(ServiceName, ServiceVersion, BaseUrl origin)` for every known target, reads each local Registry with service credentials, and executes the published paths as the actual caller. Keep an older version's origin reachable while its processes or pinned hand-offs need it. The backend owns its target configuration and routing; Kaleido does not ship a generic browser UI or YARP host.
+
+For deployments that **explicitly** call `AddRegistryHttpParticipation()`, configure the gateway BaseUrl and service credentials for central registration/read. The optional central authority publishes logical routes and status across services, never instance addresses; it does not replace any local Registry. Central-mode clients do not silently fall back to local discovery during an outage ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)). The current preview MCP reader uses this optional central setup.
 
 | Concern | How it stays correct |
 | --- | --- |
@@ -43,7 +40,8 @@ publishes logical routes and status across services, never instance addresses ([
 | Every instance runs the event relay | events are **claimed with a lease**: one instance publishes each; a crashed instance's claims expire and are taken over (at least once) |
 | In-memory stores | each instance sees only its own processes and events: **not** for several instances |
 | An MCP form (a guided lookup, an answers or confirmation form) or an `answersToken` answered on another instance | the state is protected with ASP.NET Data Protection: the instances must share one key ring ([below](#mcp-on-several-instances-one-key-ring)), or the form is refused and the user searches again |
-| Registry on several nodes | the store is authoritative; each node's HybridCache keeps a short-lived merged view and revisioned capabilities. `IDistributedCache` is optional on the registry host, with a store fallback if it fails ([registry cache](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#cache-kaleidoregistrycache)) |
+| Local Registry on several service instances | each instance serves its own service version's catalog; no central store, registration or heartbeat is needed |
+| Optional central Registry on several nodes | the authority store is authoritative; each node's HybridCache keeps a short-lived merged view and revisioned capabilities. `IDistributedCache` is optional on the central registry host, with a store fallback if it fails ([registry cache](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#cache-kaleidoregistrycache)) |
 
 ### MCP on several instances: one key ring
 
@@ -83,8 +81,8 @@ The [SQLite reference provider](../../src/Providers/Kaleido.Provider.SQLite/READ
 | Check | Registered by |
 | --- | --- |
 | The outbox (`kaleido-outbox`): a relay was seen draining it within `Kaleido:Events:RelaySeenWithin`, and no backlog (oldest due event within `BacklogMaxAge`, at most `BacklogMaxCount` due); `Degraded` otherwise (`OutboxHealthFailureStatus`) | `AddKaleido()`, every service ([Events and the outbox](events-and-outbox.md#is-a-relay-running)) |
-| Initial registration and central read (`kaleido-registration`) | `AddRegistryHttpParticipation()`; publishers register then read, reader-only hosts read without publishing ([participant README](../../src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md#taking-part-in-the-control-registry)) |
-| Registry store (`kaleido-registry-store`) and expected versions (`kaleido-registry-completeness`) | `AddControlRegistry()` on the registry host |
+| Initial registration and central read (`kaleido-registration`), optional | Explicit `AddRegistryHttpParticipation()` only; publishers register then read, reader-only hosts read without publishing ([participant README](../../src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md#taking-part-in-the-control-registry)) |
+| Central Registry store (`kaleido-registry-store`) and expected versions (`kaleido-registry-completeness`), optional | `AddControlRegistry()` on the separate authority host only |
 | Your database | you (the SQLite provider registers none) |
 
 <!-- snippet: deployment-health -->
@@ -100,9 +98,7 @@ services.AddHealthChecks()
 app.MapHealthChecks("/health");
 ```
 
-There are no downstream client health probes. A dependency's availability comes from that
-service version's registry heartbeat; a registry outage after this host's first read does not
-pull it out of readiness.
+There are no downstream client health probes. In the direct-target setup, the backend handles target availability and failures; no central heartbeat determines readiness. In optional central mode, the authority's service-version heartbeat supplies availability, and an outage after a participant's first read does not pull that host out of readiness.
 
 ## What to monitor
 

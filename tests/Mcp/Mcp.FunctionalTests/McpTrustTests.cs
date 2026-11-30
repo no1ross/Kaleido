@@ -27,7 +27,7 @@ public sealed class McpTrustTests(McpClinicFixture fixture)
 
         Assert.True(result.IsError);
         Assert.Contains(McpErrorCodes.UnknownTool, TextOf(result), StringComparison.Ordinal);
-        Assert.DoesNotContain(fixture.ServiceRequests, x => TestCallerTokens.IsExchangedFor(x.Authorization, nurse) && x.Path.Contains("/clinic/1/queryable/", StringComparison.Ordinal));
+        Assert.DoesNotContain(fixture.ServiceRequests, x => TestCallerTokens.IsExchangedFor(x.Authorization, nurse) && x.Path.StartsWith("/queryable/", StringComparison.Ordinal));
     }
 
     // The user stops waiting: the service call is aborted, and the adapter records one cancellation

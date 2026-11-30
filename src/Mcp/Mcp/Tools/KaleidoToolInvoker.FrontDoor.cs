@@ -79,7 +79,7 @@ internal sealed partial class KaleidoToolInvoker
             return new JsonObject
             {
                 ["fills"] = fills,
-                ["note"] = $"These come from {lookup.View ?? lookup.Source} on {lookup.Service}, which you cannot search: ask the user.",
+                ["note"] = $"These come from {lookup.View ?? lookup.Source} on {lookup.ServiceName} version {lookup.ServiceVersion}, which you cannot search: ask the user.",
             };
         }
 

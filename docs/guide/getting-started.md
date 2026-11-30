@@ -31,7 +31,7 @@ public sealed class OrderBook
 
 A **query context** describes what callers may ask: which fields they can filter, search and sort
 by. The **source** returns an `IQueryable` of it; Kaleido applies the caller's filters, search, sort
-and paging. Descriptions are published in the registry, which is what UIs and agents read (KAL2015).
+and paging. Descriptions appear in the service's local registry, which UIs can read (KAL2015).
 
 <!-- snippet: getting-started-source -->
 ```csharp
@@ -125,30 +125,27 @@ public sealed class ConfirmOrderHandler : IProcessStepHandler<ConfirmOrderStep>
 
 ## 4. Publish it over HTTP
 
-Run a separate [control registry host](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#a-registry-host) and
-configure `Kaleido:BaseUrl` with the gateway's URL. Map `/registry` to the registry host and
-`/orders/1` to the Orders host; the registry carries logical routes, never host addresses.
-Register Kaleido with the assemblies to scan, then map its endpoints. Kaleido finds the source,
-steps and handlers and checks them at startup (a step without a handler, a broken relationship
-or missing metadata fails before the first request).
+Run the orders service directly: no gateway, central Registry host or `Kaleido:BaseUrl` setting
+is needed. Register Kaleido with the assemblies to scan, then map its endpoints. Kaleido finds
+the source, steps and handlers and checks them at startup (a step without a handler, a broken
+relationship or missing metadata fails before the first request). The service's local `GET /registry`
+describes only its own `orders` version `1` capabilities and their HTTP bindings.
 
 <!-- snippet: getting-started-host -->
 ```csharp
 services.AddSingleton<OrderBook>();
 
-services.AddKaleido(configuration, new()
+var orders = services.AddKaleido(configuration, new()
 {
     ServiceName = "orders",
     ServiceVersion = "1",
     Assemblies = [typeof(OrderSource).Assembly],
 })
     .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // local evaluation only
-    .AddInMemoryProviders()   // local evaluation only: nothing survives a restart
-    .AddRegistryHttpParticipation()
-    .AddHttpClients();
+    .AddInMemoryProviders();  // local evaluation only: nothing survives a restart
 ```
 
-`AddKaleido()` installs only the foundation. `AddHttpHosting()` composes Server authorization, discovered Process/Queryable capabilities, Eventing, their HTTP adapters and the service's own caller-filtered `GET /orders/1/registry`; it neither chooses a store nor starts central Registry participation. `AddInMemoryProviders()` explicitly chooses process state, idempotency records and an event outbox that live in this process and are lost on restart. Without a choice the host does not start (`stores_not_chosen`): a service
+`AddKaleido()` installs only the foundation. `AddHttpHosting()` composes Server authorization, discovered Process/Queryable capabilities, Eventing, their HTTP adapters and the service's own caller-filtered `GET /registry`; it neither chooses a store nor starts central Registry participation. `AddInMemoryProviders()` explicitly chooses process state, idempotency records and an event outbox that live in this process and are lost on restart. Without a choice the host does not start (`stores_not_chosen`): a service
 never keeps them in memory by accident. A deployed service registers durable stores instead
 ([Persistence](persistence.md), [ADR 0028](../decisions/0028-stores-are-chosen-explicitly.md)).
 
@@ -157,7 +154,7 @@ never keeps them in memory by accident. A deployed service registers durable sto
 endpoints.MapKaleido();
 ```
 
-`MapKaleido()` maps the installed local capability endpoints and the versioned local Registry read. This example separately opts into central Registry participation for full cross-service discovery and adds the HTTP client bundle for the later hand-off; a local-only service can omit participation but must supply a target name/version for outbound calls. A dedicated authority calls `AddCentralRegistryHttpHosting()`, chooses its store, and maps `app.MapKaleido().MapCentralRegistry()`. See the [HTTP hosting README](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) for the separate host roles.
+`MapKaleido()` maps the installed local capability endpoints and the local Registry read on this host. The first service does not register with a central authority or install outbound clients. If it later makes local-only outbound calls, it must name the target service and version. The separate MCP recipe below opts the same Orders service into central publication and outbound HTTP clients explicitly. See the [HTTP hosting README](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) for these separate host roles.
 
 > `AuthorizationMode.None` leaves every capability open, for local evaluation. The default is
 > `Authenticated`; see [Callers and correlation](callers-and-correlation.md).
@@ -168,46 +165,71 @@ endpoints.MapKaleido();
 sequenceDiagram
     autonumber
     participant C as Caller
-    participant S as orders service
+    participant S as orders service (version 1)
+
+    C->>S: GET /registry
+    S-->>C: orders v1 steps, sources and local HTTP bindings
 
     rect rgba(70, 130, 180, 0.25)
         Note over C,S: Start a process
-        C->>S: POST /orders/1/processes/steps/PlaceOrderStep { processStep: { item, quantity } }
+        C->>S: POST /processes/steps/PlaceOrderStep { processStep: { item, quantity } }
         S-->>C: status completed, result { number }, processId, requiredStep ConfirmOrderStep
     end
 
     rect rgba(70, 130, 180, 0.25)
         Note over C,S: Continue it
-        C->>S: POST /orders/1/processes/steps/ConfirmOrderStep (X-Kaleido-Process-Id)
+        C->>S: POST /processes/steps/ConfirmOrderStep (X-Kaleido-Process-Id)
         S-->>C: status completed, nothing required next
     end
 
-    C->>S: POST /orders/1/queryable/OrderSource/query { query: { searchText: "Book" } }
+    C->>S: POST /queryable/OrderSource/query { query: { searchText: "Book" } }
     S-->>C: results, totalCount
 ```
 
-- **Place an order:** `POST /orders/1/processes/steps/PlaceOrderStep` with
+- **Place an order:** `POST /processes/steps/PlaceOrderStep` with
   `{ "processStep": { "item": "Book", "quantity": 2 } }`. The answer carries the new `processId`, the
   handler's `result`, and `requiredStep`: the step to call next.
-- **Continue the process:** `POST /orders/1/processes/steps/ConfirmOrderStep`, with the process id in
+- **Continue the process:** `POST /processes/steps/ConfirmOrderStep`, with the process id in
   the `X-Kaleido-Process-Id` header.
-- **Query the orders:** `POST /orders/1/queryable/OrderSource/query` with
+- **Query the orders:** `POST /queryable/OrderSource/query` with
   `{ "query": { "searchText": "Book" } }`, or a `filter`, `sort` and `page`
   ([Queries](queries.md#the-query-a-caller-sends)).
-- **Discover everything:** `GET /registry` on the separate registry host lists the steps, sources,
-  versioned routes, inputs and descriptions (filtered for the caller). Kaleido hosts keep an
-  unfiltered copy fresh from `/registry/availability` and revisioned `/registry/capabilities`.
+- **Discover this service:** `GET /registry` on the orders host lists its steps, sources,
+  local HTTP bindings, inputs and descriptions (filtered for the caller). It has no
+  `/registry/availability` endpoint; that belongs to a separate central authority.
 
 The routes, the body shapes and the error answers are in the
 [`Kaleido.Http.Server` README](../../src/Capabilities/Process/Kaleido.Process.Http.Server/README.md).
 
+### Call a known second service without central discovery
+
+A purpose-built Orders API that needs Customers configures that target's identity and trusted origin, not a central Registry or router:
+
+```json
+{
+  "Kaleido": {
+    "Targets": [
+      { "ServiceName": "customers", "ServiceVersion": "1", "BaseUrl": "https://customers-v1.internal/" }
+    ]
+  }
+}
+```
+
+Register `AddHttpClients()` on the consuming host after `AddKaleido(...)`, then request `IKaleidoQueryableClientFactory.GetClient("customers", "1")`. The Registry client reads `https://customers-v1.internal/registry` as the calling service and verifies its declared identity; the Queryable client uses the published `/queryable/...` path at that same origin. The Customers host must admit trusted app-only discovery through `Kaleido:Registry:LocalReaderPolicy`, and its Queryable endpoint still authorizes the actual caller. Configure the host's credential handler to supply an app token for discovery and forward or exchange the user's token for calls made for that user. Do not configure `Kaleido:BaseUrl` or call `AddRegistryHttpParticipation()` for this direct mode. An unavailable Customers service does not prevent the Orders host from starting; its background catalog read retries, and an attempted call fails safely until it can be reached. The [two-origin functional test](../../tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/LocalOutboundHttpFunctionalTests.cs) exercises this flow without a central authority.
+
 ## 6. Publish it to AI agents (MCP)
 
-The MCP adapter presents the central Registry's caller-filtered tools and calls services through
-the current Process/Queryable clients with exchanged user credentials. A reader-only MCP host can
-present several registered services without registering local runtimes or per-service client URLs.
-The publishing services separately register `AddRegistryHttpParticipation()`, HTTP bindings, and
-explicit `MapProcess()`/`MapQueryable()` routes ([MCP README](../../src/Mcp/Mcp/README.md)).
+The current MCP adapter requires central Registry discovery: this is a separate, explicit opt-in
+recipe, not a prerequisite for the first Orders service. For this recipe, run a
+[central registry host](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#a-registry-host)
+and configure the gateway URL as `Kaleido:BaseUrl` on the publisher and reader. The gateway routes
+`/registry` to the authority and the Orders service's published HTTP routes to the Orders host.
+Call `OrdersService.AddOrdersWithCentralRegistry(services, configuration)` instead of `AddOrders()`
+for the publisher; it reuses the same service configuration and adds
+`AddRegistryHttpParticipation().AddHttpClients()`. Its `MapOrders()` still maps the local endpoints.
+The reader-only MCP host presents the central Registry's caller-filtered tools and invokes published
+Process/Queryable clients with exchanged user credentials; it can present several registered services
+without registering local runtimes ([MCP README](../../src/Mcp/Mcp/README.md)).
 
 <!-- snippet: getting-started-mcp -->
 ```csharp
@@ -252,7 +274,8 @@ An MCP-only reader does not map Process or Queryable endpoints. MCP initialize r
 separately ([ADR 0051](../decisions/0051-mcp-uses-service-identity.md)). It hydrates one full participant
 Registry for metadata and version-pinned client routing; ordinary `tools/list` still reads the
 caller's filtered Registry view, and a Process result supplies the current step names. The
-gateway maps `/registry` to the authority and `/orders/1` to the Orders host:
+gateway routes central `/registry` to the authority and published `/processes` and `/queryable`
+paths to the Orders host:
 
 ```json
 { "Kaleido": { "BaseUrl": "https://gateway.internal/", "OnBehalfOfCalls": "Exchange" } }
@@ -266,4 +289,4 @@ confirm (`RequiresConfirmation`). See the [MCP adapter README](../../src/Mcp/Mcp
 ## Next
 
 - [Processes](processes.md): relationships, outcomes and what the caller is told.
-- [Persistence](persistence.md): the default stores are in memory; choose real ones before production.
+- [Persistence](persistence.md): choose stores explicitly; the in-memory providers in this example are for evaluation, not production.

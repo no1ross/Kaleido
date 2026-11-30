@@ -30,7 +30,9 @@
 
 You implement the business behavior. Kaleido describes the capabilities, validates their declared inputs and process rules, runs the business handlers, records process progress, and returns what can happen next.
 
-Applications use those capabilities through HTTP. A compatible AI agent connects through the **Model Context Protocol (MCP)** adapter and receives the tools, schemas, instructions, lookup details, and continuation guidance needed to interact with them. It does not need a separately programmed, product-specific workflow before connecting.
+Each service exposes its own capabilities and local `GET /registry` over HTTP; any number of known Process/Queryable services can run without a central registry, gateway, router or account. A purpose-built application or orchestration/API backend can connect to explicit `(ServiceName, ServiceVersion, BaseUrl origin)` targets. It reads each target's local Registry using service credentials, then invokes its published relative Process/Queryable paths as the actual caller, pinning Process versions and hand-offs. This framework does not ship a generic browser UI or YARP host.
+
+For agent integrations, the current preview **Model Context Protocol (MCP)** adapter is an optional, separate central-discovery recipe: it can present tools, schemas, instructions, lookup details and continuation guidance. Central participation is not a prerequisite for HTTP services or direct-target backends.
 
 | Building block | Purpose | Example |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ Kaleido keeps the business action and process definition in the service. Consume
 
 - **Describe once, expose consistently.** Ordinary .NET types and metadata describe queries, actions, inputs, validation constraints, and lookup relationships.
 - **Keep progress in the process.** A process identifier and recorded state support continuation without relying on a screen sequence or reconstructing progress from chat history.
-- **Make AI a first-class consumer.** The MCP adapter derives its interface from the same capabilities used by other applications, rather than a parallel implementation of the business.
+- **Make AI a first-class consumer.** The optional preview MCP adapter derives its interface from the same capabilities used by other applications, rather than a parallel implementation of the business; its current reader recipe uses central discovery.
 - **Keep business ownership explicit.** Handlers own domain behavior and decisions. Kaleido supplies execution mechanisms and applies the rules you declare.
 - **Adopt the parts you need.** HTTP, remote clients, MCP, persistence, and OpenTelemetry remain separate integrations around the core runtime.
 
@@ -129,7 +131,7 @@ Kaleido is a [process engine, not a decision maker](docs/decisions/0001-process-
 
 **Connect the agent. Kaleido supplies the product-specific operating context.**
 
-[`Kaleido.Mcp`](src/Mcp/Mcp/README.md) translates the caller-visible central registry into tools and input schemas. Descriptions and lookups explain how to supply inputs; results describe how to continue.
+In the optional current preview recipe, [`Kaleido.Mcp`](src/Mcp/Mcp/README.md) translates the caller-visible central Registry into tools and input schemas. It has not moved to a separate or paid package. Descriptions and lookups explain how to supply inputs; results describe how to continue.
 
 When more information is needed, the service supplies an [information request](docs/architecture/capabilities/information-requests.md). The adapter presents forms where supported or returns guidance for the agent to ask the user. The business owns the questions and the meaning of the answers.
 
@@ -149,13 +151,11 @@ Change a question, step relationship, or continuation within the supported contr
 
 That removes a duplicate implementation and a cross-team release dependency, not the responsibility to test the changed experience.
 
-### Add products, not agent integrations
+### Add a service without a shared control plane
 
-A company can bring one of five products onto conversational AI, then add another the following month. Build the second product's Kaleido service, deploy its versioned gateway route and access rules, and register its capabilities centrally. The existing MCP integration can expose it without adding a product-specific workflow inside the agent.
+Deploy another Process/Queryable service and give your purpose-built orchestration/API backend its explicit service name, version and BaseUrl origin. It can read that service's local Registry using service credentials, then execute the published relative paths with the real caller's identity. Pin a Process to its version, including a hand-off target's version, rather than silently changing it to a newer deployment. The backend owns its target list, authorization and application workflow; Kaleido ships no central router or generic browser UI for it.
 
-**Same agent. Same MCP connection. Another product available.**
-
-Registry hydration picks up the new service version; callers use its published capability URLs through the gateway. Product implementation, versioned routing, access configuration, and validation still happen. A new client feature or breaking contract change can still require coordination.
+For the **optional current MCP preview**, a separate reader host instead uses central Registry participation for its caller-visible tool list. Adding a product to that setup requires publishing it to the central authority and configuring the gateway's versioned destinations and access rules. The agent need not gain a product-specific workflow, but this is not required for direct-target services.
 
 ## Quick start
 
@@ -169,9 +169,7 @@ Reference the relevant projects, or matching preview packages from your availabl
 > [!NOTE]
 > This local-evaluation registration follows the [compiled getting-started service](docs/guide/getting-started.md). The explicit in-memory provider does not survive a restart; use a durable provider and host authentication/authorization for a real deployment. `AddProcess()` and `AddQueryable()` alone do not make central network calls.
 
-Run a separate [control registry](src/Capabilities/Registry/Kaleido.Registry.Server/README.md) and configure `Kaleido:BaseUrl`
-with the gateway's address. Map `/registry` to the registry host and `/orders/1` to this service's
-host in the gateway's deployment configuration. The registry never holds instance addresses.
+Run this service directly for local evaluation: no gateway, central Registry host or `Kaleido:BaseUrl` is needed. Its own `GET /registry`, `/processes/...` and `/queryable/...` routes are local to its origin. See the [compiled getting-started guide](docs/guide/getting-started.md#4-publish-it-over-http) for requests against this host.
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
@@ -193,15 +191,13 @@ app.MapKaleido();
 app.Run();
 ```
 
-`AddKaleido()` installs only the shared baseline. `AddHttpHosting()` discovers Process/Queryable capabilities, registers Eventing and HTTP adapters and this service's caller-filtered `/{service}/{version}/registry` in one call; `MapKaleido()` maps their routes after the host is built. `AddRegistryHttpParticipation()` is separate and hydrates the central view for outbound clients. Without it, [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http/README.md) resolves only a known target service/version from that target's local Registry through the gateway. The central authority has a distinct HTTP hosting entry point and `/registry` API; neither a local endpoint nor an outbound client silently starts it. `ServiceVersion` is required for versioned service endpoints.
+`AddKaleido()` installs only the shared baseline. `AddHttpHosting()` discovers Process/Queryable capabilities and registers Eventing, HTTP adapters and this service's caller-filtered local `GET /registry` in one call; `MapKaleido()` maps those routes after the host is built. The local Registry stays available whether or not the service later opts into central participation. `AddHttpClients()` defaults to direct known targets without central Registry participation; a purpose-built backend configures each target's `(ServiceName, ServiceVersion, BaseUrl origin)`, reads its local Registry with service credentials and invokes its published relative paths as the actual caller. `AddRegistryHttpParticipation()` is a **real, optional central client** still in the OSS packages: it uses the configured gateway `Kaleido:BaseUrl` and credentials to register/read centrally only when explicitly added. Neither local hosting nor outbound clients implicitly start a central authority. `ServiceVersion` is required for service identity and Process pinning.
 
 `Assemblies` is required even for client-only hosts. A missing or empty list fails at `AddKaleido()` with `missing_assembly`; there is no implicit calling-assembly scan.
 
 ### Expose registered services through an MCP host
 
-In a **separate MCP host**, point `Kaleido:BaseUrl` at the gateway, which maps `/registry` to the
-registry host and each `/{service}/{version}` path to its deployed service. The MCP host needs no
-per-service client list:
+This is an **optional central-discovery setup for the current preview MCP adapter**, not part of the direct-service quick start. Run a separate central Registry host and gateway. In a **separate MCP host**, point `Kaleido:BaseUrl` at that gateway, which maps `/registry` to the registry host and the published capability routes to their deployed services. The MCP host needs no per-service client list:
 
 ```json
 {
@@ -275,7 +271,11 @@ Steps declare inputs and relationships; handlers implement behavior. The process
 
 ### Discovery: how does a consumer find it?
 
-The central registry (`GET /registry` on the registry host) publishes every service version's capabilities, status and logical gateway routes. Services push their own registrations; each participant hydrates the unfiltered copy for calls, while caller-facing discovery is authorization-filtered. MCP exposes tools from that caller-visible model. Discovery never replaces execution-time validation or authorization.
+Every HTTP service publishes its own caller-filtered local `GET /registry`, describing its Process/Queryable capabilities and callable relative paths. A backend that knows `(ServiceName, ServiceVersion, BaseUrl origin)` reads that target's local Registry with service credentials, validates the target and uses the published paths under the actual caller's identity; it need not discover other services or run a central authority. A local registry remains present even when central participation is enabled.
+
+Only when explicitly opted in with `AddRegistryHttpParticipation()` does a service register with or read from a separate central Registry over the configured gateway with its credentials. The optional current MCP reader uses that central caller-visible view for tools. Discovery never replaces execution-time validation or authorization; neither a browser UI nor a YARP gateway host is supplied by Kaleido.
+
+The Registry wire contracts are open so independent registries and routers can be built against them. Such infrastructure is operated, secured and supported by its own provider, not by a Kaleido-managed service; see [support](.github/SUPPORT.md) and the [Apache 2.0 license](LICENSE) for the existing OSS terms.
 
 ## Deployment responsibilities
 
@@ -289,20 +289,20 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | --- | --- |
 | [`Kaleido`](src/Core/Kaleido) | Foundation: identity, metadata, correlation and builder |
 | [`Kaleido.Eventing`](src/Events/Kaleido.Eventing) | Generic event writer, redaction, outbox store and relay |
-| [`Kaleido.Process`](src/Capabilities/Process/Kaleido.Process) / [`Kaleido.Process.Http`](src/Capabilities/Process/Kaleido.Process.Http) | Local Process runtime/Registry projection; versioned HTTP wire/bindings |
+| [`Kaleido.Process`](src/Capabilities/Process/Kaleido.Process) / [`Kaleido.Process.Http`](src/Capabilities/Process/Kaleido.Process.Http) | Local Process runtime/Registry projection; service-local HTTP wire/bindings |
 | [`Kaleido.Queryable`](src/Capabilities/Queryable/Kaleido.Queryable) | Query source/view registration and execution |
 | [`Kaleido.Queryable.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Client) | Neutral outbound source/view client and service-version factory contracts |
-| [`Kaleido.Queryable.Http`](src/Capabilities/Queryable/Kaleido.Queryable.Http) | HTTP query request bodies, CLR-to-wire conversion and versioned query routes |
+| [`Kaleido.Queryable.Http`](src/Capabilities/Queryable/Kaleido.Queryable.Http) | HTTP query request bodies, CLR-to-wire conversion and service-local query routes |
 | [`Kaleido.Queryable.Http.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Http.Client) | Outbound source/view queries using published Registry HTTP bindings |
 | [`Kaleido.Queryable.Http.Server`](src/Capabilities/Queryable/Kaleido.Queryable.Http.Server) | ASP.NET source/view query endpoints over the local Queryable catalog |
 | [`Kaleido.Server`](src/Transports/Kaleido.Server) | Transport-neutral authorization mode and service defaults |
-| [`Kaleido.Http`](src/Transports/Http/Kaleido.Http) | Shared HTTP JSON, headers, errors and route prefix |
+| [`Kaleido.Http`](src/Transports/Http/Kaleido.Http) | Shared HTTP JSON, headers and errors; optional external router-prefix helper |
 | [`Kaleido.Http.Server`](src/Transports/Http/Kaleido.Http.Server) | Generic ASP.NET filters and caller handling |
-| [`Kaleido.Http.Client`](src/Transports/Http/Kaleido.Http.Client) | Shared named gateway HTTP pipeline and caller-credential guard |
-| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) | Neutral `AddCapabilities()`; one-call HTTP service or explicit central-authority hosting |
-| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) / [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http) | Neutral outbound contract bundle; one-call Process/Queryable/Registry HTTP client registration |
+| [`Kaleido.Http.Client`](src/Transports/Http/Kaleido.Http.Client) | Shared outbound HTTP pipeline and caller-credential guard |
+| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) | Neutral `AddCapabilities()`; one-call local HTTP service or optional explicit central-authority hosting |
+| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) / [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http) | Neutral outbound contract bundle; HTTP Process/Queryable clients defaulting to direct known targets, with central participation opt-in |
 | [`Kaleido.Registry`](src/Capabilities/Registry/Kaleido.Registry) | Core-only Registry descriptions, bindings and read contracts |
-| [`Kaleido.Registry.Server`](src/Capabilities/Registry/Kaleido.Registry.Server) / [`Kaleido.Registry.Client`](src/Capabilities/Registry/Kaleido.Registry.Client) | Separate central authority and explicit participant |
+| [`Kaleido.Registry.Server`](src/Capabilities/Registry/Kaleido.Registry.Server) / [`Kaleido.Registry.Client`](src/Capabilities/Registry/Kaleido.Registry.Client) | Current central authority implementation (to be separated under #642) and the OSS opt-in participant client |
 | [`Kaleido.Registry.Http`](src/Capabilities/Registry/Kaleido.Registry.Http) / [`Server`](src/Capabilities/Registry/Kaleido.Registry.Http.Server) / [`Client`](src/Capabilities/Registry/Kaleido.Registry.Http.Client) | Fixed HTTP URLs, listener and participant adapter |
 | [`Kaleido.Mcp`](src/Mcp/Mcp) | Caller-visible registry-derived MCP tools and guided continuation |
 | [`Kaleido.Provider`](src/Providers/Kaleido.Provider) | Dependency bundle for Process, Process.Server and Eventing store contracts (no provider selection) |
@@ -315,32 +315,36 @@ gRPC is not implemented or included in the current project and package set; its 
 
 ### Prerequisites
 
+- **Running direct services:** no central Registry, gateway, router or shared account is required. A caller can use one service's origin and local Registry; a multi-service API backend owns explicit versioned target origins and caller/service credentials. The optional central/MCP recipe has its own gateway and authentication requirements below.
 - **Using the packages:** they target `net10.0` only, so a service must run on .NET 10 or later ([support window](docs/VERSIONING.md#support-window), [ADR 0055](docs/decisions/0055-net10-only-runtime-target.md)). `Kaleido.Http.Server`, `Kaleido.Registry.Http` and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`). An existing .NET 8/9 host must retarget and deploy a supported runtime before updating Kaleido; upgrade the exact-version Kaleido package set together and review ASP.NET Core/EF Core behavior. Trimmed and NativeAOT publishing are not supported ([deployment modes](docs/VERSIONING.md#deployment-modes)).
 - **Building this repository:** the .NET 10 SDK and C# 14, pinned in `global.json` and `Directory.Build.props`. Visual Studio users need Visual Studio 2026 with .NET 10 support; the `dotnet` CLI does not require Visual Studio.
 
 ### Install
 
-The packages are previews. Tagged versions are published to **nuget.org**, so no extra source is needed ([releasing](docs/RELEASING.md)); add what the service needs:
+The packages are previews. Tagged versions are published to **nuget.org**, so no extra source is needed ([releasing](docs/RELEASING.md)). For a direct HTTP Process/Queryable service, start with the composed host and **explicitly** choose a store (in-memory is for local evaluation only):
 
 ```bash
-dotnet add package Kaleido --prerelease                              # foundation
-dotnet add package Kaleido.Eventing --prerelease                     # event writer and outbox
-dotnet add package Kaleido.Process --prerelease                      # local process runtime
-dotnet add package Kaleido.Queryable --prerelease                    # local query sources and views
-dotnet add package Kaleido.Process.Http.Server --prerelease          # local Process HTTP endpoints
-dotnet add package Kaleido.Queryable.Http.Server --prerelease        # local Queryable HTTP endpoints
-dotnet add package Kaleido.Hosting.Http --prerelease                 # composed HTTP service or central authority
-dotnet add package Kaleido.Clients --prerelease                     # neutral outbound contracts
-dotnet add package Kaleido.Clients.Http --prerelease                # Process, Queryable and Registry HTTP clients
-dotnet add package Kaleido.Registry.Http.Client --prerelease         # central Registry participation
-dotnet add package Kaleido.Process.Http.Client --prerelease          # remote Process calls
-dotnet add package Kaleido.Queryable.Http.Client --prerelease        # remote Queryable calls
-dotnet add package Kaleido.Registry.Http.Server --prerelease         # central Registry authority HTTP listener
-dotnet add package Kaleido.Mcp --prerelease                          # caller-visible tools
-dotnet add package Kaleido.Observability.OpenTelemetry --prerelease  # opt-in OTLP export
-dotnet add package Kaleido.Provider.InMemory --prerelease            # explicit development/test stores
-dotnet add package Kaleido.Provider.SQLite --prerelease             # local reference stores
+dotnet add package Kaleido.Hosting.Http --prerelease
+dotnet add package Kaleido.Provider.InMemory --prerelease  # local evaluation only
 ```
+
+The host brings its required foundation, capability and HTTP dependencies transitively. For a purpose-built backend making direct calls to known target origins, add the HTTP clients; it does not need a central Registry host or `AddRegistryHttpParticipation()`:
+
+```bash
+dotnet add package Kaleido.Clients.Http --prerelease
+```
+
+Add optional integrations only for the roles you actually deploy:
+
+```bash
+dotnet add package Kaleido.Provider.SQLite --prerelease             # local reference stores
+dotnet add package Kaleido.Observability.OpenTelemetry --prerelease  # opt-in telemetry export
+dotnet add package Kaleido.Registry.Http.Client --prerelease         # explicit central Registry participation
+dotnet add package Kaleido.Registry.Http.Server --prerelease         # optional central authority host
+dotnet add package Kaleido.Mcp --prerelease                          # optional current preview MCP reader
+```
+
+Individual `Kaleido.Process`, `Kaleido.Queryable`, `Kaleido.Eventing` and their HTTP Server/Client packages can also be referenced for owner-level composition; they are not additional central prerequisites. The optional central client/authority and MCP packages remain in this OSS repository.
 
 HTTP adapters bring their required `Kaleido.Http`, `Kaleido.Server`, capability-neutral clients, portable Registry contracts and core dependencies transitively. The packages move together: upgrade all Kaleido packages a project references at once ([versioning](docs/VERSIONING.md#versions)).
 

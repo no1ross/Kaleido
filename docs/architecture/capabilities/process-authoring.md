@@ -28,7 +28,7 @@ public sealed class CaptureServiceHandler(IHistoryClient history)
 - Name the next step by type with `Success<TNext>()` or `ProcessStepHandlerResult.Success(response).Next<TNext>()`; `Success()` lets the rules decide. `HandOff(targetProcessorName, targetResult, targetStepName)` derives the other service's answer/next step **names** and its actual `ServiceVersion` from the neutral `ProcessResult` (#198, #620); a missing/invalid target version is rejected, and the origin persists the selected target version so a later caller never switches to Registry's new current version by accident. An `IHandOffContinuationSource` can supply the same versioned continuation, and the typed overload also returns this step's response. `Reject`, `HandOff` and untyped results pass through a typed handler.
 - `Reject(messages)` is for correctable input or a retryable call: the step is not completed and the state stays as it was. Reject before external writes or make the handler safe to run again. `Failure(messages)` ends a process that cannot proceed; an unexpected exception leaves the step retryable ([ADR 0008](../../decisions/0008-rejected-outcome-and-retryable-exceptions.md)). Do not swallow `OperationCanceledException` in `catch (Exception)` (KAL2004).
 - Relationships are typed and constrained to `IProcessStep`: `[DependsOn<T>]` requires T's completion first (several means all; order it first if it is in the same request); `[AvailableAfter<T>]` opens a step after all named completions at any later point; `[AvailableUntil<T>]` closes it when the first named step completes. `[Repeatable]` allows another completion; without it a completed step is skipped (`pro_already_processed`). A step with neither DependsOn nor AvailableAfter (and not an information step) is initially available. Self/circular/unknown relationships fail at startup with `pro_invalid_registration`; each step needs exactly one handler (`pro_missing_handler`). Only a pending required step or an available step can run next (`pro_step_not_available`).
-- Describe step effects that only the author knows ([ADR 0015](../../decisions/0015-declared-step-behavior.md)): `Destructive = true` warns of irreversible/loss-causing work; `External = true` means a write to a system outside the process state (not a read or Kaleido handoff); `RequiresConfirmation = true` is a client confirmation hint. Without `[Repeatable]` a step is once-per-process. Classify sensitive fields with your own `DataClassificationAttribute` subclasses (`[PHI]`, `[PII]`) so Registry/MCP can describe them and Eventing can redact them ([ADR 0013](../../decisions/0013-event-payloads-classified-and-redacted.md)).
+- Describe step effects that only the author knows ([ADR 0015](../../decisions/0015-declared-step-behavior.md)): `Destructive = true` warns of irreversible/loss-causing work; `External = true` means a write to a system outside the process state (not a read or Kaleido handoff); `RequiresConfirmation = true` is a client confirmation hint, not a Process runtime authorization gate; `Destructive` is likewise descriptive, not permission. Without `[Repeatable]` a step is once-per-process. Classify sensitive fields with your own `DataClassificationAttribute` subclasses (`[PHI]`, `[PII]`) so Registry/MCP can describe them and Eventing can redact them ([ADR 0013](../../decisions/0013-event-payloads-classified-and-redacted.md)).
 
 ## Lookup inputs (ids the user cannot type)
 
@@ -37,16 +37,16 @@ A step can declare the published query that supplies an id:
 ```csharp
 public sealed record CaptureMemberStep : IProcessStep
 {
-    [Lookup(Service = "member", Source = "Member", View = "MemberSearch", Field = "MemberId",
+    [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", View = "MemberSearch", Field = "MemberId",
         Display = ["DisplayName", "DateOfBirth", "MemberNumber", "PlanName"])]
     public required Guid MemberId { get; init; }
 
-    [Lookup(Service = "member", Source = "Member", View = "MemberSearch", Field = "MemberEnrollmentId")]
+    [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", View = "MemberSearch", Field = "MemberEnrollmentId")]
     public required Guid MemberEnrollmentId { get; init; }
 }
 ```
 
-`Service` is the publishing route prefix; `Source`, optional `View` and `Field` are published names. A lookup may live on another service, so names are checked when registries meet (the MCP adapter logs an unresolved link), not at step startup. Inputs in one `Group` use the **same** result (one group per query by default); name groups when the same query is used twice. `Display` fields identify results for people; one field in the group can declare them. Kaleido publishes the link but never chooses a record: UI/MCP guides the user/agent ([MCP lookups](../../../src/Mcp/Mcp/README.md#lookups)); the handler must still validate the chosen id against its domain rules.
+`ServiceName` and `ServiceVersion` pin the publishing service's identity, not a URL prefix; `Source`, optional `View` and `Field` are published names. The Process publisher validates the declaration's identity but does not query or require a configured destination for UI-only lookups. The actual consuming client must have that target configured and validates it before network access; a remote publisher's full lookup graph cannot be checked at the Process publisher's startup. Inputs in one `Group` use the **same** result; the default non-URL key is `service@version:source[:view]`, so different versions do not share a selection. Name groups when the same query is used twice. `Display` fields identify results for people; one field in the group can declare them. Kaleido publishes the link but never chooses a record: UI/MCP guides the user/agent ([MCP lookups](../../../src/Mcp/Mcp/README.md#lookups)); the handler must still validate the chosen id against its domain rules.
 
 ## Information step (runtime-decided questions)
 
@@ -89,7 +89,7 @@ Require it only with `RequireInformation<TNext>(request)`, not `Success<TNext>()
 services.AddKaleido(builder.Configuration, new()
 {
     ServiceName = "intake", // lowercase letters, digits, '-' and '_' (KAL2005)
-    ServiceVersion = "1",  // required for every service (from code or configuration); also scopes state and routes
+    ServiceVersion = "1",  // required identity; scopes state and hand-offs, not local HTTP paths
     Assemblies = [typeof(Program).Assembly], // explicit — never omit (KAL2006)
 })
     .AddEventing()                         // outbox-backed event writer; choose its store too

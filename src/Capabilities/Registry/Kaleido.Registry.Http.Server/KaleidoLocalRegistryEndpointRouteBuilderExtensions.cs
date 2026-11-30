@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Registry.Http.Server;
 
-/// <summary>Maps a versioned local capability catalog separately from the central Registry authority.</summary>
+/// <summary>Maps this service's local capability catalog separately from the central Registry authority.</summary>
 public static class KaleidoLocalRegistryEndpointRouteBuilderExtensions
 {
     /// <summary>Maps the caller-filtered local catalog for this service version without central participation.</summary>
@@ -22,8 +22,7 @@ public static class KaleidoLocalRegistryEndpointRouteBuilderExtensions
                 "Call AddLocalRegistryHttpServer() before mapping the local Registry endpoint.");
         }
 
-        var service = services.GetRequiredService<KaleidoServiceOptions>();
-        var group = endpoints.MapGroup(KaleidoHttpRoutePrefix.Service(service.ServiceName, service.ServiceVersion) + "/registry")
+        var group = endpoints.MapGroup("/registry")
             .AddEndpointFilter<KaleidoExceptionEndpointFilter>()
             .AddEndpointFilter<Kaleido.Http.Server.Observability.KaleidoCorrelationEndpointFilter>()
             .AddEndpointFilter<KaleidoJsonEndpointFilter>()

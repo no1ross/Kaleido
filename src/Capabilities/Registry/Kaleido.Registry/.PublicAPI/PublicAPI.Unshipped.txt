@@ -107,8 +107,10 @@ Kaleido.Registry.ProcessFieldLookup.Field.init -> void
 Kaleido.Registry.ProcessFieldLookup.Group.get -> string!
 Kaleido.Registry.ProcessFieldLookup.Group.init -> void
 Kaleido.Registry.ProcessFieldLookup.ProcessFieldLookup() -> void
-Kaleido.Registry.ProcessFieldLookup.Service.get -> string!
-Kaleido.Registry.ProcessFieldLookup.Service.init -> void
+Kaleido.Registry.ProcessFieldLookup.ServiceName.get -> string!
+Kaleido.Registry.ProcessFieldLookup.ServiceName.init -> void
+Kaleido.Registry.ProcessFieldLookup.ServiceVersion.get -> string!
+Kaleido.Registry.ProcessFieldLookup.ServiceVersion.init -> void
 Kaleido.Registry.ProcessFieldLookup.Source.get -> string!
 Kaleido.Registry.ProcessFieldLookup.Source.init -> void
 Kaleido.Registry.ProcessFieldLookup.View.get -> string?

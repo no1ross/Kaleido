@@ -34,7 +34,7 @@ public sealed class ConcurrentProcessFunctionalTests
         Assert.Equal(ProcessorErrorCodes.OutcomeNotSaved, Assert.Single(failure.Errors).Code);
         Assert.Equal(1, gate.Invocations);
         using var client = app.GetTestClient();
-        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/concurrent/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Contains(state.Steps, step => step.StepName == nameof(QuickStep) && step.Status == StepExecutionStatus.Completed);
         Assert.DoesNotContain(state.Steps, step => step.StepName == nameof(SlowStep) && step.Status == StepExecutionStatus.Completed);
         if (keyed)
@@ -85,7 +85,7 @@ public sealed class ConcurrentProcessFunctionalTests
     private static async Task<HttpResponseMessage> PostAsync(WebApplication app, string name, Guid? processId, string? key = null)
     {
         using var client = app.GetTestClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/concurrent/1/processes/steps/{name.ToLowerInvariant()}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{name.ToLowerInvariant()}")
         {
             Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
         };

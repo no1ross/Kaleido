@@ -44,7 +44,7 @@ public sealed class RegistryHttpClientFunctionalTests
                 ServiceName = "catalog",
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/orders/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
                 },
             }],
         };

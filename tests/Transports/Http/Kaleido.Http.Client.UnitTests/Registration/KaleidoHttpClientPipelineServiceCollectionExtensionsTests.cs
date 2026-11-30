@@ -9,7 +9,7 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
 {
     private sealed class HostCredentialHandler : DelegatingHandler;
 
-    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", bool obsoleteClients = false, string? onBehalfOfCalls = null)
+    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", bool obsoleteClients = false, string? onBehalfOfCalls = null, bool directTargets = false)
     {
         var builder = new Mock<IKaleidoBuilder>();
         builder.Setup(x => x.Services).Returns(services);
@@ -22,6 +22,16 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
         if (onBehalfOfCalls is not null)
         {
             settings["Kaleido:OnBehalfOfCalls"] = onBehalfOfCalls;
+        }
+
+        if (directTargets)
+        {
+            settings["Kaleido:Targets:0:ServiceName"] = "member";
+            settings["Kaleido:Targets:0:ServiceVersion"] = "1";
+            settings["Kaleido:Targets:0:BaseUrl"] = "https://member.test";
+            settings["Kaleido:Targets:1:ServiceName"] = "orders";
+            settings["Kaleido:Targets:1:ServiceVersion"] = "2";
+            settings["Kaleido:Targets:1:BaseUrl"] = "https://orders.test";
         }
 
         builder.Setup(x => x.Configuration).Returns(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
@@ -44,6 +54,40 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
         Assert.Single(services, x => x.ImplementationInstance is KaleidoHttpClientName);
         Assert.Single(services, x => x.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
             && x.ImplementationType == typeof(KaleidoClientTransportCheck));
+    }
+
+    [Fact]
+    public void AddPipeline_DirectTargetsReuseOneNamedClientWithoutAGatewayAddress()
+    {
+        var services = new ServiceCollection();
+        var builder = Builder(services, gateway: null, directTargets: true);
+        builder.AddKaleidoHttpClientPipeline();
+        builder.AddKaleidoNamedClient("kaleido-process");
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("kaleido-process");
+        Assert.Null(client.BaseAddress);
+        Assert.Single(services, x => x.ImplementationInstance is KaleidoHttpClientName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddNamedClient_DisablesAutomaticRedirectsInBothDiscoveryModes(bool direct)
+    {
+        var services = new ServiceCollection();
+        var builder = Builder(services, gateway: direct ? null : "https://gateway.test/", directTargets: direct);
+        builder.AddKaleidoHttpClientPipeline();
+        builder.AddKaleidoNamedClient("kaleido-process");
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler("kaleido-process");
+        while (handler is DelegatingHandler delegating)
+        {
+            handler = delegating.InnerHandler ?? throw new InvalidOperationException("The named client has no primary handler.");
+        }
+
+        Assert.False(Assert.IsType<HttpClientHandler>(handler).AllowAutoRedirect);
     }
 
     [Fact]

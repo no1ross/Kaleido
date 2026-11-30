@@ -19,7 +19,7 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
         source.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(Registry(
                 [new ProcessRegistryItem { Name = "radiology", ServiceName = "radiology", Steps = [new ProcessStepResponse { Name = "CaptureScanStep", Authorization = Radiology }] }],
-                [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", Bindings = Http("/member/q") }]));
+                [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", ServiceVersion = "1", Bindings = Http("/member/q") }]));
         authorizer.Setup(x => x.IsEnforced).Returns(false);
     }
 
@@ -182,7 +182,7 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
                 Name = "clinic", ServiceName = "clinic",
                 Steps = [new ProcessStepResponse { Name = "StartStep", Fields = [LookupField("MemberId", "member", "MemberSource"), LookupField("GhostId", "missing", "GhostSource")] }],
             }],
-            [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", Bindings = Http("/member/q") }]));
+            [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", ServiceVersion = "1", Bindings = Http("/member/q") }]));
         AllowEverything();
 
         var step = Assert.Single(Assert.Single((await CreateSut().GetForCallerAsync(refresh: false, Cancel)).Processes).Steps!);
@@ -277,7 +277,7 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     };
 
     private static ProcessFieldMetadata LookupField(string name, string service, string source) =>
-        new() { Name = name, DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { Service = service, Source = source, Field = "Id", Group = name } };
+        new() { Name = name, DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { ServiceName = service, ServiceVersion = "1", Source = source, Field = "Id", Group = name } };
 
     private void AllowEverything()
     {

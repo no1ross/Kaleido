@@ -15,8 +15,8 @@ namespace Kaleido.Queryable.Http.Server.FunctionalTests;
 
 public sealed class QueryableHttpServerFunctionalTests
 {
-    private const string SourceUrl = "/local/1/queryable/localrecordssource/query";
-    private const string ViewUrl = "/local/1/queryable/localrecordssource/localrecordsview/query";
+    private const string SourceUrl = "/queryable/localrecordssource/query";
+    private const string ViewUrl = "/queryable/localrecordssource/localrecordsview/query";
     private static readonly int[] InvalidFilterValues = [1];
     private static readonly string[] ReaderRoles = ["reader"];
     private static readonly string[] ViewerRoles = ["viewer"];
@@ -37,15 +37,15 @@ public sealed class QueryableHttpServerFunctionalTests
     }
 
     [Fact]
-    public async Task AService_MapsOnlyItsVersionedQueryRoute()
+    public async Task AService_MapsOnlyItsUnprefixedQueryRoute()
     {
         await using var app = await StartAsync();
         using var client = app.GetTestClient();
         var request = new { query = new { } };
-        using var versioned = await client.PostAsJsonAsync(SourceUrl, request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var unversioned = await client.PostAsJsonAsync("/local/queryable/localrecordssource/query", request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, versioned.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, unversioned.StatusCode);
+        using var unprefixed = await client.PostAsJsonAsync(SourceUrl, request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var legacy = await client.PostAsJsonAsync("/local/1/queryable/localrecordssource/query", request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, unprefixed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, legacy.StatusCode);
     }
 
     [Fact]

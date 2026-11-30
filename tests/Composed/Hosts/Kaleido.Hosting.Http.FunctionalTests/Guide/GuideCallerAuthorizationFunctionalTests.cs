@@ -175,7 +175,7 @@ public sealed class GuideCallerAuthorizationFunctionalTests : IAsyncLifetime
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string step, object input, Guid? processId)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/orders/1/processes/steps/{step}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{step}")
         {
             Content = JsonContent.Create(new { processStep = input }, options: KaleidoJsonOptions.Options),
         };

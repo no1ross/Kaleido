@@ -10,8 +10,8 @@ namespace Kaleido.Process.Http.Server.FunctionalTests.Information;
 
 public sealed class InformationRequestFunctionalTests
 {
-    private const string AskUrl = "/catalog/1/processes/steps/askquestionsstep";
-    private const string AnswerUrl = "/catalog/1/processes/steps/answerquestionsstep";
+    private const string AskUrl = "/processes/steps/askquestionsstep";
+    private const string AnswerUrl = "/processes/steps/answerquestionsstep";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class InformationRequestFunctionalTests
 
     private static async Task<ProcessStateSnapshot> GetStateAsync(HttpClient client, Guid processId)
     {
-        using var response = await client.GetAsync($"/catalog/1/processes/{processId:D}", Cancel);
+        using var response = await client.GetAsync($"/processes/{processId:D}", Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return Assert.IsType<ProcessStateSnapshot>(await response.Content.ReadFromJsonAsync<ProcessStateSnapshot>(KaleidoJsonOptions.Options, Cancel));
     }

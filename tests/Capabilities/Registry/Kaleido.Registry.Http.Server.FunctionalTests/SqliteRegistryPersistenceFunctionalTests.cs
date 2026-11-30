@@ -157,10 +157,10 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             Name = "orders",
             Bindings = new RegistryTransportBindings
             {
-                Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/orders/query" }],
+                Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
             },
         }],
-        Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/catalog/1" }],
+        Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }],
     };
 
     private async Task<WebApplication> StartAsync(string path, IDistributedCache? distributed = null, IKaleidoRegistryStore? overrideStore = null)

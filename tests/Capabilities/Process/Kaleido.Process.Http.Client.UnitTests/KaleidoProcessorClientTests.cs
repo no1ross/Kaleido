@@ -17,7 +17,8 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     private string responseVersion = "1";
 
     private sealed record Sent(HttpMethod Method, string Path, string? Body, string? Key, string? ProcessId,
-        string? RequestId, string? CallingProcessor, string? CallingStep, KaleidoCallContext Call);
+        string? RequestId, string? CallingProcessor, string? CallingStep, KaleidoCallContext Call,
+        string? TargetName, string? TargetVersion, Uri? Uri);
     private sealed record MyStep(string Code);
     private sealed record MirrorStep(string Code);
     private static readonly Guid ProcessId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -52,20 +53,20 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
             {
                 Http =
             [
-                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = $"/radiology/{version}/processes/execute" },
-                new RegistryHttpOperation { Operation = "state", Method = "GET", Path = $"/radiology/{version}/processes/{{processId}}" },
+                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = $"/processes/execute" },
+                new RegistryHttpOperation { Operation = "state", Method = "GET", Path = $"/processes/{{processId}}" },
             ],
             },
-            Steps = [new ProcessStepResponse { Name = "MyStep", Bindings = stepBindings ?? Operations("execute", "POST", $"/radiology/{version}/processes/steps/published-step") },
-            new ProcessStepResponse { Name = "MirrorStep", Bindings = Operations("execute", "POST", $"/radiology/{version}/processes/steps/mirror") }],
+            Steps = [new ProcessStepResponse { Name = "MyStep", Bindings = stepBindings ?? Operations("execute", "POST", $"/processes/steps/published-step") },
+            new ProcessStepResponse { Name = "MirrorStep", Bindings = Operations("execute", "POST", $"/processes/steps/mirror") }],
         };
 
-    private void Target(ProcessRegistryItem published)
+    private void Target(ProcessRegistryItem published, Uri? origin = null)
     {
-        var route = new RegistryTransportRoute { Transport = "http", GatewayRoute = $"/radiology/{published.ServiceVersion}" };
+        var route = new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" };
         targets.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new KaleidoRegistryTarget(new KaleidoRegistry { Processes = [published] },
-                new RegistryServiceAvailability { ServiceName = "radiology", ServiceVersion = published.ServiceVersion ?? "1", IsCurrent = true, Transports = [route] }, route));
+                new RegistryServiceAvailability { ServiceName = "radiology", ServiceVersion = published.ServiceVersion ?? "1", IsCurrent = true, Transports = [route] }, route, origin));
     }
 
     private KaleidoProcessorClient CreateSut(string? version = null) =>
@@ -81,7 +82,8 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         sent.Add(new Sent(request.Method, request.RequestUri?.AbsolutePath ?? string.Empty, body,
             Header(KaleidoIdempotencyHeaders.IdempotencyKey), Header(KaleidoCorrelationHeaders.ProcessId),
             Header(KaleidoCorrelationHeaders.RequestId), Header(KaleidoCorrelationHeaders.CallingProcessor),
-            Header(KaleidoCorrelationHeaders.CallingStep), KaleidoCallContext.Of(request)));
+            Header(KaleidoCorrelationHeaders.CallingStep), KaleidoCallContext.Of(request),
+            Header(KaleidoTargetHeaders.ServiceName), Header(KaleidoTargetHeaders.ServiceVersion), request.RequestUri));
         if (responseStatus == HttpStatusCode.NotFound)
         {
             return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -119,7 +121,7 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         Assert.Equal(ProcessId, Assert.IsType<ProcessStateSnapshot>(snapshot).ProcessId);
         var request = Assert.Single(sent);
         Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal($"/radiology/1/processes/{ProcessId:D}", request.Path);
+        Assert.Equal($"/processes/{ProcessId:D}", request.Path);
         Assert.Null(request.Body);
         Assert.Null(request.Key);
     }
@@ -189,7 +191,8 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         Assert.Equal("1", result.ServiceVersion);
         var call = Assert.Single(sent);
         Assert.Equal(HttpMethod.Post, call.Method);
-        Assert.Equal("/radiology/1/processes/execute", call.Path);
+        Assert.Equal("/processes/execute", call.Path);
+        Assert.Equal(("radiology", "1"), (call.TargetName, call.TargetVersion));
         Assert.Equal(ProcessId.ToString("D"), call.ProcessId);
         Assert.Equal("operation-42", call.Key);
         using var json = JsonDocument.Parse(Assert.IsType<string>(call.Body));
@@ -203,7 +206,7 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         await CreateSut().ExecuteStepAsync(new MyStep("A-2"), null, null, Cancel);
 
         var call = Assert.Single(sent);
-        Assert.Equal("/radiology/1/processes/steps/published-step", call.Path);
+        Assert.Equal("/processes/steps/published-step", call.Path);
         Assert.Null(call.ProcessId);
         Assert.Equal(32, Assert.IsType<string>(call.Key).Length);
         using var json = JsonDocument.Parse(Assert.IsType<string>(call.Body));
@@ -239,7 +242,7 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         await CreateSut("1").ExecuteStepAsync("mystep", new MyStep("A-3"), ProcessId, "same-key", Cancel);
 
         var call = Assert.Single(sent);
-        Assert.Equal("/radiology/1/processes/steps/published-step", call.Path);
+        Assert.Equal("/processes/steps/published-step", call.Path);
         Assert.Equal(ProcessId.ToString("D"), call.ProcessId);
         Assert.Equal("same-key", call.Key);
         Assert.Equal("request-12", call.RequestId);
@@ -296,12 +299,12 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         Target(Processor() with
         {
             Steps = null,
-            InitialSteps = [new ProcessStepSummary { Name = "MyStep", Bindings = Operations("execute", "POST", "/radiology/1/processes/steps/initial") }],
+            InitialSteps = [new ProcessStepSummary { Name = "MyStep", Bindings = Operations("execute", "POST", "/processes/steps/initial") }],
         });
 
         await CreateSut().ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel);
 
-        Assert.Equal("/radiology/1/processes/steps/initial", Assert.Single(sent).Path);
+        Assert.Equal("/processes/steps/initial", Assert.Single(sent).Path);
     }
 
     [Fact]
@@ -311,8 +314,8 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         {
             Http =
             [
-                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = "/radiology/1/processes/execute" },
-                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = "/radiology/1/processes/execute-other" },
+                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = "/processes/execute" },
+                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = "/processes/execute-other" },
             ],
         }));
 
@@ -355,8 +358,24 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         var result = await CreateSut("2").ExecuteStepAsync(new MyStep("A-1"), ProcessId, null, Cancel);
 
         Assert.Equal("2", result.ServiceVersion);
-        Assert.Equal("/radiology/2/processes/steps/published-step", Assert.Single(sent).Path);
+        var call = Assert.Single(sent);
+        Assert.Equal("/processes/steps/published-step", call.Path);
+        Assert.Equal(("radiology", "2"), (call.TargetName, call.TargetVersion));
         targets.Verify(x => x.ResolveAsync("radiology", "2", It.IsAny<IReadOnlyCollection<string>>(), Cancel), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteStepAsync_DirectTarget_UsesItsOriginWithoutGatewaySelectionHeaders()
+    {
+        Target(Processor(version: "2"), new Uri("https://direct.test/base/"));
+        responseVersion = "2";
+
+        await CreateSut("2").ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel);
+
+        var call = Assert.Single(sent);
+        Assert.Equal(new Uri("https://direct.test/base/processes/steps/published-step"), call.Uri);
+        Assert.Null(call.TargetName);
+        Assert.Null(call.TargetVersion);
     }
 
     [Fact]

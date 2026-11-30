@@ -27,7 +27,7 @@ public sealed class RegistryCallerExchangeIntegrationTests
 
     private static async Task<int> VisibleCountAsync(HttpClient client, string caller)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/reader/1/queryable/callerlookupsource/query")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/queryable/callerlookupsource/query")
         {
             Content = JsonContent.Create(new { query = new { } }, options: KaleidoJsonOptions.Options),
         };

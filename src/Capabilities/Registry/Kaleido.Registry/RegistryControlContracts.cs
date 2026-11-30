@@ -31,22 +31,22 @@ public sealed record RegistryInstanceRegistration
     public IReadOnlyCollection<QueryableRegistryItem> Queryables { get; init; }
         = [];
 
-    /// <summary>The protocols and public gateway routes for this service version; defaults to HTTP when empty.</summary>
+    /// <summary>The protocols and route roots published for this service version; an installed HTTP adapter supplies its default when omitted.</summary>
     public IReadOnlyCollection<RegistryTransportRoute> Transports { get; init; } = [];
 }
 
-/// <summary>One protocol and its public logical gateway route, never an instance address.</summary>
+/// <summary>One published protocol and its relative route root, never an instance address.</summary>
 [ExcludeFromCodeCoverage]
 public sealed record RegistryTransportRoute
 {
     /// <summary>The protocol name, such as <c>http</c> or <c>grpc</c>.</summary>
     public required string Transport { get; init; }
 
-    /// <summary>The versioned gateway path that routes to this service, without an origin or query.</summary>
+    /// <summary>The transport's relative routing root; HTTP service-local operations use <c>/</c>.</summary>
     public required string GatewayRoute { get; init; }
 }
 
-/// <summary>A service version and the public gateway routes its instances declare.</summary>
+/// <summary>A service version and the transport routes its instances declare.</summary>
 [ExcludeFromCodeCoverage]
 public sealed record RegistryServiceRoute
 {
@@ -56,7 +56,7 @@ public sealed record RegistryServiceRoute
     /// <summary>The version.</summary>
     public required string ServiceVersion { get; init; }
 
-    /// <summary>The version's published protocols and their gateway paths.</summary>
+    /// <summary>The version's published protocols and their relative routing roots.</summary>
     public IReadOnlyCollection<RegistryTransportRoute> Transports { get; init; } = [];
 }
 

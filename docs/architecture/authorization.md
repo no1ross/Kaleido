@@ -55,8 +55,7 @@ source's rule (the source's attribute, or the service default).
 warning is logged. `Authenticated` treats undeclared capabilities as "any logged-in
 caller". `ZeroTrust` exposes nothing without an explicit rule and logs a startup warning
 listing the omitted capabilities. Production deployments use `ZeroTrust` on **every**
-host, including registry aggregators/routers: a router filters the cached registry per
-caller with its own mode, so a router left at `None` returns everything to everyone.
+host, including any separately deployed registry aggregator: an aggregator that exposes caller-visible discovery must filter it per caller; leaving it at `None` returns everything to everyone. Ordinary OSS capability hosts need no aggregator or router ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
 
 `AllowAnonymous` cannot be combined with `Roles`/`Policy` — on an attribute or on
 `DefaultAuthorization` — that fails at registration (`conflicting_authorization`).
@@ -106,9 +105,11 @@ When enforcing (`Authenticated` or `ZeroTrust`), requirements are applied to:
   authenticated caller, unless the processor has an `AllowAnonymous` step (then they
   stay open for anonymous callers and the per-step checks above decide). Anonymous
   callers therefore don't see or reach them on a processor that needs a login
-- discovery filtering: `/{service}/registry` (local and aggregate modes) returns only
-  capabilities the caller may access; processors whose steps are all filtered out are
-  omitted
+- discovery filtering: a service's `GET /registry` returns caller-visible capabilities only;
+  processors whose steps are all filtered out are omitted. A separately deployed central
+  authority has its own discovery endpoint. A trusted app-only local Registry read under
+  `Kaleido:Registry:LocalReaderPolicy` returns unfiltered binding metadata to direct clients,
+  not an authorization grant for their subsequent calls
 
 **A caller is never described a step or a query they may not use (#524).** The filtering goes
 past the capability lists:
@@ -126,12 +127,11 @@ past the capability lists:
   each other share policy names. A step that registry does not have, or a registry this host cannot
   read, is left out with the same `notice`, and a Warning names it.
 - **Lookups:** an input whose `[Lookup]` names a query the caller may not use keeps the input,
-  without `lookup`, with a `notice` (`pro_not_permitted`), and a Warning names the query. A query
-  of this host's registry (its own, or a downstream's on an aggregating host) is checked by the
-  rules it publishes. Another service's query is checked by the rules that service's registry
-  publishes to this host's Kaleido client (fetched with the service's own credential, cached),
-  evaluated here for the caller as a router evaluates its aggregate. A query found in neither is
-  not permitted. **Hosts that check each other's lookups must share policy names:** a policy is
+  without `lookup`, with a `notice` (`pro_not_permitted`), and a Warning names the query. The Process publisher records the pinned `ServiceName`/`ServiceVersion` lookup reference;
+  it does not perform the query, require a direct target for UI-only lookups, or authorize the
+  eventual search. The actual UI/API/agent consumer validates its target configuration and
+  calls the published Queryable path with the caller's credential; the destination enforces
+  access. An app-only unfiltered catalog read is not permission to execute the lookup. **Hosts that check each other's lookups must share policy names:** a policy is
   evaluated by its name on the host that checks.
 - **Kept on purpose:** a source the caller may not query directly stays listed without its URL
   while the caller may use one of its views. The process state's step history (`steps`) still
@@ -176,7 +176,7 @@ knows it, and passes the capability checks above, can read and continue that pro
 **What the id grants.** With a process id (`X-Kaleido-Process-Id`, the `{processId}` route value, or
 the MCP `processId` argument) a caller can:
 
-- read the process state, `GET /{service}/processes/{processId}` (MCP `get_process_state`): its
+- read the process state, `GET /processes/{processId}` (MCP `get_process_state`): its
   state, required and available steps, the step history, and who created and last changed the
   process and each step (`CreatedBy`, `UpdatedBy`, `StartedBy`, `LastUpdatedBy`: caller names and
   ids);

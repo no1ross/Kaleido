@@ -3,7 +3,7 @@ namespace Kaleido.Registry;
 /// <summary>
 /// A registry view of published processors and query sources (#553, #632). The central authority serves
 /// a caller-filtered aggregate at <c>GET /registry</c>; each service serves only its own version at
-/// <c>GET /{service}/{version}/registry</c>. Central participants hydrate a full copy for in-host
+/// <c>GET /registry</c> at that service's own origin. Central participants hydrate a full copy for in-host
 /// readers such as MCP. Each centrally registered service version's status is a separate document,
 /// <see cref="KaleidoRegistryStatus"/>.
 /// </summary>

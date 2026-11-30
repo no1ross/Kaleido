@@ -64,7 +64,7 @@ public sealed class GenericExecuteBindingFunctionalTests
     }
 
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, string json) =>
-        client.PostAsync("/binding/1/processes/execute", new StringContent(json, Encoding.UTF8, "application/json"), Cancel);
+        client.PostAsync("/processes/execute", new StringContent(json, Encoding.UTF8, "application/json"), Cancel);
 
     [ProcessStep(DisplayName = "Start", Description = "Starts a process with host-independent JSON")]
     public sealed record BindingStep : IProcessStep;

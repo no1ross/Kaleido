@@ -4,8 +4,8 @@ internal static class ProcessPublishedHttpRoute
 {
     internal static string RequirePath(string? path, string gatewayRoute)
     {
-        if (path is null || !SafePath(gatewayRoute) || !SafePath(path)
-            || !path.StartsWith(gatewayRoute + "/", StringComparison.Ordinal))
+        if (path is null || !string.Equals(gatewayRoute, "/", StringComparison.Ordinal) || !SafePath(path)
+            || !path.StartsWith("/processes/", StringComparison.Ordinal))
         {
             throw Unavailable();
         }
@@ -34,5 +34,5 @@ internal static class ProcessPublishedHttpRoute
 
     private static KaleidoRegistryClientException Unavailable() =>
         new(RegistryClientErrorCodes.RouteUnavailable,
-            "The hydrated Registry did not publish a safe relative Process HTTP route for this service version.");
+            "The Registry did not publish a safe local Process HTTP path for this service version.");
 }

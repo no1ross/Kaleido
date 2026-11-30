@@ -44,10 +44,13 @@ public sealed class StoreRegistrySourceTests
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private RegistryRegistrationRecord Stored(string service, string version, KaleidoRegistry published, DateTimeOffset? registered = null)
+    private RegistryRegistrationRecord Stored(string service, string version, KaleidoRegistry published, DateTimeOffset? registered = null, bool addHttpRoute = true)
     {
         var build = $"1.0.0-preview.{capabilities.Count + 1}";
-        var (record, model) = Registration(service, version, published, registered, build);
+        var explicitPublication = addHttpRoute && published.Routes.Count == 0
+            ? published with { Routes = [new RegistryServiceRoute { ServiceName = service, ServiceVersion = version, Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }] }] }
+            : published;
+        var (record, model) = Registration(service, version, explicitPublication, registered, build);
         capabilities[(service, version, build)] = model;
         return record;
     }
@@ -91,7 +94,7 @@ public sealed class StoreRegistrySourceTests
 
         Assert.Equal(["OrderScanStep"], Assert.Single(view.Processes).Steps!.Select(x => x.Name));
         Assert.Equal("ScanSource", Assert.Single(view.Queryables).Name);
-        Assert.Equal(new RegistryTransportRoute { Transport = "http", GatewayRoute = "/radiology/2026-11" }, Assert.Single(Assert.Single(view.Registry.Routes).Transports));
+        Assert.Equal(new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }, Assert.Single(Assert.Single(view.Registry.Routes).Transports));
         var status = Assert.Single(view.Services);
         Assert.Equal(
             new RegistryServiceStatus { ServiceName = "radiology", ServiceVersion = "2026-11", IsCurrent = true, Status = RegistryStatusNames.Available, Transports = status.Transports, ReadyInstances = 1, Instances = status.Instances },
@@ -200,8 +203,8 @@ public sealed class StoreRegistrySourceTests
             Name = "OrderScanStep",
             Fields =
             [
-                new ProcessFieldMetadata { Name = "MemberId", DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { Service = "member", Source = "MemberSource", Field = "Id", Group = "MemberId" } },
-                new ProcessFieldMetadata { Name = "ScanId", DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { Service = "radiology", Source = "ScanSource", Field = "Id", Group = "ScanId" } },
+                new ProcessFieldMetadata { Name = "MemberId", DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", Field = "Id", Group = "MemberId" } },
+                new ProcessFieldMetadata { Name = "ScanId", DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { ServiceName = "radiology", ServiceVersion = "1", Source = "ScanSource", Field = "Id", Group = "ScanId" } },
             ],
         };
         var registration = Stored("radiology", "1", Entry([ProcessorWith("radiology") with { Steps = [step] }], []));
@@ -209,7 +212,7 @@ public sealed class StoreRegistrySourceTests
         var view = await ViewAsync([registration], [Instance(registration, Now)], options);
 
         Assert.Equal(
-            [new RegistryMissingService { ServiceName = "radiology", ServiceVersion = "2", Reason = "expected" }, new RegistryMissingService { ServiceName = "member", Reason = "lookup" }],
+            [new RegistryMissingService { ServiceName = "radiology", ServiceVersion = "2", Reason = "expected" }, new RegistryMissingService { ServiceName = "member", ServiceVersion = "1", Reason = "lookup" }],
             view.Missing);
     }
 
@@ -286,6 +289,19 @@ public sealed class StoreRegistrySourceTests
         Assert.NotNull(first.Revision);
         Assert.Equal(first.Revision, same.Revision);
         Assert.NotEqual(first.Revision, changed.Revision);
+    }
+
+    [Fact]
+    public async Task AStoredPublicationWithoutTransport_IsNotAvailableAndDoesNotInventHttp()
+    {
+        var registration = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []), addHttpRoute: false);
+
+        var view = await ViewAsync([registration], [Instance(registration, Now)]);
+
+        Assert.Empty(Assert.Single(view.Registry.Routes).Transports);
+        var status = Assert.Single(view.Services);
+        Assert.Empty(status.Transports);
+        Assert.Equal(RegistryStatusNames.Unavailable, status.Status);
     }
 
     [Fact]
@@ -400,13 +416,13 @@ public sealed class StoreRegistrySourceTests
         var sut = CreateSut();
         var older = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with
         {
-            Routes = [new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1", Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/radiology/1" }] }],
+            Routes = [new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1", Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }] }],
         }, registered: Start);
         var newer = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with
         {
             Routes = [new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1", Transports =
             [
-                new RegistryTransportRoute { Transport = "http", GatewayRoute = "/radiology/1" },
+                new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" },
                 new RegistryTransportRoute { Transport = "grpc", GatewayRoute = "/grpc/radiology/1" },
             ] }],
         }, registered: Start.AddMinutes(1));
@@ -429,7 +445,7 @@ public sealed class StoreRegistrySourceTests
         var sut = CreateSut();
         var first = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with
         {
-            Routes = [new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1", Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/radiology/1" }] }],
+            Routes = [new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1", Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }] }],
         });
         contents = new() { Registrations = [first], Instances = [Instance(first, Now)] };
         var before = await sut.GetAvailabilityAsync(Cancel);
@@ -440,7 +456,7 @@ public sealed class StoreRegistrySourceTests
         {
             Routes = [new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1", Transports =
             [
-                new RegistryTransportRoute { Transport = "http", GatewayRoute = "/radiology/1" },
+                new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" },
                 new RegistryTransportRoute { Transport = "grpc", GatewayRoute = "/grpc/radiology/1" },
             ] }],
         });

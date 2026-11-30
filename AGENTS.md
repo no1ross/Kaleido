@@ -52,15 +52,15 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [Process](./src/Capabilities/Process/Kaleido.Process/README.md), [HTTP](./src/Capabilities/Process/Kaleido.Process.Http/README.md) | local runtime/Registry projection; HTTP bindings | Queryable, Registry authority/client |
 | [Queryable](./src/Capabilities/Queryable/Kaleido.Queryable/README.md), [Client](./src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md), [HTTP](./src/Capabilities/Queryable/Kaleido.Queryable.Http/README.md) | local runtime, neutral remote contract; HTTP requests/bindings | Process, Registry authority/client |
 | [`Kaleido.Server`](./src/Transports/Kaleido.Server/README.md) | neutral authorization mode/default | ASP.NET, Registry client, runtime logic |
-| [`Kaleido.Http`](./src/Transports/Http/Kaleido.Http/README.md) | shared HTTP JSON, headers, errors and route prefix | ASP.NET, capability/Registry URLs |
+| [`Kaleido.Http`](./src/Transports/Http/Kaleido.Http/README.md) | shared HTTP JSON, headers, routing selectors and optional external route helper | ASP.NET, capability/Registry URLs |
 | [`Kaleido.Http.Server`](./src/Transports/Http/Kaleido.Http.Server/README.md) | shared ASP.NET filters, correlation and caller handling | Registry wiring, capability execution |
 | [Hosting](./src/Composed/Hosts/Kaleido.Hosting/README.md), [HTTP](./src/Composed/Hosts/Kaleido.Hosting.Http/README.md) | capability/HTTP composition | implicit stores or Registry authority |
 | [Clients](./src/Composed/Libraries/Kaleido.Clients/README.md), [HTTP](./src/Composed/Libraries/Kaleido.Clients.Http/README.md) | neutral contracts; HTTP client bundle | host authority or runtime |
-| [`Kaleido.Http.Client`](./src/Transports/Http/Kaleido.Http.Client/README.md) | shared named `IHttpClientFactory` gateway pipeline, caller credential guard, safe reads | Registry URLs, dynamic capability routing, Process idempotency |
+| [`Kaleido.Http.Client`](./src/Transports/Http/Kaleido.Http.Client/README.md) | named direct/gateway `IHttpClientFactory` pipeline, caller credential guard, safe reads | Registry URLs, dynamic capability routing, Process idempotency |
 | [`Kaleido.Mcp`](./src/Mcp/Mcp/README.md) | caller-filtered MCP tools, forms, schemas and invocation | transport or client internals |
 | [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | Core-only portable Registry item/binding/read contracts | authority, HTTP/gRPC implementation |
 | [Registry.Server](./src/Capabilities/Registry/Kaleido.Registry.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Client/README.md) | authority state; explicit participation | transport, capability runtime |
-| [Registry.Http](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [Server](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | fixed URLs; HTTP listener/client | persistence, planning |
+| [Registry.Http](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [Server](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | fixed URLs; HTTP listener/validator; direct and optional central clients | persistence, planning |
 | [`Kaleido.Observability.OpenTelemetry`](./src/Observability/Observability.OpenTelemetry/README.md) | OpenTelemetry wiring | instrumentation emitted by core |
 | [`Kaleido.Provider.SQLite`](./src/Providers/Kaleido.Provider.SQLite/README.md) | reference Process/Eventing/Registry stores on SQLite | multi-node production guarantees |
 

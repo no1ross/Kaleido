@@ -27,10 +27,15 @@ public sealed class RegistryPublicationIntegrationTests
         using var response = await authority.GetTestClient().GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var registry = await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        var source = Assert.Single(Assert.IsType<KaleidoRegistry>(registry).Queryables);
+        var catalog = Assert.IsType<KaleidoRegistry>(registry);
+        var source = Assert.Single(catalog.Queryables);
         Assert.Equal("CatalogSource", source.Name);
+        Assert.Equal("catalog", source.ServiceName);
         Assert.Equal("Catalog entries", source.Description);
-        Assert.Equal("/catalog/1/queryable/catalogsource/query", Assert.Single(source.Bindings.Http).Path);
+        var route = Assert.Single(catalog.Routes);
+        Assert.Equal(("catalog", "1"), (route.ServiceName, route.ServiceVersion));
+        Assert.Equal("/", Assert.Single(route.Transports).GatewayRoute);
+        Assert.Equal("/queryable/catalogsource/query", Assert.Single(source.Bindings.Http).Path);
         var name = Assert.Single(source.Fields, field => field.Name == nameof(CatalogRecord.Name));
         Assert.Equal("The record's display name", name.Description);
         Assert.Equal(["Catalog:Personal"], name.Classifications);
@@ -46,13 +51,13 @@ public sealed class RegistryPublicationIntegrationTests
         Assert.Equal(10, source.Pageable?.MaxSize);
         var view = Assert.Single(source.Views);
         Assert.Equal("Catalog view", view.DisplayName);
-        Assert.Equal("/catalog/1/queryable/catalogsource/catalogview/query", Assert.Single(view.Bindings.Http).Path);
+        Assert.Equal("/queryable/catalogsource/catalogview/query", Assert.Single(view.Bindings.Http).Path);
         Assert.Single(view.Parameters);
         Assert.NotEmpty(view.OutputFields);
         Assert.Equal(2, view.Pageable?.DefaultSize);
         Assert.Equal(4, view.Pageable?.MaxSize);
 
-        using var mapped = await publisher.GetTestClient().GetAsync("/catalog/1/queryable/catalogsource/query", TestContext.Current.CancellationToken);
+        using var mapped = await publisher.GetTestClient().GetAsync("/queryable/catalogsource/query", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, mapped.StatusCode);
         await publisher.StopAsync(TestContext.Current.CancellationToken);
 
@@ -233,7 +238,10 @@ public sealed class RegistryPublicationIntegrationTests
                 InnerHandler = authority.GetTestServer().CreateHandler(),
             }));
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-queryable", options =>
-            options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = publisher.GetTestServer().CreateHandler()));
+            options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new AssertCatalogTargetHandler
+            {
+                InnerHandler = publisher.GetTestServer().CreateHandler(),
+            }));
         return builder.Build();
     }
 
@@ -431,6 +439,17 @@ public sealed class RegistryPublicationIntegrationTests
     private sealed class RegistryClock(FakeTimeProvider time) : ISystemClock
     {
         public DateTimeOffset UtcNow => time.GetUtcNow();
+    }
+
+    private sealed class AssertCatalogTargetHandler : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/queryable/catalogsource/query", request.RequestUri?.AbsolutePath);
+            Assert.Equal("catalog", Assert.Single(request.Headers.GetValues(KaleidoTargetHeaders.ServiceName)));
+            Assert.Equal("1", Assert.Single(request.Headers.GetValues(KaleidoTargetHeaders.ServiceVersion)));
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 
     private sealed class ObserveReadHandler(TaskCompletionSource<bool> observed, Func<string?>? expectedEtag,

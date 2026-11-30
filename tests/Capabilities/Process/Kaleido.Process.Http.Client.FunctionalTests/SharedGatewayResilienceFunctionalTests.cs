@@ -37,7 +37,7 @@ public sealed class SharedGatewayResilienceFunctionalTests
         using (provider)
         {
             Assert.Equal(4, await GetAttemptsAsync(provider, handler, time, "kaleido-registry", "/registry/capabilities"));
-            Assert.Equal(4, await GetAttemptsAsync(provider, handler, time, "kaleido-process", "/catalog/1/processes/state"));
+            Assert.Equal(4, await GetAttemptsAsync(provider, handler, time, "kaleido-process", "/processes/state"));
         }
     }
 

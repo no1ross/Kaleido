@@ -24,7 +24,7 @@ public sealed class PublisherFailureFunctionalTests
         await using var app = await StartAsync(publisher);
         using var client = app.GetTestClient();
 
-        using var response = await client.PostAsJsonAsync("/catalog/1/queryable/contractsource/query",
+        using var response = await client.PostAsJsonAsync("/queryable/contractsource/query",
             new { query = new { } }, KaleidoJsonOptions.Options, Cancel);
         await publisher.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
 

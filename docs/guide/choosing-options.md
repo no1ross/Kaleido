@@ -8,15 +8,17 @@ other.
 
 | I want to | Register | See |
 | --- | --- | --- |
-| Publish a local Queryable service over HTTP | `AddHttpHosting()` + explicit outbox store, then `MapKaleido()`; its versioned local Registry needs no central client | [HTTP hosting](../../src/Composed/Hosts/Kaleido.Hosting.Http/README.md) |
-| Let service applications read the full local catalog for routing | `Kaleido:Registry:LocalReaderPolicy` names a host ASP.NET policy that admits only app-only callers; other reads stay caller-filtered | [Local Registry listener](../../src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md) |
-| Participate in Registry over HTTP | `AddRegistryHttpParticipation()`; one gateway at `Kaleido:BaseUrl` and a hydrated unfiltered Registry | [Registry HTTP client](../../src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) |
-| Call a known remote service/version without central Registry | `AddHttpClients()` and `IKaleidoQueryableClientFactory.GetClient(service, version)`; fetch only the target's local Registry through the gateway | [HTTP clients](../../src/Composed/Libraries/Kaleido.Clients.Http/README.md) |
-| Call a remote service by current version from central Registry | `AddHttpClients()` + explicit `AddRegistryHttpParticipation()`; start the host to hydrate Registry | [Queryable HTTP client](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/README.md) |
-| Publish to AI agents | `AddHttp()` + `AddHttpClients()` + `AddRegistryHttpParticipation()` + `AddMcp()` with token exchange; the reader-only MCP host still needs the central full catalog | [MCP README](../../src/Mcp/Mcp/README.md) |
-| Publish several services to agents in one place | One reader-only MCP host: general tools use caller-filtered Registry discovery, while hydrated metadata and Process results drive pinned continuations; no per-service client URLs | [MCP guide](getting-started.md#6-publish-it-to-ai-agents-mcp) |
+| Publish a Process/Queryable service over HTTP, no central authority | `AddHttpHosting()` + explicit stores, then `MapKaleido()`; local `GET /registry` and capability routes stay on this service's origin | [Getting started](getting-started.md#4-publish-it-over-http) |
+| Let a trusted backend read the full local catalog | Configure `Kaleido:Registry:LocalReaderPolicy` as a host ASP.NET policy for app-only service credentials; user reads remain caller-filtered | [Local Registry listener](../../src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md) |
+| Call known remote service versions directly (default) | `AddHttpClients()` without central participation; configure each `(ServiceName, ServiceVersion, BaseUrl origin)` target in your purpose-built backend, read its own Registry with service credentials, then invoke published relative paths as the actual caller. Pin Process versions and hand-offs; no generic browser UI or YARP host is provided | [Deployment](deployment.md#several-instances) |
+| Opt into central Registry reads/registration over HTTP | Explicit `AddRegistryHttpParticipation()` with gateway `Kaleido:BaseUrl` and credentials; local Registry still exists | [Registry HTTP client](../../src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) |
+| Call by central current version (optional) | `AddHttpClients()` + explicit `AddRegistryHttpParticipation()`; start the host to hydrate the central Registry; never fall back to direct reads on an outage | [Queryable HTTP client](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/README.md) |
+| Publish to AI agents (optional current preview) | `AddHttp()` + `AddHttpClients()` + `AddRegistryHttpParticipation()` + `AddMcp()` with token exchange; the reader-only MCP host currently needs central discovery | [MCP README](../../src/Mcp/Mcp/README.md) |
+| Publish several services to agents in one place (optional) | One reader-only MCP host: caller-filtered central Registry discovery supplies tools, while hydrated metadata and Process results drive pinned continuations | [MCP guide](getting-started.md#6-publish-it-to-ai-agents-mcp) |
 
-## Central registry
+## Optional central registry
+
+No central authority is needed for direct HTTP services or known-target clients. The following are real OSS preview options, explicitly installed only for deployments that need a shared central view (including the current MCP reader); central packages have not been extracted.
 
 | I want to | Register or configure | See |
 | --- | --- | --- |

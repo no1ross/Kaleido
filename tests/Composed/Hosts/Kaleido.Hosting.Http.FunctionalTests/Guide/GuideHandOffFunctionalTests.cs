@@ -53,14 +53,14 @@ public sealed class GuideHandOffFunctionalTests
         Assert.Equal([nameof(ReceiveReturnStep)], handedOff.AvailableSteps);
         var late = await ExecuteAsync(caller, "orders", "giftwrapstep", new GiftWrapStep(), processId);
         Assert.Equal(StepExecutionStatus.Pending, Assert.Single(late.Steps).ExecutionStatus);
-        var origin = Assert.IsType<ProcessStateSnapshot>(await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/orders/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var origin = Assert.IsType<ProcessStateSnapshot>(await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(ProcessExecutionState.HandOff, origin.State);
         Assert.Equal(("returns", "1"), (origin.TargetProcessorName, origin.TargetProcessorVersion));
         Assert.DoesNotContain(origin.Steps, step => step.StepName == nameof(GiftWrapStep) && step.Status == StepExecutionStatus.Completed);
         using var returnsCaller = returns.GetTestClient();
         returnsCaller.BaseAddress = new Uri("https://localhost/");
         returnsCaller.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice"));
-        var state = await returnsCaller.GetFromJsonAsync<ProcessStateSnapshot>($"/returns/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel);
+        var state = await returnsCaller.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(processId, Assert.IsType<ProcessStateSnapshot>(state).ProcessId);
         Assert.Contains(state.Steps, step => step.StepName == nameof(OpenReturnStep) && step.Status == StepExecutionStatus.Completed);
 
@@ -92,7 +92,7 @@ public sealed class GuideHandOffFunctionalTests
         using var handBackCaller = orders.GetTestClient();
         handBackCaller.BaseAddress = new Uri("https://localhost/");
         handBackCaller.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("returns-app"));
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/orders/1/processes/steps/giftwrapstep")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/giftwrapstep")
         {
             Content = JsonContent.Create(new { processStep = new GiftWrapStep() }, options: KaleidoJsonOptions.Options),
         };
@@ -104,7 +104,7 @@ public sealed class GuideHandOffFunctionalTests
         Assert.Equal(placed.ProcessId, resumed.ProcessId);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(resumed.Steps).ExecutionStatus);
         Assert.Null(resumed.TargetProcessorName);
-        var reopened = Assert.IsType<ProcessStateSnapshot>(await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/orders/1/processes/{placed.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
+        var reopened = Assert.IsType<ProcessStateSnapshot>(await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{placed.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.NotEqual(ProcessExecutionState.HandOff, reopened.State);
         Assert.Null(reopened.TargetProcessorName);
         Assert.Null(reopened.TargetProcessorVersion);
@@ -131,7 +131,7 @@ public sealed class GuideHandOffFunctionalTests
             Items = [new InformationResponseItem { ItemId = "reason", Answers = [new InformationAnswer { Value = "It arrived broken." }] }],
         }, handedOff.ProcessId);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(answered.Steps).ExecutionStatus);
-        var state = Assert.IsType<ProcessStateSnapshot>(await target.GetFromJsonAsync<ProcessStateSnapshot>($"/returns/1/processes/{handedOff.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
+        var state = Assert.IsType<ProcessStateSnapshot>(await target.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{handedOff.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Null(state.RequiredInformationRequest);
     }
 
@@ -199,7 +199,7 @@ public sealed class GuideHandOffFunctionalTests
             Assert.Null(outcome.Notice);
         }
 
-        var origin = Assert.IsType<ProcessStateSnapshot>(await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/orders/1/processes/{outcome.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
+        var origin = Assert.IsType<ProcessStateSnapshot>(await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{outcome.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(mode == ReturnMode.Reject ? null : "returns", origin.TargetProcessorName);
         Assert.Equal(mode != ReturnMode.Reject, origin.State == ProcessExecutionState.HandOff);
     }
@@ -283,10 +283,12 @@ public sealed class GuideHandOffFunctionalTests
 
     private static async Task<ProcessResult> ExecuteAsync(HttpClient client, string service, string step, object input, Guid? processId)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/{service}/1/processes/steps/{step}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{step}")
         {
             Content = JsonContent.Create(new { processStep = input }, options: KaleidoJsonOptions.Options),
         };
+        request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, service);
+        request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceVersion, "1");
         if (processId is { } id)
         {
             request.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.ProcessId, id.ToString("D"));
@@ -363,7 +365,7 @@ public sealed class GuideHandOffFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
-        OrdersService.AddOrders(builder.Services, builder.Configuration);
+        OrdersService.AddOrdersWithCentralRegistry(builder.Services, builder.Configuration);
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
             options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new RegistrationHandler(registered)
             {

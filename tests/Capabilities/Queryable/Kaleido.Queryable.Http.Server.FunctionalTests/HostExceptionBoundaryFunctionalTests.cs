@@ -24,7 +24,7 @@ public sealed class HostExceptionBoundaryFunctionalTests
         using var client = app.GetTestClient();
         using var content = new StringContent("""{"query":{"page":{"size":50,"offset":0}}}""", Encoding.UTF8, "application/json");
 
-        using var response = await client.PostAsync("/catalog/1/queryable/unpagedcontractsource/query", content, Cancel);
+        using var response = await client.PostAsync("/queryable/unpagedcontractsource/query", content, Cancel);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(Cancel);
@@ -39,7 +39,7 @@ public sealed class HostExceptionBoundaryFunctionalTests
         using var client = app.GetTestClient();
         using var content = new StringContent("""{"parameters":{"category":42}}""", Encoding.UTF8, "application/json");
 
-        using var response = await client.PostAsync("/catalog/1/queryable/contractsource/gridview/query", content, Cancel);
+        using var response = await client.PostAsync("/queryable/contractsource/gridview/query", content, Cancel);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(Cancel);

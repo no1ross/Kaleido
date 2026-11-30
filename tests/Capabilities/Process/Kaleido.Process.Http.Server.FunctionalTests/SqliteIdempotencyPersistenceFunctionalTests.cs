@@ -81,7 +81,7 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
             Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
             var processId = Assert.IsType<ProcessResult>(await opened.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).ProcessId;
             using var ordersClient = orders.GetTestClient();
-            using var handoffRequest = new HttpRequestMessage(HttpMethod.Post, "/orders/1/processes/steps/shareddbhandoffstep")
+            using var handoffRequest = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/shareddbhandoffstep")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };
@@ -91,10 +91,10 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
             var handedOff = Assert.IsType<ProcessResult>(await handoffResponse.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel));
             Assert.Equal((ProcessExecutionState.HandOff, "returns", "1"), (handedOff.State, handedOff.TargetProcessorName, handedOff.TargetProcessorVersion));
             using var returnsClient = returns.GetTestClient();
-            var targetBefore = Assert.IsType<ProcessStateSnapshot>(await returnsClient.GetFromJsonAsync<ProcessStateSnapshot>($"/returns/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+            var targetBefore = Assert.IsType<ProcessStateSnapshot>(await returnsClient.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(("returns", processId), (targetBefore.ServiceName, targetBefore.ProcessId));
             Assert.Contains(targetBefore.Steps, step => step.StepName == nameof(StartStep) && step.Status == StepExecutionStatus.Completed);
-            using var followupRequest = new HttpRequestMessage(HttpMethod.Post, "/returns/1/processes/steps/followupstep")
+            using var followupRequest = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/followupstep")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };
@@ -103,7 +103,7 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
             Assert.Equal(HttpStatusCode.OK, followup.StatusCode);
             var next = Assert.IsType<ProcessResult>(await followup.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(StepExecutionStatus.Completed, Assert.Single(next.Steps).ExecutionStatus);
-            var origin = Assert.IsType<ProcessStateSnapshot>(await ordersClient.GetFromJsonAsync<ProcessStateSnapshot>($"/orders/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+            var origin = Assert.IsType<ProcessStateSnapshot>(await ordersClient.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
             Assert.Equal((ProcessExecutionState.HandOff, "returns", "1"), (origin.State, origin.TargetProcessorName, origin.TargetProcessorVersion));
             Assert.Equal(2, await CountAsync(path, "ProcessContexts"));
         }
@@ -138,8 +138,8 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
 
             using var ordersClient = orders.GetTestClient();
             using var returnsClient = returns.GetTestClient();
-            var origin = Assert.IsType<ProcessStateSnapshot>(await ordersClient.GetFromJsonAsync<ProcessStateSnapshot>($"/orders/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
-            var target = Assert.IsType<ProcessStateSnapshot>(await returnsClient.GetFromJsonAsync<ProcessStateSnapshot>($"/returns/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+            var origin = Assert.IsType<ProcessStateSnapshot>(await ordersClient.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+            var target = Assert.IsType<ProcessStateSnapshot>(await returnsClient.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(("orders", processId), (origin.ServiceName, origin.ProcessId));
             Assert.Equal(("returns", processId), (target.ServiceName, target.ProcessId));
             Assert.Equal(ProcessExecutionState.Active, target.State);
@@ -194,14 +194,14 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
             Assert.Equal(HttpStatusCode.OK, started.StatusCode);
             var processId = Assert.IsType<ProcessResult>(await started.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).ProcessId;
             using var secondClient = second.GetTestClient();
-            using var wrongVersion = await secondClient.GetAsync($"/catalog/2/processes/{processId:D}", Cancel);
+            using var wrongVersion = await secondClient.GetAsync($"/processes/{processId:D}", Cancel);
             Assert.Equal(HttpStatusCode.NotFound, wrongVersion.StatusCode);
             using var continued = await PostAsync(second.GetTestClient(), "catalog", key: null, processId, version: "2");
             Assert.Equal(HttpStatusCode.BadRequest, continued.StatusCode);
             var error = Assert.IsType<KaleidoErrorResponse>(await continued.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(ProcessorErrorCodes.ProcessNotFound, Assert.Single(error.Errors).Code);
             using var firstClient = first.GetTestClient();
-            var state = Assert.IsType<ProcessStateSnapshot>(await firstClient.GetFromJsonAsync<ProcessStateSnapshot>($"/catalog/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+            var state = Assert.IsType<ProcessStateSnapshot>(await firstClient.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(("catalog", "1", processId), (state.ServiceName, state.ServiceVersion, state.ProcessId));
             Assert.Equal(1, await CountAsync(path, "ProcessContexts"));
         }
@@ -334,7 +334,7 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
     {
         using (client)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"/{service}/{version}/processes/steps/startstep")
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/startstep")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };
@@ -389,7 +389,7 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
         public async Task<ProcessStepHandlerResult> ExecuteAsync(SharedDbHandoffStep step, ProcessStepContext context, CancellationToken cancellationToken)
         {
             using var client = clients.CreateClient("sqlite-target");
-            using var request = new HttpRequestMessage(HttpMethod.Post, "http://localhost/returns/1/processes/steps/startstep")
+            using var request = new HttpRequestMessage(HttpMethod.Post, "http://localhost/processes/steps/startstep")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };

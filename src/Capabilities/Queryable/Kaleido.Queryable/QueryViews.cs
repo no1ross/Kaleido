@@ -14,7 +14,7 @@ namespace Kaleido.Queryable;
 /// <typeparam name="TViewParameters">The view's parameters record.</typeparam>
 /// <remarks>
 /// The view's public name is its type name (<c>Type.Name</c>), unique within its source; it is
-/// queried at <c>/{service}/{version}/queryable/{source}/{view}/query</c>. Kaleido applies search, filter
+/// queried at <c>/queryable/{source}/{view}/query</c> on this service. Kaleido applies search, filter
 /// and sort against <typeparamref name="TQueryContext"/>, then this projection, then paging.
 /// A view implements exactly one of the synchronous or asynchronous shapes.
 /// </remarks>

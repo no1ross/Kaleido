@@ -59,7 +59,7 @@ public sealed class GettingStartedMcpGuideFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
-        OrdersService.AddOrders(builder.Services, builder.Configuration);
+        OrdersService.AddOrdersWithCentralRegistry(builder.Services, builder.Configuration);
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
             options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new RegistryCredentialHandler("orders")
             {

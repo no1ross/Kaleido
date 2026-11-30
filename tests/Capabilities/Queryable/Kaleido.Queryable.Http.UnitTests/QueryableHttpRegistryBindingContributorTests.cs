@@ -22,9 +22,9 @@ public sealed class QueryableHttpRegistryBindingContributorTests : Kaleido.UnitT
 
         Assert.Equal("Catalog entries", result.Description);
         var source = Assert.Single(result.Bindings.Http);
-        Assert.Equal(("query", "POST", "/catalog/1/queryable/catalogsource/query"), (source.Operation, source.Method, source.Path));
+        Assert.Equal(("query", "POST", "/queryable/catalogsource/query"), (source.Operation, source.Method, source.Path));
         var view = Assert.Single(Assert.Single(result.Views).Bindings.Http);
-        Assert.Equal("/catalog/1/queryable/catalogsource/recentview/query", view.Path);
+        Assert.Equal("/queryable/catalogsource/recentview/query", view.Path);
         Assert.Empty(published.Bindings.Http);
         Assert.Empty(Assert.Single(published.Views).Bindings.Http);
     }

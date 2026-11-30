@@ -39,20 +39,14 @@ public static partial class QueryableEndpointRouteBuilderExtensions
                 "Call AddQueryable() before mapping Queryable endpoints.");
         }
 
-        var serviceOptions =
-            endpoints.ServiceProvider
-                .GetRequiredService<KaleidoServiceOptions>();
-
         var serverOptions = endpoints.ServiceProvider.GetRequiredService<KaleidoServerOptions>();
-        var serviceName = serviceOptions.ServiceName;
-        var version = serviceOptions.ServiceVersion ?? throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidServiceVersion, "A Kaleido HTTP service must name the version in its routes.");
 
         var logger =
             endpoints.ServiceProvider
                 .GetRequiredService<ILoggerFactory>()
                 .CreateLogger("Kaleido.Queryable.Startup");
 
-        var routePrefix = QueryableContractUrls.QueryablePrefix(serviceName, version);
+        const string routePrefix = QueryableContractUrls.QueryablePrefix;
 
         var group =
             endpoints.MapGroup(

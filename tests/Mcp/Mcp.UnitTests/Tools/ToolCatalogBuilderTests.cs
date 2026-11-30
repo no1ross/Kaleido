@@ -43,6 +43,7 @@ public sealed class ToolCatalogBuilderTests
     private static QueryableRegistryItem Patients(string? queryUrl = "/clinic/queryable/patients/query") => new()
     {
         ServiceName = "clinic",
+        ServiceVersion = "1",
         Name = "PatientSource",
         DisplayName = "Patients",
         Description = "Patients registered at the clinic",
@@ -531,8 +532,8 @@ public sealed class ToolCatalogBuilderTests
 
         var catalog = sut.Build(new KaleidoRegistry { Queryables = [Patients()] });
 
-        var source = Hashed("clinic_patient", "clinic|source|PatientSource");
-        var view = Hashed("clinic_patient", "clinic|view|PatientSource|PatientCardViewSource");
+        var source = Hashed("clinic_patient", "clinic|1|source|PatientSource");
+        var view = Hashed("clinic_patient", "clinic|1|view|PatientSource|PatientCardViewSource");
         Assert.Equal([source, view], catalog.Tools.Select(x => x.Definition.Name));
         Assert.Contains(catalog.NameCollisions, x => x.Contains($"PatientCardViewSource -> {view}", StringComparison.Ordinal));
     }
@@ -549,7 +550,7 @@ public sealed class ToolCatalogBuilderTests
         var full = sut.Build(everything, everything);
         var limited = sut.Build(viewOnly, everything);
 
-        var view = Hashed("clinic_patient", "clinic|view|PatientSource|PatientCardViewSource");
+        var view = Hashed("clinic_patient", "clinic|1|view|PatientSource|PatientCardViewSource");
         Assert.Equal(view, Assert.Single(limited.Tools).Definition.Name);
         Assert.Contains(full.Tools, x => x.Definition.Name == view);
         Assert.DoesNotContain(full.Tools.Concat(limited.Tools), x => x.Definition.Name == "clinic_patient");
@@ -702,14 +703,14 @@ public sealed class ToolCatalogBuilderTests
                         Name = "PatientId",
                         Description = "The patient.",
                         DataType = Text,
-                        Lookup = new ProcessFieldLookup { Service = "clinic", Source = "PatientSource", View = viewName, Field = "Id", Group = "patient", Display = ["Name", "DateOfBirth"] }
+                        Lookup = new ProcessFieldLookup { ServiceName = "clinic", ServiceVersion = "1", Source = "PatientSource", View = viewName, Field = "Id", Group = "patient", Display = ["Name", "DateOfBirth"] }
                     },
                     new ProcessFieldMetadata
                     {
                         Name = "PatientName",
                         Description = "The patient's name.",
                         DataType = Text,
-                        Lookup = new ProcessFieldLookup { Service = "clinic", Source = "PatientSource", View = viewName, Field = "Name", Group = "patient" }
+                        Lookup = new ProcessFieldLookup { ServiceName = "clinic", ServiceVersion = "1", Source = "PatientSource", View = viewName, Field = "Name", Group = "patient" }
                     },
                     new ProcessFieldMetadata { Name = "Reason", Description = "Why.", DataType = Text }
                 ]
@@ -816,7 +817,7 @@ public sealed class ToolCatalogBuilderTests
 
         Assert.Contains("which you cannot search: ask the user", ArgumentDescription(tool, "patientId"), StringComparison.Ordinal);
         Assert.Null(Assert.Single(tool.Lookups).QueryTool);
-        Assert.Contains("referrals_referpatientstep.patientId -> clinic/PatientSource/PatientCardViewSource", catalog.UnresolvedLookups);
+        Assert.Contains("referrals_referpatientstep.patientId -> clinic@1:PatientSource:PatientCardViewSource", catalog.UnresolvedLookups);
     }
 
     [Fact]
@@ -1008,7 +1009,7 @@ public sealed class ToolCatalogBuilderTests
 
         var names = catalog.Tools.Select(x => x.Definition.Name).ToArray();
         Assert.Equal(
-            [Hashed(longName, "clinic|source|PatientSource"), Hashed(longName, "clinic|view|PatientSource|PatientCardViewSource")],
+            [Hashed(longName, "clinic|1|source|PatientSource"), Hashed(longName, "clinic|1|view|PatientSource|PatientCardViewSource")],
             names);
         Assert.StartsWith(new string('x', ToolNameBuilder.MaxLength - 9) + "_", names[0], StringComparison.Ordinal);
         Assert.All(names, x => Assert.True(x.Length <= ToolNameBuilder.MaxLength));
@@ -1043,7 +1044,7 @@ public sealed class ToolCatalogBuilderTests
                             Name = "PatientId",
                             Description = "The patient.",
                             DataType = Text,
-                            Lookup = new ProcessFieldLookup { Service = "clinic", Source = "PatientSource", Field = "Id", Group = "patient" }
+                            Lookup = new ProcessFieldLookup { ServiceName = "clinic", ServiceVersion = "1", Source = "PatientSource", Field = "Id", Group = "patient" }
                         }
                     ]
                 }
@@ -1065,6 +1066,19 @@ public sealed class ToolCatalogBuilderTests
     }
 
     [Fact]
+    public void StepTool_TwoVersionsOfOneQueryService_ResolvesOnlyThePinnedVersion()
+    {
+        var older = Patients() with { ServiceVersion = "0" };
+        var current = Patients();
+        var catalog = Build(new KaleidoRegistry { Queryables = [older, current], Processes = [Referrals("PatientCardViewSource")] });
+        var lookup = Assert.Single(Tool(catalog, "referrals_referpatientstep").Lookups);
+
+        Assert.Equal("1", lookup.ServiceVersion);
+        Assert.NotNull(lookup.QueryTool);
+        Assert.Equal("1", Tool(catalog, lookup.QueryTool).ServiceVersion);
+    }
+
+    [Fact]
     public void StepTool_ALookupOfASourceTheCallerCannotSearch_NamesTheSource()
     {
         var referrals = Referrals() with
@@ -1083,7 +1097,7 @@ public sealed class ToolCatalogBuilderTests
                         {
                             Name = "PatientId",
                             DataType = Text,
-                            Lookup = new ProcessFieldLookup { Service = "clinic", Source = "PatientSource", Field = "Id", Group = "patient" }
+                            Lookup = new ProcessFieldLookup { ServiceName = "clinic", ServiceVersion = "1", Source = "PatientSource", Field = "Id", Group = "patient" }
                         }
                     ]
                 }
@@ -1093,9 +1107,9 @@ public sealed class ToolCatalogBuilderTests
         var catalog = Build(new KaleidoRegistry { Processes = [Visits(), referrals] });
         var tool = Tool(catalog, "referrals_referpatientstep");
 
-        Assert.Equal(["referrals_referpatientstep.patientId -> clinic/PatientSource"], catalog.UnresolvedLookups);
-        Assert.Equal("Value: a PatientSource result's Id on clinic, which you cannot search: ask the user.", ArgumentDescription(tool, "patientId"));
-        Assert.Contains(" patientId come from PatientSource on clinic, which you cannot search: ask the user.", tool.Definition.Description, StringComparison.Ordinal);
+        Assert.Equal(["referrals_referpatientstep.patientId -> clinic@1:PatientSource"], catalog.UnresolvedLookups);
+        Assert.Equal("Value: a PatientSource result's Id on clinic version 1, which you cannot search: ask the user.", ArgumentDescription(tool, "patientId"));
+        Assert.Contains(" patientId come from PatientSource on clinic version 1, which you cannot search: ask the user.", tool.Definition.Description, StringComparison.Ordinal);
     }
 
     // #524: a lookup whose query the caller may not use is left out of the registry with a notice; the
@@ -1140,8 +1154,8 @@ public sealed class ToolCatalogBuilderTests
     {
         var tool = Tool(Build(new KaleidoRegistry { Processes = [Referrals()] }), "referrals_referpatientstep");
 
-        Assert.Contains(" patientId and patientName come from PatientCardViewSource on clinic, which you cannot search: ask the user.", tool.Definition.Description, StringComparison.Ordinal);
-        Assert.StartsWith("The patient. Value: a PatientCardViewSource result's Id on clinic", ArgumentDescription(tool, "patientId"), StringComparison.Ordinal);
+        Assert.Contains(" patientId and patientName come from PatientCardViewSource on clinic version 1, which you cannot search: ask the user.", tool.Definition.Description, StringComparison.Ordinal);
+        Assert.StartsWith("The patient. Value: a PatientCardViewSource result's Id on clinic version 1", ArgumentDescription(tool, "patientId"), StringComparison.Ordinal);
     }
 
     [Fact]

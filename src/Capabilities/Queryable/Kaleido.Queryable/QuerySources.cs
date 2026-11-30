@@ -27,7 +27,7 @@ public interface ILocalQuerySource<TQueryContext>
 /// <para>
 /// The source's public name (registry, routes, events, telemetry) is its type name
 /// (<c>Type.Name</c>), unmodified. Every local source can be queried directly at
-/// <c>/{service}/{version}/queryable/{source}/query</c>, and through any query views that reference it.
+/// <c>/queryable/{source}/query</c> at this service's origin, and through any query views that reference it.
 /// Kaleido applies search, filter, sort and paging to the returned <see cref="IQueryable{T}"/>.
 /// </para>
 /// <para>
@@ -110,8 +110,8 @@ public interface IQuerySourceAsync<TQueryContext> : ILocalQuerySource<TQueryCont
 /// </para>
 /// <para>
 /// The public name is the type name (<c>Type.Name</c>); the source is queried at
-/// <c>/{service}/{version}/queryable/{source}/query</c>. To forward a query over HTTP, convert it with
-/// <c>ToApiBody()</c> from <c>Kaleido.Platform</c>.
+/// <c>/queryable/{source}/query</c> at this service's origin. To forward a query over HTTP, convert it with
+/// <c>ToApiBody()</c> from <c>Kaleido.Queryable.Http</c>.
 /// </para>
 /// </remarks>
 public interface IDelegatedQuerySource<TQueryContext, TResult, TParameters>

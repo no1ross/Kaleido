@@ -34,8 +34,10 @@ app.MapKaleidoMcp("/mcp").RequireAuthorization();
 ```
 
 Configure `Kaleido:BaseUrl` with the gateway's address and `Kaleido:OnBehalfOfCalls` with
-`Exchange`. The gateway sends `/registry` to the registry host and each versioned service path
-to that version's host; MCP does not aggregate configured downstream clients. A complete, tested
+`Exchange`. The gateway sends `/registry` to the registry host and uses separate target service/version
+routing headers to forward the published service-local `/processes/...` and `/queryable/...`
+paths to the chosen host. MCP does not aggregate configured downstream clients or require
+central participation for other, direct-target consumers ([ADR 0056](../../../docs/decisions/0056-service-local-registry-and-direct-targets.md)). A complete, tested
 single-service host is the guide's
 [Publish it to AI agents](../../../docs/guide/getting-started.md#6-publish-it-to-ai-agents-mcp); the
 exchange handler is shown in
@@ -241,7 +243,7 @@ the agent never sees them and only asks what it is handed:
 
 ## Lookups
 
-A step input with `[Lookup]` takes its value from one result of a query (e.g. `MemberId` and
+A step input with `[Lookup]` pins the query's `ServiceName` and `ServiceVersion` (not a URL); its default group key is `service@version:source[:view]`. The consuming client validates the configured target before network access. The Process publisher publishes this link but never runs the search. This current public MCP adapter still uses central discovery; it has not moved or become account-gated. A step input with `[Lookup]` takes its value from one result of a query (e.g. `MemberId` and
 `MemberEnrollmentId` from the same Member Search row). The tool's description tells the agent to
 search first, show the matches by the lookup's display fields, let the user pick one, and take the
 grouped inputs from the same result.

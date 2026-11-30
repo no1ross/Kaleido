@@ -222,7 +222,7 @@ internal sealed partial class KaleidoRegistryService(
 
     private ProcessFieldMetadata NotPermittedLookup(ProcessStepResponse step, ProcessFieldMetadata field, ProcessFieldLookup lookup)
     {
-        LogLookupNotPermitted(logger, step.Name, field.Name, lookup.Service, lookup.Source, lookup.View);
+        LogLookupNotPermitted(logger, step.Name, field.Name, lookup.ServiceName, lookup.Source, lookup.View);
 
         return field with { Lookup = null, Notice = LookupNotPermitted };
     }

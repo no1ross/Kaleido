@@ -131,10 +131,10 @@ public sealed class HandlerAndSourceCallFunctionalTests
         }
 
         public Task<HttpStatusCode> ExecuteStepAsync(string? token) =>
-            PostAsync("/relay/1/processes/steps/relaystep", new { processStep = new { } }, token);
+            PostAsync("/processes/steps/relaystep", new { processStep = new { } }, token);
 
         public Task<HttpStatusCode> QuerySourceAsync(string? token) =>
-            PostAsync("/relay/1/queryable/delegatedrecordsource/query", new { query = new { } }, token);
+            PostAsync("/queryable/delegatedrecordsource/query", new { query = new { } }, token);
 
         private async Task<HttpStatusCode> PostAsync(string url, object body, string? token)
         {

@@ -233,7 +233,9 @@ public class McpClinicFixture : IAsyncLifetime
                     {
                         app.Use(async (context, next) =>
                         {
-                            if (context.Request.Path.StartsWithSegments("/clinic/1"))
+                            if ((context.Request.Path.StartsWithSegments("/queryable") || context.Request.Path.StartsWithSegments("/processes"))
+                                && context.Request.Headers[KaleidoTargetHeaders.ServiceName] == "clinic"
+                                && context.Request.Headers[KaleidoTargetHeaders.ServiceVersion] == "1")
                             {
                                 ServiceRequests.Enqueue((context.Request.Path, context.Request.Headers.Authorization.ToString()));
                                 ServiceProcessIds.Enqueue((context.Request.Path, context.Request.Headers[KaleidoCorrelationHeaders.ProcessId].ToString()));
@@ -408,22 +410,47 @@ public class McpClinicFixture : IAsyncLifetime
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri?.AbsolutePath;
-            if (path?.StartsWith("/clinic/1/", StringComparison.Ordinal) == true)
+            if (path is null || !IsCapabilityPath(path)
+                || !request.Headers.TryGetValues(KaleidoTargetHeaders.ServiceName, out var serviceNames)
+                || !request.Headers.TryGetValues(KaleidoTargetHeaders.ServiceVersion, out var versions)
+                || !versions.SequenceEqual(["1"]))
+            {
+                throw new HttpRequestException("Invalid test gateway capability route or target selectors.");
+            }
+
+            if (serviceNames.SequenceEqual(["clinic"]))
             {
                 return clinic.SendAsync(request, cancellationToken);
             }
 
-            if (path?.StartsWith("/ward/1/", StringComparison.Ordinal) == true && ward is not null)
+            if (serviceNames.SequenceEqual(["ward"]) && ward is not null)
             {
                 return ward.SendAsync(request, cancellationToken);
             }
 
-            if (path?.StartsWith("/radiology/1/", StringComparison.Ordinal) == true && radiology is not null)
+            if (serviceNames.SequenceEqual(["radiology"]) && radiology is not null)
             {
                 return radiology.SendAsync(request, cancellationToken);
             }
 
-            throw new HttpRequestException($"No test gateway route for '{path}'.");
+            throw new HttpRequestException("Unknown test gateway target service.");
+        }
+
+        private static bool IsCapabilityPath(string path)
+        {
+            var segments = path.Split('/');
+            if (segments.Length < 3 || segments[0].Length != 0 || segments.Skip(1).Any(segment => segment.Length == 0 || segment.Contains('%')))
+            {
+                return false;
+            }
+
+            return segments[1] switch
+            {
+                "processes" => (segments.Length == 4 && segments[2] == "steps")
+                    || (segments.Length == 3 && (segments[2] == "execute" || Guid.TryParse(segments[2], out _))),
+                "queryable" => (segments.Length == 4 || segments.Length == 5) && segments[^1] == "query",
+                _ => false,
+            };
         }
 
         protected override void Dispose(bool disposing)

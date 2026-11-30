@@ -19,26 +19,21 @@ applies the rules you declared and records what happened.
 
 ```mermaid
 flowchart LR
-    caller["UI / service / AI agent"]
-    mcp["Kaleido.Mcp<br/>(caller-visible tools)"]
-    client["Kaleido.Clients.Http<br/>(published bindings from known local version or central view)"]
-    gateway["Gateway<br/>/{service}/{version}"]
-    registry["Kaleido.Registry.Server + Registry.Http.Server<br/>(optional central discovery)"]
-    http["Process/Queryable.Http.Server<br/>(versioned endpoints and local registry)"]
-    core["Kaleido foundation + hosted Process / Queryable / Eventing"]
-    store[("your stores<br/>(state, outbox, idempotency)")]
+    caller["UI / service / purpose-built API backend"]
+    targets["Explicit service name + version + BaseUrl origin per target"]
+    orders["Orders service<br/>GET /registry, /processes/..., /queryable/..."]
+    other["Other service<br/>GET /registry, /processes/..., /queryable/..."]
+    orderStore[("Orders stores")]
+    otherStore[("Other service stores")]
 
-    caller -- "MCP tools" --> mcp
-    caller -- "HTTP" --> gateway
-    mcp --> client --> gateway
-    gateway --> http --> core --> store
-    http -- "register + heartbeat" --> registry
-    client -- "hydrate when opted in" --> registry
+    caller --> targets
+    targets -- "service-credential local read; actual-caller execution" --> orders
+    targets -- "service-credential local read; actual-caller execution" --> other
+    orders --> orderStore
+    other --> otherStore
 ```
 
-Without central participation, an outbound client instead reads only the known target's
-`/{service}/{version}/registry` through the gateway. It never guesses a current version or
-switches discovery modes during an outage ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)). The MCP reader shown above still uses central discovery for an agent's full tool list.
+Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddHttpClients()` defaults to direct targets. No generic browser UI or YARP gateway host is shipped. Central participation is **optional**: `AddRegistryHttpParticipation()` uses the configured gateway BaseUrl and credentials to register/read the central authority only when explicitly installed. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
 
 ## Reading order
 

@@ -120,7 +120,8 @@ internal sealed partial class ProcessorRegistry : IProcessorRegistry, IKaleidoLo
         Classifications = field.Classifications,
         Lookup = field.Lookup is { } lookup ? new ProcessFieldLookup
         {
-            Service = lookup.Service,
+            ServiceName = lookup.ServiceName,
+            ServiceVersion = lookup.ServiceVersion,
             Source = lookup.Source,
             View = lookup.View,
             Field = lookup.Field,

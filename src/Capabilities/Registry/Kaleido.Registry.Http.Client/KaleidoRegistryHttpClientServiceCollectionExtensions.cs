@@ -1,4 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Registry.Http.Client;
 
@@ -35,7 +37,12 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
         {
             builder.Services.TryAddSingleton(TimeProvider.System);
             builder.Services.TryAddSingleton<IKaleidoTransportSelector, KaleidoTransportSelector>();
+            builder.Services.TryAddSingleton<KaleidoLocalRegistryCacheState>();
             builder.Services.TryAddScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryTargetResolver>();
+            if (builder.Services.Last(x => x.ServiceType == typeof(KaleidoClientOptions)).ImplementationInstance is KaleidoClientOptions { Targets.Count: > 0 })
+            {
+                builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoLocalRegistryWarmup>());
+            }
         }
 
         return builder;

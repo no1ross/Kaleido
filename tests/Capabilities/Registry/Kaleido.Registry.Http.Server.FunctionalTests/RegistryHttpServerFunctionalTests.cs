@@ -40,7 +40,7 @@ public sealed class RegistryHttpServerFunctionalTests
         var published = await capabilities.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         var item = Assert.Single(Assert.IsType<KaleidoRegistry>(published).Queryables);
         Assert.Equal("orders", item.Name);
-        Assert.Equal("/catalog/1/queryable/orders/query", Assert.Single(item.Bindings.Http).Path);
+        Assert.Equal("/queryable/orders/query", Assert.Single(item.Bindings.Http).Path);
 
         using var availability = await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, availability.StatusCode);
@@ -148,10 +148,10 @@ public sealed class RegistryHttpServerFunctionalTests
                 Name = "orders",
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/2/queryable/orders/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
                 },
             }],
-            Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/catalog/2" }],
+            Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }],
         };
         using var firstResponse = await client.PostAsJsonAsync("/registry/instances", first, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         using var secondResponse = await client.PostAsJsonAsync("/registry/instances", second, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
@@ -184,7 +184,7 @@ public sealed class RegistryHttpServerFunctionalTests
                 Name = "returns",
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/returns/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/returns/query" }],
                 },
             }],
         };
@@ -613,11 +613,12 @@ public sealed class RegistryHttpServerFunctionalTests
             Queryables = [new QueryableRegistryItem
             {
                 ServiceName = "catalog",
+                ServiceVersion = "1",
                 Name = "PatientSource",
                 Authorization = adminOnly,
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/patientsource/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/patientsource/query" }],
                 },
             }],
             Processes = [new ProcessRegistryItem
@@ -638,7 +639,7 @@ public sealed class RegistryHttpServerFunctionalTests
                         {
                             Name = "PatientId",
                             DataType = new DataTypeMetadata("string", "uuid"),
-                            Lookup = new ProcessFieldLookup { Service = "catalog", Source = "PatientSource", Field = "Id", Group = "patient" },
+                            Lookup = new ProcessFieldLookup { ServiceName = "catalog", ServiceVersion = "1", Source = "PatientSource", Field = "Id", Group = "patient" },
                         }],
                     },
                 ],
@@ -705,7 +706,7 @@ public sealed class RegistryHttpServerFunctionalTests
                 Authorization = new AuthorizationMetadata(null, ["internal"]),
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/securedsource/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/query" }],
                 },
             }],
         };
@@ -741,7 +742,7 @@ public sealed class RegistryHttpServerFunctionalTests
                 Authorization = new AuthorizationMetadata(null, ["internal"]),
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/securedsource/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/query" }],
                 },
                 Views =
                 [
@@ -751,7 +752,7 @@ public sealed class RegistryHttpServerFunctionalTests
                         Authorization = new AuthorizationMetadata(null, ["admin"]),
                         Bindings = new RegistryTransportBindings
                         {
-                            Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/securedsource/adminview/query" }],
+                            Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/adminview/query" }],
                         },
                     },
                     new QueryableRegistryViewItem
@@ -760,7 +761,7 @@ public sealed class RegistryHttpServerFunctionalTests
                         Authorization = new AuthorizationMetadata(null, ["internal", "admin"]),
                         Bindings = new RegistryTransportBindings
                         {
-                            Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/securedsource/internalview/query" }],
+                            Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/internalview/query" }],
                         },
                     },
                 ],
@@ -791,7 +792,7 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Empty(adminSource.Bindings.Http);
         Assert.Equal(["adminview", "internalview"], adminSource.Views.Select(view => view.Name).Order(StringComparer.Ordinal));
         var internalSource = Assert.Single(internalCaller.Queryables);
-        Assert.Equal("/catalog/1/queryable/securedsource/query", Assert.Single(internalSource.Bindings.Http).Path);
+        Assert.Equal("/queryable/securedsource/query", Assert.Single(internalSource.Bindings.Http).Path);
         Assert.Equal("internalview", Assert.Single(internalSource.Views).Name);
     }
 
@@ -936,10 +937,10 @@ public sealed class RegistryHttpServerFunctionalTests
             Name = "orders",
             Bindings = new RegistryTransportBindings
             {
-                Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/orders/query" }],
+                Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
             },
         }],
-        Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/catalog/1" }],
+        Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }],
     };
 
     private static async Task<WebApplication> StartAsync(bool enforceAuthorization = false, KaleidoRegistryOptions? registryOptions = null, bool zeroTrust = false,

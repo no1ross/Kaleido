@@ -182,7 +182,7 @@ public sealed class PersistenceFailureFunctionalTests
         public async Task<HttpResponseMessage> PostStepAsync(string name, Guid? processId, string? key = null)
         {
             using var client = app.GetTestClient();
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"/recovery/1/processes/steps/{name.ToLowerInvariant()}")
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{name.ToLowerInvariant()}")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };
@@ -201,7 +201,7 @@ public sealed class PersistenceFailureFunctionalTests
         public async Task<ProcessStateSnapshot> StateAsync(Guid processId)
         {
             using var client = app.GetTestClient();
-            return Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/recovery/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+            return Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         }
 
         public async Task SetEventRefusalAsync(bool on)

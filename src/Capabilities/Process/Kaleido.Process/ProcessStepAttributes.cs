@@ -162,19 +162,22 @@ public sealed class AvailableUntilAttribute<TStep> : Attribute, IStepRelationshi
 /// </remarks>
 /// <example>
 /// <code>
-/// [Lookup(Service = "member", Source = "Member", View = "MemberSearch", Field = "MemberId",
+/// [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", View = "MemberSearch", Field = "MemberId",
 ///     Display = ["DisplayName", "DateOfBirth", "MemberNumber", "PlanName"])]
 /// public Guid MemberId { get; init; }
 ///
-/// [Lookup(Service = "member", Source = "Member", View = "MemberSearch", Field = "MemberEnrollmentId")]
+/// [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", View = "MemberSearch", Field = "MemberEnrollmentId")]
 /// public Guid MemberEnrollmentId { get; init; }
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
 public sealed class LookupAttribute : Attribute
 {
-    /// <summary>The service that publishes the query (its route prefix, as in the registry's <c>serviceName</c>).</summary>
-    public required string Service { get; init; }
+    /// <summary>The service that publishes the query (its published <c>serviceName</c>).</summary>
+    public required string ServiceName { get; init; }
+
+    /// <summary>The version of the service that publishes the query; never inferred from a current version.</summary>
+    public required string ServiceVersion { get; init; }
 
     /// <summary>The query source's published name (its type name).</summary>
     public required string Source { get; init; }

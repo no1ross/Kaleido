@@ -6,9 +6,7 @@ using Kaleido.Guide.Examples.Queries;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Http;
 
 namespace Kaleido.Hosting.Http.FunctionalTests.Guide;
 
@@ -17,27 +15,17 @@ namespace Kaleido.Hosting.Http.FunctionalTests.Guide;
 public sealed class GettingStartedTests : IAsyncLifetime
 {
     private WebApplication? _host;
-    private WebApplication? _registry;
     private static readonly int[] InvalidFilterValues = [2];
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
-        _registry = await StartRegistryAsync();
-        var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "http://localhost/" });
         OrdersService.AddOrders(builder.Services, builder.Configuration);
-        builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
-            options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new RegistrationHandler(registered)
-            {
-                InnerHandler = _registry.GetTestServer().CreateHandler(),
-            }));
         _host = builder.Build();
         OrdersService.MapOrders(_host);
         await _host.StartAsync(Cancel);
-        await registered.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
     }
 
     public async ValueTask DisposeAsync()
@@ -47,21 +35,15 @@ public sealed class GettingStartedTests : IAsyncLifetime
             await _host.StopAsync(CancellationToken.None);
             await _host.DisposeAsync();
         }
-
-        if (_registry is not null)
-        {
-            await _registry.StopAsync(CancellationToken.None);
-            await _registry.DisposeAsync();
-        }
     }
 
     [Fact]
     public async Task PlacingAnOrder_StartsAProcess_ThatRequiresTheConfirmation_AndTheOrderCanBeQueried()
     {
         using var client = _host!.GetTestClient();
-        using var first = await client.PostAsJsonAsync("/orders/1/processes/steps/placeorderstep", new { processStep = new { item = "Pen" } }, KaleidoJsonOptions.Options, Cancel);
+        using var first = await client.PostAsJsonAsync("/processes/steps/placeorderstep", new { processStep = new { item = "Pen" } }, KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        using var placedResponse = await client.PostAsJsonAsync("/orders/1/processes/steps/placeorderstep", new { processStep = new { item = "Book", quantity = 2 } }, KaleidoJsonOptions.Options, Cancel);
+        using var placedResponse = await client.PostAsJsonAsync("/processes/steps/placeorderstep", new { processStep = new { item = "Book", quantity = 2 } }, KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(HttpStatusCode.OK, placedResponse.StatusCode);
         var placed = await placedResponse.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
         var step = Assert.Single(placed.GetProperty("steps").EnumerateArray());
@@ -70,7 +52,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
         Assert.Equal("ConfirmOrderStep", placed.GetProperty("requiredStep").GetString());
 
         var processId = placed.GetProperty("processId").GetGuid();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/orders/1/processes/steps/confirmorderstep")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/confirmorderstep")
         {
             Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
         };
@@ -80,7 +62,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
         var confirmed = await confirmation.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
         Assert.Equal("completed", Assert.Single(confirmed.GetProperty("steps").EnumerateArray()).GetProperty("executionStatus").GetString());
 
-        using var query = await client.PostAsJsonAsync("/orders/1/queryable/ordersource/query", new { query = new { searchText = "Book" } }, KaleidoJsonOptions.Options, Cancel);
+        using var query = await client.PostAsJsonAsync("/queryable/ordersource/query", new { query = new { searchText = "Book" } }, KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(HttpStatusCode.OK, query.StatusCode);
         var orders = await query.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
         var order = Assert.Single(orders.GetProperty("results").EnumerateArray());
@@ -89,9 +71,9 @@ public sealed class GettingStartedTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TheRegistry_PublishesTheStepsAndTheSource()
+    public async Task TheLocalRegistry_PublishesOnlyTheOrdersCatalog()
     {
-        using var client = _registry!.GetTestClient();
+        using var client = _host!.GetTestClient();
         using var response = await client.GetAsync("/registry", Cancel);
         var body = await response.Content.ReadAsStringAsync(Cancel);
 
@@ -100,7 +82,22 @@ public sealed class GettingStartedTests : IAsyncLifetime
         Assert.Contains("ConfirmOrderStep", body, StringComparison.Ordinal);
         Assert.Contains("OrderSource", body, StringComparison.Ordinal);
         var registry = Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
-        var steps = Assert.Single(registry.Processes).Steps;
+        var process = Assert.Single(registry.Processes);
+        Assert.Equal("orders", process.ServiceName);
+        Assert.Equal("1", process.ServiceVersion);
+        Assert.Contains(registry.Queryables, queryable => queryable.Name == "OrderSource");
+        Assert.All(registry.Queryables, queryable =>
+        {
+            Assert.Equal("orders", queryable.ServiceName);
+            Assert.Equal("1", queryable.ServiceVersion);
+        });
+        var route = Assert.Single(registry.Routes);
+        Assert.Equal("orders", route.ServiceName);
+        Assert.Equal("1", route.ServiceVersion);
+        Assert.Equal("/", Assert.Single(route.Transports).GatewayRoute);
+        using var availability = await client.GetAsync("/registry/availability", Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, availability.StatusCode);
+        var steps = process.Steps;
         Assert.NotNull(steps);
         var answer = Assert.Single(steps, step => step.Name == "GiftWrapAnswersStep");
         Assert.True(answer.IsInformationStep);
@@ -114,7 +111,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
         using var client = _host!.GetTestClient();
         foreach (var (item, quantity) in new[] { ("Book", 1), ("Pen", 2), ("Lamp", 3) })
         {
-            using var placed = await client.PostAsJsonAsync("/orders/1/processes/steps/placeorderstep", new { processStep = new { item, quantity } }, KaleidoJsonOptions.Options, Cancel);
+            using var placed = await client.PostAsJsonAsync("/processes/steps/placeorderstep", new { processStep = new { item, quantity } }, KaleidoJsonOptions.Options, Cancel);
             Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
         }
 
@@ -130,7 +127,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
         using var client = _host!.GetTestClient();
         foreach (var (item, quantity) in new[] { ("Book", 1), ("Pens", 8) })
         {
-            using var placed = await client.PostAsJsonAsync("/orders/1/processes/steps/placeorderstep", new { processStep = new { item, quantity } }, KaleidoJsonOptions.Options, Cancel);
+            using var placed = await client.PostAsJsonAsync("/processes/steps/placeorderstep", new { processStep = new { item, quantity } }, KaleidoJsonOptions.Options, Cancel);
             Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
         }
 
@@ -154,7 +151,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
     public async Task AFilterTheQueryContextDoesNotDeclare_IsA400()
     {
         using var client = _host!.GetTestClient();
-        using var response = await client.PostAsJsonAsync("/orders/1/queryable/ordersource/query", new
+        using var response = await client.PostAsJsonAsync("/queryable/ordersource/query", new
         {
             query = new { filter = new { condition = new { field = "Quantity", @operator = "equals", values = InvalidFilterValues } } },
         }, KaleidoJsonOptions.Options, Cancel);
@@ -199,7 +196,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
         var processId = await ConfirmOrderAsync(client);
 
         var failed = await ExecuteStepAsync(client, "shiporderstep", new { carrier = "post", address = "Base 1, Antarctica" }, processId);
-        using var stateResponse = await client.GetAsync($"/orders/1/processes/{processId:D}", Cancel);
+        using var stateResponse = await client.GetAsync($"/processes/{processId:D}", Cancel);
         Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
         var state = await stateResponse.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
 
@@ -208,7 +205,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
         Assert.Empty(Available(state));
         var late = await ExecuteStepAsync(client, "addnotestep", new { text = "late" }, processId);
         Assert.Equal("pending", Assert.Single(late.GetProperty("steps").EnumerateArray()).GetProperty("executionStatus").GetString());
-        using var afterResponse = await client.GetAsync($"/orders/1/processes/{processId:D}", Cancel);
+        using var afterResponse = await client.GetAsync($"/processes/{processId:D}", Cancel);
         var after = await afterResponse.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
         Assert.Equal("businessFailure", after.GetProperty("state").GetString());
         Assert.Empty(Available(after));
@@ -257,7 +254,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
 
         var late = await ExecuteStepAsync(client, "cancelorderstep", new { }, shippedProcess);
         Assert.NotEqual("completed", Assert.Single(late.GetProperty("steps").EnumerateArray()).GetProperty("executionStatus").GetString());
-        using var stateResponse = await client.GetAsync($"/orders/1/processes/{shippedProcess:D}", Cancel);
+        using var stateResponse = await client.GetAsync($"/processes/{shippedProcess:D}", Cancel);
         Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
         var state = await stateResponse.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(Available(shipped), Available(state));
@@ -315,7 +312,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
 
         Assert.NotEqual("completed", Assert.Single(rejected.GetProperty("steps").EnumerateArray()).GetProperty("executionStatus").GetString());
         Assert.Equal("gift-wrap", rejected.GetProperty("requiredInformationRequest").GetProperty("informationRequestId").GetString());
-        using var stateResponse = await client.GetAsync($"/orders/1/processes/{processId:D}", Cancel);
+        using var stateResponse = await client.GetAsync($"/processes/{processId:D}", Cancel);
         Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
         var state = await stateResponse.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
         Assert.Equal("gift-wrap", state.GetProperty("requiredInformationRequest").GetProperty("informationRequestId").GetString());
@@ -338,7 +335,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
 
     private static async Task<JsonElement> ExecuteStepAsync(HttpClient client, string step, object input, Guid? processId)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/orders/1/processes/steps/{step}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{step}")
         {
             Content = JsonContent.Create(new { processStep = input }, options: KaleidoJsonOptions.Options),
         };
@@ -379,44 +376,9 @@ public sealed class GettingStartedTests : IAsyncLifetime
 
     private static async Task<JsonElement> PostQueryAsync(HttpClient client, string path, object body)
     {
-        using var response = await client.PostAsJsonAsync($"/orders/1/queryable/{path}/query", body, KaleidoJsonOptions.Options, Cancel);
+        using var response = await client.PostAsJsonAsync($"/queryable/{path}/query", body, KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>(KaleidoJsonOptions.Options, Cancel);
     }
 
-    private static async Task<WebApplication> StartRegistryAsync()
-    {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Services.AddKaleido(builder.Configuration, new()
-        {
-            ServiceName = "registry",
-            ServiceVersion = "1",
-            Assemblies = [typeof(GettingStartedTests).Assembly],
-            TypeFilter = _ => false,
-        })
-            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
-            .AddHttp()
-            .AddControlRegistry()
-            .AddInMemoryRegistryStore()
-            .AddRegistryHttpServer();
-        var app = builder.Build();
-        app.MapKaleido().MapCentralRegistry();
-        await app.StartAsync(Cancel);
-        return app;
-    }
-
-    private sealed class RegistrationHandler(TaskCompletionSource registered) : DelegatingHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var response = await base.SendAsync(request, cancellationToken);
-            if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/registry/instances" && response.IsSuccessStatusCode)
-            {
-                registered.TrySetResult();
-            }
-
-            return response;
-        }
-    }
 }

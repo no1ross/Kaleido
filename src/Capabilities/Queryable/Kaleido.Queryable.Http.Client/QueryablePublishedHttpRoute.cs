@@ -4,11 +4,11 @@ internal static class QueryablePublishedHttpRoute
 {
     internal static string RequirePath(string? path, string gatewayRoute)
     {
-        if (path is null || !SafePath(gatewayRoute) || !SafePath(path)
-            || !path.StartsWith(gatewayRoute + "/", StringComparison.Ordinal))
+        if (path is null || !string.Equals(gatewayRoute, "/", StringComparison.Ordinal) || !SafePath(path)
+            || !path.StartsWith("/queryable/", StringComparison.Ordinal))
         {
             throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                "The central registry did not publish a safe relative HTTP route for this service version.");
+                "The Registry did not publish a safe local Queryable HTTP path for this service version.");
         }
 
         return path;

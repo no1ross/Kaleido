@@ -10,7 +10,7 @@ namespace Kaleido.Process.Http.Server;
 /// <summary>Maps Process execution and state endpoints over the locally registered runtime.</summary>
 public static partial class ProcessorEndpointRouteBuilderExtensions
 {
-    /// <summary>Maps the versioned local Process endpoints without requiring central Registry participation.</summary>
+    /// <summary>Maps this service's local Process endpoints without requiring central Registry participation.</summary>
     /// <param name="endpoints">The ASP.NET route builder.</param>
     /// <returns>The Process route group for host conventions.</returns>
     public static RouteGroupBuilder MapProcessor(this IEndpointRouteBuilder endpoints)
@@ -25,11 +25,8 @@ public static partial class ProcessorEndpointRouteBuilderExtensions
                 "Choose an IProcessIdempotencyStore with AddIdempotencyStore<T>() before MapProcessor().");
         }
 
-        var options = endpoints.ServiceProvider.GetRequiredService<KaleidoServiceOptions>();
         var server = endpoints.ServiceProvider.GetRequiredService<KaleidoServerOptions>();
-        var version = options.ServiceVersion ?? throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidServiceVersion,
-            "A Process HTTP service must name a version in its published routes.");
-        var prefix = ProcessContractUrls.ProcessesPrefix(options.ServiceName, version);
+        const string prefix = ProcessContractUrls.ProcessesPrefix;
         var group = endpoints.MapGroup(prefix)
             .AddEndpointFilter<KaleidoExceptionEndpointFilter>()
             .AddEndpointFilter<ProcessHttpExceptionEndpointFilter>()

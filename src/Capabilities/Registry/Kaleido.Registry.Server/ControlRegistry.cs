@@ -20,14 +20,20 @@ internal sealed class ControlRegistry(
     KaleidoRegistryOptions options,
     IRegistryRegistrants registrants,
     KaleidoServerOptions serverOptions,
+    IEnumerable<IRegistryTransportPublicationValidator> validators,
     TimeProvider time)
     : IControlRegistry
 {
+    private readonly IRegistryTransportPublicationValidator[] _validators = [.. validators];
+
     public async Task<RegistryAnswer> RegisterAsync(RegistryInstanceRegistration registration, RegistryCaller registrant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
+        var transports = registration.Transports is { Count: > 0 } declared
+            ? declared
+            : [.. _validators.Select(validator => validator.DefaultRoute(registration)).OfType<RegistryTransportRoute>()];
 
-        if (Invalid(registration) is { } problem)
+        if (Invalid(registration, transports) is { } problem)
         {
             return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, problem);
         }
@@ -41,14 +47,12 @@ internal sealed class ControlRegistry(
 
         // One record per service version and build: the capabilities are stamped with the version and
         // stored once; every instance of that build adds only its own row.
-        var transports = registration.Transports.Count == 0
-            ? [new RegistryTransportRoute { Transport = "http", GatewayRoute = $"/{registration.ServiceName}/{registration.ServiceVersion}" }]
-            : registration.Transports.Select(x => x with { Transport = x.Transport.ToLowerInvariant() }).ToArray();
+        var publishedTransports = transports.Select(x => x with { Transport = x.Transport.ToLowerInvariant() }).ToArray();
         var capabilities = new KaleidoRegistry
         {
             Processes = [.. registration.Processes.Select(x => x with { ServiceVersion = registration.ServiceVersion })],
             Queryables = [.. registration.Queryables.Select(x => x with { ServiceVersion = registration.ServiceVersion })],
-            Routes = [new RegistryServiceRoute { ServiceName = registration.ServiceName, ServiceVersion = registration.ServiceVersion, Transports = transports }],
+            Routes = [new RegistryServiceRoute { ServiceName = registration.ServiceName, ServiceVersion = registration.ServiceVersion, Transports = publishedTransports }],
         };
         await store.AddRegistrationAsync(
             new RegistryRegistrationRecord { ServiceName = registration.ServiceName, ServiceVersion = registration.ServiceVersion, BuildVersion = registration.BuildVersion, RegisteredUtc = now },
@@ -94,7 +98,7 @@ internal sealed class ControlRegistry(
     private RegistryLease Lease(Guid instanceId, DateTimeOffset now) =>
         new() { InstanceId = instanceId, HeartbeatInterval = options.HeartbeatInterval, LeaseUntilUtc = now + options.Lease };
 
-    private static string? Invalid(RegistryInstanceRegistration registration)
+    private string? Invalid(RegistryInstanceRegistration registration, IReadOnlyCollection<RegistryTransportRoute> transports)
     {
         if (!KaleidoServiceOptions.IsValidServiceName(registration.ServiceName))
         {
@@ -122,94 +126,61 @@ internal sealed class ControlRegistry(
             return "A registration's capabilities must be collections without null entries.";
         }
 
-        return registration.Processes.Select(x => x.ServiceName).Concat(registration.Queryables.Select(x => x.ServiceName))
-            .Any(x => !string.Equals(x, registration.ServiceName, StringComparison.OrdinalIgnoreCase))
-            ? $"A registration of '{registration.ServiceName}' carries capabilities of another service."
-            : InvalidTransports(registration) ?? InvalidPublishedUrls(registration);
+        if (registration.Processes.Select(x => x.ServiceName).Concat(registration.Queryables.Select(x => x.ServiceName))
+            .Any(x => !string.Equals(x, registration.ServiceName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"A registration of '{registration.ServiceName}' carries capabilities of another service.";
+        }
+
+        var lookups = registration.Processes.SelectMany(process => process.Steps ?? [])
+            .Where(step => step is not null)
+            .SelectMany(step => step.Fields ?? [])
+            .Where(field => field is not null)
+            .Select(field => field.Lookup)
+            .OfType<ProcessFieldLookup>();
+        if (lookups.Any(lookup => !KaleidoServiceOptions.IsValidServiceName(lookup.ServiceName)
+            || !KaleidoServiceOptions.IsValidServiceVersion(lookup.ServiceVersion)))
+        {
+            return "Each published lookup must name a valid target service and version.";
+        }
+
+        return InvalidTransports(registration, transports);
     }
 
-    private static string? InvalidTransports(RegistryInstanceRegistration registration)
+    private string? InvalidTransports(RegistryInstanceRegistration registration, IReadOnlyCollection<RegistryTransportRoute> transports)
     {
         if (registration.Transports is null)
         {
             return "A registration's transports must be a collection.";
         }
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var transport in registration.Transports)
+        if (transports.Count == 0 && (registration.Processes.Count > 0 || registration.Queryables.Count > 0))
         {
-            if (transport is null || string.IsNullOrWhiteSpace(transport.Transport) || !seen.Add(transport.Transport)
-                || transport.Transport.ToLowerInvariant() is not ("http" or "grpc"))
+            return "A capability registration must declare a supported transport.";
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var transport in transports)
+        {
+            if (transport is null || string.IsNullOrWhiteSpace(transport.Transport) || !seen.Add(transport.Transport))
             {
-                return "Each transport must be 'http' or 'grpc', and each may be declared only once.";
+                return "Each transport must have a unique nonempty name.";
             }
 
-            if (!ValidGatewayRoute(transport.GatewayRoute, registration.ServiceName, registration.ServiceVersion,
-                    transport.Transport.Equals("http", StringComparison.OrdinalIgnoreCase)))
+            var matching = _validators.Where(validator => string.Equals(validator.Transport, transport.Transport, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            if (matching.Length != 1)
             {
-                return $"The {transport.Transport} gateway route must be a versioned path for '{registration.ServiceName}/{registration.ServiceVersion}', without an origin, traversal, query or fragment.";
+                return $"The registry has no unique installed validator for transport '{transport.Transport}'.";
+            }
+
+            if (matching[0].Validate(registration, transport) is { } problem)
+            {
+                return problem;
             }
         }
 
         return null;
-    }
-
-    private static string? InvalidPublishedUrls(RegistryInstanceRegistration registration)
-    {
-        if (registration.Processes.Any(p => InvalidBindings(p.Bindings)
-                || p.InitialSteps?.Any(InvalidStep) != false
-                || p.Steps?.Any(InvalidDetailedStep) == true)
-            || registration.Queryables.Any(q => InvalidBindings(q.Bindings)
-                || q.Views?.Any(v => v is null || InvalidBindings(v.Bindings)) != false))
-        {
-            return "Capability descriptions and HTTP bindings must have non-null collections and named operations and methods.";
-        }
-
-        var processUrls = registration.Processes.SelectMany(p =>
-            p.Bindings.Http.Select(x => x.Path)
-                .Concat(p.InitialSteps.SelectMany(x => x.Bindings.Http.Select(b => b.Path)))
-                .Concat((p.Steps ?? []).SelectMany(s => s.Bindings.Http.Select(x => x.Path)
-                    .Concat(s.Dependencies.SelectMany(x => x.Bindings.Http.Select(b => b.Path)))
-                    .Concat(s.AvailableAfter.SelectMany(x => x.Bindings.Http.Select(b => b.Path)))
-                    .Concat(s.AvailableUntil.SelectMany(x => x.Bindings.Http.Select(b => b.Path))))));
-        var queryUrls = registration.Queryables.SelectMany(q =>
-            q.Bindings.Http.Select(x => x.Path).Concat(q.Views.SelectMany(x => x.Bindings.Http.Select(b => b.Path))));
-        return processUrls.Concat(queryUrls).Any(url => !ValidPublishedUrl(url, registration.ServiceName, registration.ServiceVersion))
-            ? $"A capability URL must be a safe relative path beneath /{registration.ServiceName}/{registration.ServiceVersion}/."
-            : null;
-    }
-
-    private static bool InvalidStep(ProcessStepContract? step) =>
-        step is null || InvalidBindings(step.Bindings);
-
-    private static bool InvalidDetailedStep(ProcessStepResponse? step) =>
-        step is null || InvalidStep(step)
-        || step.Dependencies?.Any(InvalidStep) != false
-        || step.AvailableAfter?.Any(InvalidStep) != false
-        || step.AvailableUntil?.Any(InvalidStep) != false;
-
-    private static bool InvalidBindings(RegistryTransportBindings? bindings) =>
-        bindings?.Http is not { } operations || operations.Any(operation => operation is null
-            || string.IsNullOrWhiteSpace(operation.Operation) || string.IsNullOrWhiteSpace(operation.Method));
-
-    private static bool ValidPublishedUrl(string? url, string service, string version) =>
-        url?.StartsWith($"/{service}/{version}/", StringComparison.Ordinal) == true
-        && url.IndexOfAny(['%', '\\', '?', '#']) < 0
-        && url.Split('/').Skip(1).All(segment => segment.Length > 0 && segment is not ("." or ".."));
-
-    private static bool ValidGatewayRoute(string? route, string service, string version, bool isHttp)
-    {
-        if (route is null || route.Length > 512)
-        {
-            return false;
-        }
-
-        var segments = route.Split('/');
-        return segments.Length >= 3 && segments[0].Length == 0
-            && segments.Skip(1).All(x => x.Length > 0 && x is not ("." or "..") && x.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
-            && string.Equals(segments[^2], service, StringComparison.Ordinal)
-            && string.Equals(segments[^1], version, StringComparison.Ordinal)
-            && (!isHttp || segments.Length == 3);
     }
 
     private static RegistryAnswer Refused(RegistryInstanceChange change, Guid instanceId) =>

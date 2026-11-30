@@ -1,7 +1,7 @@
 namespace Kaleido.Http.Client.Configuration;
 
 /// <summary>
-/// Gateway HTTP client settings, bound from the <c>Kaleido</c> section by <c>AddKaleidoHttpClientPipeline()</c>.
+/// Direct-target or gateway HTTP client settings, bound from the <c>Kaleido</c> section by <c>AddKaleidoHttpClientPipeline()</c>.
 /// </summary>
 public sealed record KaleidoClientOptions : IKaleidoOptions
 {
@@ -10,7 +10,7 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
     void IKaleidoOptions.Validate() => Validate(this);
 
     /// <summary>
-    /// The one gateway base URL used for every Process, Queryable and control-registry call.
+    /// The optional central gateway base URL for Process, Queryable and control-registry calls; direct targets use <see cref="Targets"/> instead.
     /// </summary>
     public string? BaseUrl { get; init; }
 
@@ -30,11 +30,52 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
     /// </summary>
     public KaleidoOnBehalfOfCalls OnBehalfOfCalls { get; init; }
 
-    internal KaleidoClientOptions Snapshot() => this with { Resilience = Resilience with { } };
+    /// <summary>Explicit direct-service addresses, keyed by their published service names and versions.</summary>
+    public IReadOnlyCollection<KaleidoDirectTargetOptions> Targets { get; init; } = [];
+
+    internal KaleidoClientOptions Snapshot() => this with
+    {
+        Resilience = Resilience with { },
+        Targets = [.. Targets.Select(target => target with { })],
+    };
 
     // Invalid shared resilience settings stop startup.
     internal static void Validate(KaleidoClientOptions options)
     {
         KaleidoResilienceOptions.Validate(options.Resilience, $"{((IKaleidoOptions)options).ConfigurationPath}:{nameof(Resilience)}");
+        if (options.Targets is null || (options.BaseUrl is not null && options.Targets.Count > 0))
+        {
+            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
+                "Kaleido:Targets must be a collection of direct service versions and cannot be combined with the central Kaleido:BaseUrl.");
+        }
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var target in options.Targets)
+        {
+            if (target is null || !KaleidoServiceOptions.IsValidServiceName(target.ServiceName)
+                || !KaleidoServiceOptions.IsValidServiceVersion(target.ServiceVersion)
+                || !Uri.TryCreate(target.BaseUrl, UriKind.Absolute, out var origin)
+                || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length > 0
+                || !string.Equals(origin.AbsolutePath, "/", StringComparison.Ordinal)
+                || origin.Query.Length > 0 || origin.Fragment.Length > 0
+                || !keys.Add($"{target.ServiceName.ToLowerInvariant()}/{target.ServiceVersion}"))
+            {
+                throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
+                    "Each Kaleido:Targets entry must have a unique valid service name, version and http(s) origin-only BaseUrl without credentials.");
+            }
+        }
     }
+}
+
+/// <summary>An explicitly permitted direct-service destination without a router or central Registry.</summary>
+public sealed record KaleidoDirectTargetOptions
+{
+    /// <summary>The published service name.</summary>
+    public required string ServiceName { get; init; }
+
+    /// <summary>The published service version.</summary>
+    public required string ServiceVersion { get; init; }
+
+    /// <summary>The absolute http(s) origin without a path, query, fragment or embedded credentials.</summary>
+    public required string BaseUrl { get; init; }
 }

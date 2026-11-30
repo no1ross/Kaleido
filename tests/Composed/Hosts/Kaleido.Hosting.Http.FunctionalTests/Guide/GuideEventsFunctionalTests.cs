@@ -43,7 +43,7 @@ public sealed class GuideEventsFunctionalTests
         await using var host = await StartAsync(feed);
         using var client = host.GetTestClient();
 
-        using var response = await client.PostAsJsonAsync("/orders/1/queryable/ordersource/query", new { query = new { } }, KaleidoJsonOptions.Options, Cancel);
+        using var response = await client.PostAsJsonAsync("/queryable/ordersource/query", new { query = new { } }, KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var sent = await feed.Completed.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
@@ -52,7 +52,7 @@ public sealed class GuideEventsFunctionalTests
 
     private static async Task<ProcessResult> StepAsync(HttpClient client, string name, object step, Guid? processId)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/orders/1/processes/steps/{name}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{name}")
         {
             Content = JsonContent.Create(new { processStep = step }, options: KaleidoJsonOptions.Options),
         };

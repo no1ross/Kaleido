@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using Kaleido.Exceptions;
 using Kaleido.Registry;
 using Kaleido.UnitTests;
 
@@ -29,19 +30,28 @@ public sealed class ProcessStepRegistrationTests
 
     private sealed class LookupStep : IProcessStep
     {
-        [Lookup(Service = "member", Source = "Member", View = "MemberSearch", Field = "MemberId", Display = ["DisplayName", "DateOfBirth"])]
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", View = "MemberSearch", Field = "MemberId", Display = ["DisplayName", "DateOfBirth"])]
         public Guid MemberId { get; init; }
 
-        [Lookup(Service = "member", Source = "Member", View = "MemberSearch", Field = "MemberEnrollmentId")]
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", View = "MemberSearch", Field = "MemberEnrollmentId")]
         public Guid MemberEnrollmentId { get; init; }
 
-        [Lookup(Service = "provider", Source = "Provider", Field = "ProviderId", Group = "requesting")]
+        [Lookup(ServiceName = "provider", ServiceVersion = "1", Source = "Provider", Field = "ProviderId", Group = "requesting")]
         public Guid RequestingProviderId { get; init; }
 
-        [Lookup(Service = "provider", Source = "Provider", Field = "ProviderId", Group = "servicing")]
+        [Lookup(ServiceName = "provider", ServiceVersion = "1", Source = "Provider", Field = "ProviderId", Group = "servicing")]
         public Guid ServicingProviderId { get; init; }
 
         public DateOnly DateOfService { get; init; }
+    }
+
+    private sealed class ConflictingLookupStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Member", Field = "Id", Group = "shared")]
+        public Guid MemberId { get; init; }
+
+        [Lookup(ServiceName = "member", ServiceVersion = "2", Source = "Member", Field = "Id", Group = "shared")]
+        public Guid OtherMemberId { get; init; }
     }
 
     private sealed class AnswerStep : IInformationStep
@@ -158,11 +168,12 @@ public sealed class ProcessStepRegistrationTests
         var enrollmentId = Assert.Single(item.Fields, x => x.Name == nameof(LookupStep.MemberEnrollmentId)).Lookup;
 
         Assert.NotNull(memberId);
-        Assert.Equal("member", memberId.Service);
+        Assert.Equal("member", memberId.ServiceName);
+        Assert.Equal("1", memberId.ServiceVersion);
         Assert.Equal("Member", memberId.Source);
         Assert.Equal("MemberSearch", memberId.View);
         Assert.Equal("MemberId", memberId.Field);
-        Assert.Equal("member/Member/MemberSearch", memberId.Group);
+        Assert.Equal("member@1:Member:MemberSearch", memberId.Group);
         Assert.Equal(["DisplayName", "DateOfBirth"], memberId.Display);
 
         // Same query, same result: the display declared on MemberId applies to the whole group.
@@ -183,6 +194,14 @@ public sealed class ProcessStepRegistrationTests
         Assert.Equal("servicing", servicing?.Group);
         Assert.Null(requesting?.View);
         Assert.Null(Assert.Single(item.Fields, x => x.Name == nameof(LookupStep.DateOfService)).Lookup);
+    }
+
+    [Fact]
+    public void ToRegistryItem_ExplicitGroupCannotCombineDifferentServiceVersions()
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() => RegistryItem(CreateSut(typeof(ConflictingLookupStep))));
+
+        Assert.Contains("must refer to one query on one service version", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

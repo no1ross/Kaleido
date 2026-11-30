@@ -7,15 +7,13 @@ internal sealed class ProcessHttpRegistryBindingContributor : IProcessRegistryBi
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(service);
 
-        var serviceName = service.ServiceName;
-        var version = service.ServiceVersion;
-        RegistryTransportBindings StepBindings(string name) => new()
+        static RegistryTransportBindings StepBindings(string name) => new()
         {
             Http = [new RegistryHttpOperation
             {
                 Operation = "execute",
                 Method = "POST",
-                Path = ProcessContractUrls.ExecuteStep(serviceName, version, name.ToLowerInvariant()),
+                Path = ProcessContractUrls.ExecuteStep(name.ToLowerInvariant()),
             }],
         };
 
@@ -25,8 +23,8 @@ internal sealed class ProcessHttpRegistryBindingContributor : IProcessRegistryBi
             {
                 Http =
                 [
-                    new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = ProcessContractUrls.Execute(serviceName, version) },
-                    new RegistryHttpOperation { Operation = "state", Method = "GET", Path = ProcessContractUrls.ProcessStateTemplate(serviceName, version) },
+                    new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = ProcessContractUrls.Execute() },
+                    new RegistryHttpOperation { Operation = "state", Method = "GET", Path = ProcessContractUrls.ProcessStateTemplate() },
                 ],
             },
             InitialSteps = [.. item.InitialSteps.Select(step => step with { Bindings = StepBindings(step.Name) })],
