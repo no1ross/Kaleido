@@ -46,7 +46,7 @@ public static partial class QueryableEndpointRouteBuilderExtensions
                 .GetRequiredService<ILoggerFactory>()
                 .CreateLogger("Kaleido.Queryable.Startup");
 
-        var routePrefix = QueryableContractUrls.QueryablePrefix;
+        const string routePrefix = QueryableContractUrls.QueryablePrefix;
 
         var group =
             endpoints.MapGroup(

@@ -83,6 +83,19 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         Assert.Empty(requests);
     }
 
+    [Theory]
+    [InlineData("member!", "2")]
+    [InlineData("member", "-1")]
+    public async Task InvalidTargetIdentity_RefusesBeforeSendingAnyRequest(string service, string version)
+    {
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync(service, version, ["http"], Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(requests);
+    }
+
     [Fact]
     public async Task UnconfiguredLookupTarget_RefusesBeforeSendingAnyRequest()
     {
@@ -209,6 +222,13 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
     [InlineData("""{"processes":[null],"queryables":[],"routes":[{"serviceName":"member","serviceVersion":"2","transports":[{"transport":"http","gatewayRoute":"/"}]}]}""")]
     [InlineData("""{"processes":[],"queryables":[null],"routes":[{"serviceName":"member","serviceVersion":"2","transports":[{"transport":"http","gatewayRoute":"/"}]}]}""")]
     [InlineData("""{"processes":[],"queryables":[],"routes":[{"serviceName":"member","serviceVersion":"2","transports":[null]}]}""")]
+    [InlineData("""{"processes":[{"name":"Members","serviceName":"member","serviceVersion":"2","initialSteps":null}],"queryables":[],"routes":[]}""")]
+    [InlineData("""{"processes":[{"name":"Members","serviceName":"member","serviceVersion":"2","initialSteps":[null]}],"queryables":[],"routes":[]}""")]
+    [InlineData("""{"processes":[{"name":"Members","serviceName":"member","serviceVersion":"2","steps":[null]}],"queryables":[],"routes":[]}""")]
+    [InlineData("""{"processes":[{"name":"Members","serviceName":"member","serviceVersion":"2","steps":[{"name":"Invalid","fields":null}]}],"queryables":[],"routes":[]}""")]
+    [InlineData("""{"processes":[],"queryables":[{"name":"Members","serviceName":"member","serviceVersion":"2","views":[null]}],"routes":[]}""")]
+    [InlineData("""{"processes":[],"queryables":[],"routes":[null]}""")]
+    [InlineData("""{"processes":[],"queryables":[],"routes":[{"serviceName":"member","serviceVersion":"2","transports":null}]}""")]
     public async Task NullEntriesInTheLocalCatalog_ReportInvalidResponse(string document)
     {
         answer = _ => new HttpResponseMessage(HttpStatusCode.OK)

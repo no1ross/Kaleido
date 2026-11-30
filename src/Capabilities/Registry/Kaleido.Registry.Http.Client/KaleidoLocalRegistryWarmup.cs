@@ -22,13 +22,14 @@ internal sealed partial class KaleidoLocalRegistryWarmup(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            return;
         }
     }
 
     private async Task WarmAsync(KaleidoDirectTargetOptions target, SemaphoreSlim gate, CancellationToken stoppingToken)
     {
         var failures = 0;
-        while (!stoppingToken.IsCancellationRequested)
+        while (true)
         {
             await gate.WaitAsync(stoppingToken);
             try

@@ -20,16 +20,14 @@ internal sealed partial class KaleidoClientTransportCheck(
             LogCredentialOverPlainConnection(logger, uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped));
         }
 
-        var warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var target in options.Targets)
+        foreach (var origin in options.Targets
+            .Select(target => Uri.TryCreate(target.BaseUrl, UriKind.Absolute, out var address) ? address : null)
+            .OfType<Uri>()
+            .Where(address => !string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) && !address.IsLoopback)
+            .Select(address => address.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped))
+            .Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (Uri.TryCreate(target.BaseUrl, UriKind.Absolute, out uri)
-                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                && !uri.IsLoopback
-                && warned.Add(uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped)))
-            {
-                LogDirectCredentialOverPlainConnection(logger, uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped));
-            }
+            LogDirectCredentialOverPlainConnection(logger, origin);
         }
 
         return Task.CompletedTask;

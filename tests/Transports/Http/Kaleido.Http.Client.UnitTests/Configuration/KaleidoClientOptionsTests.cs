@@ -68,6 +68,38 @@ public sealed class KaleidoClientOptionsTests
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, failure.Code);
     }
 
+    [Theory]
+    [InlineData("member!", "1")]
+    [InlineData("member", "-1")]
+    public void Validate_InvalidTargetIdentity_IsRejected(string service, string version)
+    {
+        var options = Sut with { Targets = [Target(service: service, version: version)] };
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => KaleidoClientOptions.Validate(options));
+
+        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, failure.Code);
+    }
+
+    [Fact]
+    public void Validate_NullTargetEntry_IsRejected()
+    {
+        var options = Sut with { Targets = [null!] };
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => KaleidoClientOptions.Validate(options));
+
+        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, failure.Code);
+    }
+
+    [Fact]
+    public void Validate_NullTargetCollection_IsRejected()
+    {
+        var options = Sut with { Targets = null! };
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => KaleidoClientOptions.Validate(options));
+
+        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, failure.Code);
+    }
+
     [Fact]
     public void Snapshot_ClonesCodeSuppliedTargets()
     {

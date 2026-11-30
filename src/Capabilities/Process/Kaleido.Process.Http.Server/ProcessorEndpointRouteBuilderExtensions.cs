@@ -26,7 +26,7 @@ public static partial class ProcessorEndpointRouteBuilderExtensions
         }
 
         var server = endpoints.ServiceProvider.GetRequiredService<KaleidoServerOptions>();
-        var prefix = ProcessContractUrls.ProcessesPrefix;
+        const string prefix = ProcessContractUrls.ProcessesPrefix;
         var group = endpoints.MapGroup(prefix)
             .AddEndpointFilter<KaleidoExceptionEndpointFilter>()
             .AddEndpointFilter<ProcessHttpExceptionEndpointFilter>()

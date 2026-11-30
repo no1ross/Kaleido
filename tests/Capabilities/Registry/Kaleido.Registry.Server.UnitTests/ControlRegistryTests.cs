@@ -162,6 +162,75 @@ public sealed class ControlRegistryTests
     }
 
     [Fact]
+    public async Task Register_QueryableOnlyWithoutAnInstalledValidator_IsRefused()
+    {
+        var registration = Registration() with { Processes = [] };
+
+        var answer = await CreateSut([]).RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
+        store.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Register_AnEmptyPublicationWithoutAnInstalledValidator_HasNoFabricatedRoute()
+    {
+        KaleidoRegistry? published = null;
+        store.Setup(x => x.AddRegistrationAsync(It.IsAny<RegistryRegistrationRecord>(), It.IsAny<KaleidoRegistry>(), Cancel))
+            .Callback((RegistryRegistrationRecord _, KaleidoRegistry catalog, CancellationToken _) => published = catalog)
+            .Returns(Task.CompletedTask);
+        store.Setup(x => x.SaveInstanceAsync(It.IsAny<RegistryInstanceRecord>(), Cancel)).Returns(Task.CompletedTask);
+        var registration = Registration() with { Processes = [], Queryables = [] };
+
+        var answer = await CreateSut([]).RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal(RegistryAnswerKind.Leased, answer.Kind);
+        Assert.NotNull(published);
+        Assert.Empty(Assert.Single(published.Routes).Transports);
+    }
+
+    [Theory]
+    [InlineData("null entry")]
+    [InlineData("empty name")]
+    [InlineData("duplicate")]
+    public async Task Register_InvalidTransportDeclarations_AreRefusedBeforeStorage(string kind)
+    {
+        var route = new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" };
+        var transports = kind switch
+        {
+            "null entry" => new RegistryTransportRoute[] { null! },
+            "empty name" => [new RegistryTransportRoute { Transport = "", GatewayRoute = "/" }],
+            _ => [route, route],
+        };
+        var registration = Registration() with { Transports = transports };
+
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
+        store.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Register_MalformedSteps_AreDelegatedForValidationWithoutCrashing(bool nullEntry)
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        registration = registration with
+        {
+            Processes = [process with { Steps = nullEntry ? [null!] : [new ProcessStepResponse { Name = "Invalid", Fields = null! }] }],
+        };
+        httpValidator.Setup(x => x.Validate(registration, It.IsAny<RegistryTransportRoute>())).Returns("Invalid process fields.");
+
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
+        httpValidator.Verify(x => x.Validate(registration, It.IsAny<RegistryTransportRoute>()), Times.Once);
+        store.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Register_AnInvalidGrpcRouteFromItsValidator_IsRefused()
     {
         var registration = Registration() with { Transports = [new RegistryTransportRoute { Transport = "grpc", GatewayRoute = "/grpc/radiology/../2026-11" }] };

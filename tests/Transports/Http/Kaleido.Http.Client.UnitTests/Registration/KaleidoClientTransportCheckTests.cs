@@ -50,7 +50,10 @@ public sealed class KaleidoClientTransportCheckTests : SutFixture
             [
                 new KaleidoDirectTargetOptions { ServiceName = "member", ServiceVersion = "1", BaseUrl = "http://member.internal:8080/" },
                 new KaleidoDirectTargetOptions { ServiceName = "member", ServiceVersion = "2", BaseUrl = "http://member.internal:8080/" },
+                new KaleidoDirectTargetOptions { ServiceName = "member", ServiceVersion = "3", BaseUrl = "http://user:secret@member.internal:8080/secret-path" },
                 new KaleidoDirectTargetOptions { ServiceName = "orders", ServiceVersion = "1", BaseUrl = "https://orders.internal/" },
+                new KaleidoDirectTargetOptions { ServiceName = "local", ServiceVersion = "1", BaseUrl = "http://localhost:8080/" },
+                new KaleidoDirectTargetOptions { ServiceName = "invalid", ServiceVersion = "1", BaseUrl = "not-a-url" },
             ],
         };
         await CreateSut(options).StartAsync(TestContext.Current.CancellationToken);
@@ -59,6 +62,8 @@ public sealed class KaleidoClientTransportCheckTests : SutFixture
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Contains("http://member.internal:8080", entry.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("member/1", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-path", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]

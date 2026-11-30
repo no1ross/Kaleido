@@ -51,6 +51,10 @@ public sealed class HttpRegistryPublicationValidatorTests : SutFixture
     [InlineData("execute", "/processes/execute#fragment")]
     [InlineData("execute", "/processes/execute\\other")]
     [InlineData("source", "/queryable/../registry")]
+    [InlineData("initial", "/processes/../registry")]
+    [InlineData("dependency", "/processes/../registry")]
+    [InlineData("after", "/processes/../registry")]
+    [InlineData("until", "/processes/../registry")]
     public void UnsafePublishedCapabilityPath_IsRejected(string kind, string path)
     {
         var registration = Registration();
@@ -59,6 +63,10 @@ public sealed class HttpRegistryPublicationValidatorTests : SutFixture
         registration = kind switch
         {
             "step" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "OrderScanStep", Bindings = Http("execute", "POST", path) }] }] },
+            "initial" => registration with { Processes = [process with { InitialSteps = [new ProcessStepSummary { Name = "OrderScanStep", Bindings = Http("execute", "POST", path) }] }] },
+            "dependency" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "OrderScanStep", Dependencies = [new ProcessStepSummary { Name = "PriorStep", Bindings = Http("execute", "POST", path) }] }] }] },
+            "after" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "OrderScanStep", AvailableAfter = [new ProcessStepSummary { Name = "PriorStep", Bindings = Http("execute", "POST", path) }] }] }] },
+            "until" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "OrderScanStep", AvailableUntil = [new ProcessStepSummary { Name = "PriorStep", Bindings = Http("execute", "POST", path) }] }] }] },
             "source" => registration with { Queryables = [query with { Bindings = Http("query", "POST", path) }] },
             "view" => registration with { Queryables = [query with { Views = [new QueryableRegistryViewItem { Name = "ScanView", Bindings = Http("query", "POST", path) }] }] },
             "state" => registration with { Processes = [process with { Bindings = Http("state", "GET", path) }] },
@@ -81,9 +89,45 @@ public sealed class HttpRegistryPublicationValidatorTests : SutFixture
         Assert.Null(CreateSut().Validate(registration, Route()));
     }
 
+    [Fact]
+    public void SafeNestedPublishedPaths_AreAccepted()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var query = Assert.Single(registration.Queryables);
+        registration = registration with
+        {
+            Processes = [process with
+            {
+                InitialSteps = [new ProcessStepSummary { Name = "Start", Bindings = Http("execute", "POST", "/processes/steps/start") }],
+                Steps = [new ProcessStepResponse
+                {
+                    Name = "Continue",
+                    Bindings = Http("execute", "POST", "/processes/steps/continue"),
+                    Dependencies = [new ProcessStepSummary { Name = "Start", Bindings = Http("execute", "POST", "/processes/steps/start") }],
+                    AvailableAfter = [new ProcessStepSummary { Name = "Start", Bindings = Http("execute", "POST", "/processes/steps/start") }],
+                    AvailableUntil = [new ProcessStepSummary { Name = "End", Bindings = Http("execute", "POST", "/processes/steps/end") }],
+                }],
+            }],
+            Queryables = [query with { Views = [new QueryableRegistryViewItem { Name = "ScanView", Bindings = Http("query", "POST", "/queryable/scansource/scanview/query") }] }],
+        };
+
+        Assert.Null(CreateSut().Validate(registration, Route()));
+    }
+
     [Theory]
     [InlineData("initial")]
+    [InlineData("initial entry")]
+    [InlineData("detailed entry")]
     [InlineData("dependencies")]
+    [InlineData("dependency entry")]
+    [InlineData("after entry")]
+    [InlineData("until entry")]
+    [InlineData("view entry")]
+    [InlineData("null binding")]
+    [InlineData("null operation")]
+    [InlineData("missing operation")]
+    [InlineData("missing method")]
     [InlineData("fields")]
     [InlineData("field")]
     [InlineData("after")]
@@ -95,7 +139,7 @@ public sealed class HttpRegistryPublicationValidatorTests : SutFixture
     [InlineData("view parameters")]
     [InlineData("view outputs")]
     [InlineData("bindings")]
-    public void NullNestedCollections_AreRejected(string kind)
+    public void MalformedNestedCollectionsAndBindings_AreRejected(string kind)
     {
         var registration = Registration();
         var process = Assert.Single(registration.Processes);
@@ -103,7 +147,17 @@ public sealed class HttpRegistryPublicationValidatorTests : SutFixture
         registration = kind switch
         {
             "initial" => registration with { Processes = [process with { InitialSteps = null! }] },
+            "initial entry" => registration with { Processes = [process with { InitialSteps = [null!] }] },
+            "detailed entry" => registration with { Processes = [process with { Steps = [null!] }] },
             "dependencies" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", Dependencies = null! }] }] },
+            "dependency entry" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", Dependencies = [null!] }] }] },
+            "after entry" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", AvailableAfter = [null!] }] }] },
+            "until entry" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", AvailableUntil = [null!] }] }] },
+            "view entry" => registration with { Queryables = [query with { Views = [null!] }] },
+            "null binding" => registration with { Processes = [process with { Bindings = null! }] },
+            "null operation" => registration with { Processes = [process with { Bindings = new RegistryTransportBindings { Http = [null!] } }] },
+            "missing operation" => registration with { Processes = [process with { Bindings = Http("", "POST", "/processes/execute") }] },
+            "missing method" => registration with { Processes = [process with { Bindings = Http("execute", "", "/processes/execute") }] },
             "fields" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", Fields = null! }] }] },
             "field" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", Fields = [null!] }] }] },
             "after" => registration with { Processes = [process with { Steps = [new ProcessStepResponse { Name = "Step", AvailableAfter = null! }] }] },

@@ -370,6 +370,25 @@ public sealed class ProcessorStepRegistryTests
         Assert.Equal(2, sut.Registrations.Count);
     }
 
+    [Theory]
+    [InlineData(typeof(InvalidLookupNameStep))]
+    [InlineData(typeof(InvalidLookupVersionStep))]
+    public void Constructor_InvalidLookupTarget_IsRejected(Type stepType)
+    {
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(stepType));
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration, failure.Code);
+        Assert.Contains("valid lookup target service name and version", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_ValidLookupTarget_IsRegistered()
+    {
+        var registration = CreateSut(typeof(ValidLookupStep)).GetRegistration(typeof(ValidLookupStep));
+
+        Assert.Equal(typeof(ValidLookupStep), registration.StepType);
+    }
+
     [Fact]
     public void Registration_ByDefault_DeclaresAProcessOnlyStep()
     {
@@ -454,6 +473,33 @@ public sealed class ProcessorStepRegistryTests
 
     private sealed class DiamondStepHandler : BaseHandler<DiamondStep, TestResponse>;
 
+    [ProcessStep(DisplayName = "Invalid lookup name", Description = "A lookup with an invalid service name.")]
+    private sealed record InvalidLookupNameStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member!", ServiceVersion = "1", Source = "Members", Field = "Id")]
+        public Guid MemberId { get; init; }
+    }
+
+    private sealed class InvalidLookupNameStepHandler : BaseHandler<InvalidLookupNameStep, TestResponse>;
+
+    [ProcessStep(DisplayName = "Invalid lookup version", Description = "A lookup with an invalid service version.")]
+    private sealed record InvalidLookupVersionStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member", ServiceVersion = "-1", Source = "Members", Field = "Id")]
+        public Guid MemberId { get; init; }
+    }
+
+    private sealed class InvalidLookupVersionStepHandler : BaseHandler<InvalidLookupVersionStep, TestResponse>;
+
+    [ProcessStep(DisplayName = "Valid lookup", Description = "A lookup with a pinned target version.")]
+    private sealed record ValidLookupStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "Members", Field = "Id")]
+        public Guid MemberId { get; init; }
+    }
+
+    private sealed class ValidLookupStepHandler : BaseHandler<ValidLookupStep, TestResponse>;
+
     private static ProcessorStepRegistry CreateSut(
         IEnumerable<Type> stepTypes,
         IReadOnlyDictionary<Type, Type> handlerTypes) =>
@@ -491,7 +537,10 @@ public sealed class ProcessorStepRegistryTests
             { typeof(DeclaredStep), typeof(DeclaredStepHandler) },
             { typeof(SelfAvailableAfterStep), typeof(SelfAvailableAfterStepHandler) },
             { typeof(SelfAvailableUntilStep), typeof(SelfAvailableUntilStepHandler) },
-            { typeof(DiamondStep), typeof(DiamondStepHandler) }
+            { typeof(DiamondStep), typeof(DiamondStepHandler) },
+            { typeof(InvalidLookupNameStep), typeof(InvalidLookupNameStepHandler) },
+            { typeof(InvalidLookupVersionStep), typeof(InvalidLookupVersionStepHandler) },
+            { typeof(ValidLookupStep), typeof(ValidLookupStepHandler) },
         };
 
         return new ProcessorStepRegistry(
