@@ -49,7 +49,7 @@ public sealed class RelayOnlyConsoleHostFunctionalTests : IAsyncLifetime
     {
         var orders = await StartWebWriterAsync("orders");
         var returns = await StartWriterAsync("returns");
-        await ExecuteWebStepsAsync(orders, "orders");
+        await ExecuteWebStepsAsync(orders);
         await ExecuteStepsAsync(returns);
         var written = await CountAsync("SELECT COUNT(*) FROM OutboxEvents");
         Assert.True(written > 0);
@@ -119,7 +119,7 @@ public sealed class RelayOnlyConsoleHostFunctionalTests : IAsyncLifetime
         var orders = await StartWebWriterAsync("orders");
         var requestId = $"request-{Guid.NewGuid():N}";
         using var client = orders.GetTestClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/orders/1/processes/steps/startstep")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/startstep")
         {
             Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
         };
@@ -335,12 +335,12 @@ public sealed class RelayOnlyConsoleHostFunctionalTests : IAsyncLifetime
         hosts.Add(host);
     }
 
-    private static async Task ExecuteWebStepsAsync(WebApplication writer, string serviceName)
+    private static async Task ExecuteWebStepsAsync(WebApplication writer)
     {
         using var client = writer.GetTestClient();
         for (var step = 0; step < StepsPerService; step++)
         {
-            using var response = await client.PostAsJsonAsync($"/{serviceName}/1/processes/steps/startstep",
+            using var response = await client.PostAsJsonAsync("/processes/steps/startstep",
                 new { processStep = new { } }, KaleidoJsonOptions.Options, Cancel);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }

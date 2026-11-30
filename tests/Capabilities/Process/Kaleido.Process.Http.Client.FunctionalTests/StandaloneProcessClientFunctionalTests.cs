@@ -29,7 +29,7 @@ public sealed class StandaloneProcessClientFunctionalTests
         using var firstClient = versionTwo.GetTestClient();
         firstClient.BaseAddress = new Uri("https://localhost/");
         firstClient.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reviewer"]));
-        using var started = await firstClient.PostAsJsonAsync("/catalog/2/processes/steps/revieworderstep",
+        using var started = await firstClient.PostAsJsonAsync("/processes/steps/revieworderstep",
             new ExecuteStepRequest<Publisher.ReviewOrderStep> { ProcessStep = new Publisher.ReviewOrderStep { Code = "A-1" } },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
@@ -56,7 +56,7 @@ public sealed class StandaloneProcessClientFunctionalTests
         var published = Assert.Single(Assert.IsType<KaleidoRegistry>(capabilities).Processes, process => process.ServiceVersion == "2");
         Assert.Equal("catalog", published.ServiceName);
         var initialStep = Assert.Single(published.InitialSteps, step => step.Name == nameof(Publisher.ReviewOrderStep));
-        Assert.Equal("/catalog/2/processes/steps/revieworderstep", Assert.Single(initialStep.Bindings.Http).Path);
+        Assert.Equal("/processes/steps/revieworderstep", Assert.Single(initialStep.Bindings.Http).Path);
         await authority.StopAsync(TestContext.Current.CancellationToken);
 
         var pinned = factory.GetClient("catalog", Assert.IsType<string>(initial.ServiceVersion));
@@ -247,7 +247,7 @@ public sealed class StandaloneProcessClientFunctionalTests
         caller.BaseAddress = new Uri("https://localhost/");
         caller.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reviewer"]));
 
-        using var response = await caller.PostAsJsonAsync("/reader/1/processes/steps/forwardstep",
+        using var response = await caller.PostAsJsonAsync("/processes/steps/forwardstep",
             new ExecuteStepRequest<Consumer.ForwardStep> { ProcessStep = new Consumer.ForwardStep { Code = "A-1" } },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -256,7 +256,7 @@ public sealed class StandaloneProcessClientFunctionalTests
         Assert.Equal(1, versionTwo.Services.GetRequiredService<Publisher.ExecutionCounter>().Count);
         Assert.Equal(0, versionThree.Services.GetRequiredService<Publisher.ExecutionCounter>().Count);
 
-        var state = await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/reader/1/processes/{handOff.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var state = await caller.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{handOff.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal("2", Assert.IsType<ProcessStateSnapshot>(state).TargetProcessorVersion);
         await proxy.StopAsync(TestContext.Current.CancellationToken);
         await versionTwo.StopAsync(TestContext.Current.CancellationToken);
@@ -575,7 +575,11 @@ public sealed class StandaloneProcessClientFunctionalTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             observe?.Invoke(request);
-            var destination = request.RequestUri?.AbsolutePath.StartsWith("/catalog/2/", StringComparison.Ordinal) == true ? _two : _three;
+            Assert.StartsWith("/processes/", request.RequestUri?.AbsolutePath, StringComparison.Ordinal);
+            Assert.Equal("catalog", Assert.Single(request.Headers.GetValues(KaleidoTargetHeaders.ServiceName)));
+            var version = Assert.Single(request.Headers.GetValues(KaleidoTargetHeaders.ServiceVersion));
+            Assert.True(version is "2" or "3");
+            var destination = version == "2" ? _two : _three;
             if (retry?.Reject(request) == true)
             {
                 if (retry.DropAfterSend)

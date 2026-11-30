@@ -10,8 +10,6 @@ internal sealed class QueryableHttpRegistryBindingContributor : IQueryableRegist
         ArgumentNullException.ThrowIfNull(service);
 
         var sourceName = item.Name.ToLowerInvariant();
-        var serviceName = service.ServiceName;
-        var version = service.ServiceVersion;
         return item with
         {
             Bindings = item.Bindings with
@@ -20,7 +18,7 @@ internal sealed class QueryableHttpRegistryBindingContributor : IQueryableRegist
                 {
                     Operation = "query",
                     Method = "POST",
-                    Path = QueryableContractUrls.QuerySourceQuery(serviceName, version, sourceName),
+                    Path = QueryableContractUrls.QuerySourceQuery(sourceName),
                 }],
             },
             Views = [.. item.Views.Select(view => view with
@@ -31,7 +29,7 @@ internal sealed class QueryableHttpRegistryBindingContributor : IQueryableRegist
                     {
                         Operation = "query",
                         Method = "POST",
-                        Path = QueryableContractUrls.QueryViewQuery(serviceName, version, sourceName, view.Name.ToLowerInvariant()),
+                        Path = QueryableContractUrls.QueryViewQuery(sourceName, view.Name.ToLowerInvariant()),
                     }],
                 },
             })],

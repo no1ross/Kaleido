@@ -52,7 +52,7 @@ public sealed class ProcessHttpKeyedResilienceTests : Kaleido.UnitTests.SutFixtu
             MaxRetryAttempts = 1,
             RetryDelay = TimeSpan.FromMilliseconds(1),
         }).Build();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/catalog/1/processes/execute");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/processes/execute");
         request.Headers.TryAddWithoutValidation(KaleidoIdempotencyHeaders.IdempotencyKey, "logical-call-key");
         var context = ResilienceContextPool.Shared.Get(TestContext.Current.CancellationToken);
         context.SetRequestMessage(request);
@@ -107,7 +107,7 @@ public sealed class ProcessHttpKeyedResilienceTests : Kaleido.UnitTests.SutFixtu
             MaxRetryAttempts = 1,
             RetryDelay = TimeSpan.FromSeconds(1),
         }).Build();
-        using var request = method is null ? null : new HttpRequestMessage(new HttpMethod(method), "/catalog/1/processes/execute");
+        using var request = method is null ? null : new HttpRequestMessage(new HttpMethod(method), "/processes/execute");
         if (key is not null && request is not null)
         {
             request.Headers.TryAddWithoutValidation(KaleidoIdempotencyHeaders.IdempotencyKey, key);

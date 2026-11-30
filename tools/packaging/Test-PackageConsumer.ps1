@@ -27,7 +27,8 @@
        package dependency.
     6. A clean host consumer of every runtime package builds a standalone central registry and a
        participating HTTP/MCP service, discovers the service through the central registry, runs a
-       step and maps MCP, then stops both hosts.
+       step and maps MCP, then stops both hosts. A separate clean consumer reads a service's local
+       registry and runs a Process step using an explicit direct target, without central authority.
     The consumers live outside the repository and restore Kaleido packages from the local feed only,
     into their own package folder. Test-PackageConsumer.Tests.ps1 proves the gate fails for each
     broken release set.
@@ -277,6 +278,7 @@ using Kaleido;
 using Kaleido.Clients.Http;
 using Kaleido.Eventing;
 using Kaleido.Hosting.Http;
+using Kaleido.Http;
 using Kaleido.Http.Client.Registration;
 using Kaleido.Http.Server;
 using Kaleido.Mcp;
@@ -382,10 +384,17 @@ try
     using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
     using var registryHttp = new HttpClient { BaseAddress = new Uri(registryApp.Urls.First()) };
 
-    using var localResponse = await http.GetAsync("/host/1/registry");
+    using var localResponse = await http.GetAsync("/registry");
     if (!localResponse.IsSuccessStatusCode || !(await localResponse.Content.ReadAsStringAsync()).Contains("StartStep", StringComparison.Ordinal))
     {
         Console.Error.WriteLine("local registry did not publish this service's Process step");
+        return 1;
+    }
+
+    using var legacyRegistry = await http.GetAsync("/host/1/registry");
+    if (legacyRegistry.StatusCode != System.Net.HttpStatusCode.NotFound)
+    {
+        Console.Error.WriteLine("legacy versioned local registry unexpectedly mapped");
         return 1;
     }
 
@@ -397,28 +406,45 @@ try
         return 1;
     }
 
-    var started = await http.PostAsJsonAsync("/host/1/processes/steps/StartStep", new { processStep = new { } });
+    using var started = await http.PostAsJsonAsync("/processes/steps/startstep", new { processStep = new { } });
     if (!started.IsSuccessStatusCode)
     {
         Console.Error.WriteLine("step: " + (int)started.StatusCode + " " + await started.Content.ReadAsStringAsync());
         return 1;
     }
 
-    using var unversioned = await http.PostAsJsonAsync("/host/processes/steps/StartStep", new { processStep = new { } });
-    if (unversioned.StatusCode != System.Net.HttpStatusCode.NotFound)
+    using var legacyStep = await http.PostAsJsonAsync("/host/1/processes/steps/startstep", new { processStep = new { } });
+    if (legacyStep.StatusCode != System.Net.HttpStatusCode.NotFound)
     {
-        Console.Error.WriteLine("unversioned route unexpectedly mapped");
+        Console.Error.WriteLine("legacy versioned step route unexpectedly mapped");
         return 1;
     }
 
     await using (var scope = app.Services.CreateAsyncScope())
     {
         var client = scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>().GetClient("host", "1");
-        var called = await client.ExecuteStepAsync(new StartStep(), processId: null, idempotencyKey: null, cancellationToken: CancellationToken.None);
+        var called = await client.ExecuteStepAsync(new StartStep(), processId: null, idempotencyKey: "central-clean-consumer", cancellationToken: CancellationToken.None);
         if (called.Steps.Single(step => step.StepName == nameof(StartStep)).ExecutionStatus != StepExecutionStatus.Completed)
         {
             Console.Error.WriteLine("registry-published gateway route did not complete the step");
             return 1;
+        }
+
+        var gateway = scope.ServiceProvider.GetRequiredService<IHttpClientFactory>().CreateClient("kaleido-process");
+        foreach (var (name, version) in new (string? Name, string? Version)[]
+        {
+            (null, null), ("host", null), (null, "1"), ("other", "1"), ("host", "2"),
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/processes/steps/startstep");
+            if (name is not null) request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, name);
+            if (version is not null) request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceVersion, version);
+            using var rejected = await gateway.SendAsync(request);
+            if (rejected.StatusCode != System.Net.HttpStatusCode.BadRequest)
+            {
+                Console.Error.WriteLine("gateway accepted missing or unapproved service selectors");
+                return 1;
+            }
         }
     }
 
@@ -430,7 +456,7 @@ try
         return 1;
     }
 
-    Console.WriteLine("consumer host: registry, versioned-only step, gateway client and MCP endpoint answered");
+    Console.WriteLine("consumer host: local and central registry, unprefixed step, selected gateway client and MCP endpoint answered");
     return 0;
 }
 finally
@@ -466,11 +492,17 @@ public sealed class GatewayRouteToService(TaskCompletionSource<Uri> target) : De
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (request.RequestUri?.AbsolutePath.StartsWith("/host/1/", StringComparison.Ordinal) == true)
+        if (request.RequestUri is null
+            || !request.Headers.TryGetValues(KaleidoTargetHeaders.ServiceName, out var names)
+            || !request.Headers.TryGetValues(KaleidoTargetHeaders.ServiceVersion, out var versions)
+            || names.Count() != 1 || versions.Count() != 1
+            || !string.Equals(names.Single(), "host", StringComparison.Ordinal)
+            || !string.Equals(versions.Single(), "1", StringComparison.Ordinal))
         {
-            request.RequestUri = new Uri(await target.Task.WaitAsync(cancellationToken), request.RequestUri.PathAndQuery);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest);
         }
 
+        request.RequestUri = new Uri(await target.Task.WaitAsync(cancellationToken), request.RequestUri.PathAndQuery);
         return await base.SendAsync(request, cancellationToken);
     }
 }
@@ -499,6 +531,112 @@ public sealed class StartHandler : IProcessStepHandler<StartStep>
         Task.FromResult(ProcessStepHandlerResult.Success());
 }
 "@ | Set-Content (Join-Path $hostDir "Program.cs")
+
+    # A separate packed-package project proves direct-target runtime independence from central authority.
+    $directDir = Join-Path $work "Direct"
+    New-Item -ItemType Directory -Path $directDir | Out-Null
+    @"
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Kaleido.Hosting.Http" Version="$version" />
+    <PackageReference Include="Kaleido.Clients.Http" Version="$version" />
+    <PackageReference Include="Kaleido.Provider.SQLite" Version="$version" />
+  </ItemGroup>
+</Project>
+"@ | Set-Content (Join-Path $directDir "Direct.csproj")
+
+    @"
+using Kaleido;
+using Kaleido.Clients.Http;
+using Kaleido.Hosting.Http;
+using Kaleido.Process;
+using Kaleido.Process.Client;
+using Kaleido.Process.Execution;
+using Kaleido.Provider.SQLite;
+using Kaleido.Server;
+
+// No central Registry host or participation is created in this process.
+var database = Path.Combine(Path.GetTempPath(), "kaleido-direct-" + Guid.NewGuid().ToString("N") + ".db");
+var connection = "Data Source=" + database;
+var targetBuilder = WebApplication.CreateBuilder(args);
+targetBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+targetBuilder.Services.AddKaleido(targetBuilder.Configuration, new()
+{
+    ServiceName = "host",
+    ServiceVersion = "1",
+    Assemblies = [typeof(StartStep).Assembly],
+})
+    .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } })
+    .AddSqliteContextProvider(connection)
+    .AddSqliteOutboxProvider(connection)
+    .AddSqliteIdempotencyProvider(connection);
+var targetApp = targetBuilder.Build();
+await using (var scope = targetApp.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<SqliteKaleidoContextDbContext>().Database.EnsureCreatedAsync();
+}
+targetApp.MapKaleido();
+await targetApp.StartAsync();
+
+try
+{
+    using var http = new HttpClient { BaseAddress = new Uri(targetApp.Urls.First()) };
+    using var local = await http.GetAsync("/registry");
+    if (!local.IsSuccessStatusCode || !(await local.Content.ReadAsStringAsync()).Contains("StartStep", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("direct target did not publish its local Process step");
+        return 1;
+    }
+
+    var consumerBuilder = WebApplication.CreateBuilder(args);
+    consumerBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Kaleido:Targets:0:ServiceName"] = "host",
+        ["Kaleido:Targets:0:ServiceVersion"] = "1",
+        ["Kaleido:Targets:0:BaseUrl"] = targetApp.Urls.First(),
+    });
+    consumerBuilder.Services.AddKaleido(consumerBuilder.Configuration, new()
+    {
+        ServiceName = "consumer",
+        ServiceVersion = "1",
+        Assemblies = [typeof(StartStep).Assembly],
+        TypeFilter = _ => false,
+    }).AddHttpClients();
+    await using var consumer = consumerBuilder.Build();
+    await using var scope = consumer.Services.CreateAsyncScope();
+    var client = scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>().GetClient("host", "1");
+    var result = await client.ExecuteStepAsync(new StartStep(), processId: null, idempotencyKey: "direct-clean-consumer", cancellationToken: CancellationToken.None);
+    if (result.Steps.Single(step => step.StepName == nameof(StartStep)).ExecutionStatus != StepExecutionStatus.Completed)
+    {
+        Console.Error.WriteLine("direct-target Process client did not complete the step");
+        return 1;
+    }
+
+    Console.WriteLine("direct consumer: target local registry and pinned Process client answered without central authority");
+    return 0;
+}
+finally
+{
+    await targetApp.StopAsync();
+    await targetApp.DisposeAsync();
+    Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    File.Delete(database);
+}
+
+[ProcessStep(DisplayName = "Start", Description = "Starts the case.")]
+public sealed record StartStep : IProcessStep;
+
+public sealed class StartHandler : IProcessStepHandler<StartStep>
+{
+    public Task<ProcessStepHandlerResult> ExecuteAsync(StartStep processStep, ProcessStepContext context, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ProcessStepHandlerResult.Success());
+}
+"@ | Set-Content (Join-Path $directDir "Program.cs")
 
     # --- 4. Analyzer isolation, from the restored assets ----------------------------------------------
     $restore = & dotnet restore $hostDir -nologo 2>&1 | Out-String
@@ -589,6 +727,23 @@ public sealed record BrokenStep : IProcessStep;
             $failures.Add("The host consumer failed (exit code $($run.ExitCode)):`n$(Get-Content (Join-Path $work 'host.out') -Raw)`n$(Get-Content (Join-Path $work 'host.err') -Raw)")
         }
     }
+
+    $directBuild = & dotnet build $directDir -nologo 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        $failures.Add("The direct consumer does not build:`n$directBuild")
+    }
+    else {
+        $directRun = Start-Process dotnet -ArgumentList "run", "--project", "`"$directDir`"", "--no-build" -NoNewWindow -PassThru `
+            -RedirectStandardOutput (Join-Path $work "direct.out") -RedirectStandardError (Join-Path $work "direct.err")
+        $null = $directRun.Handle
+        if (-not $directRun.WaitForExit(120000)) {
+            $directRun.Kill()
+            $failures.Add("The direct consumer did not stop within 120 s")
+        }
+        elseif ($directRun.ExitCode -ne 0) {
+            $failures.Add("The direct consumer failed (exit code $($directRun.ExitCode)):`n$(Get-Content (Join-Path $work 'direct.out') -Raw)`n$(Get-Content (Join-Path $work 'direct.err') -Raw)")
+        }
+    }
 }
 finally {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -596,7 +751,7 @@ finally {
 
 Stop-IfFailed "the consumers"
 
-Write-Host "Packages $version`: the complete release set; contents, metadata and symbols complete; analyzers isolated; the Process consumer builds and gets KAL2001; the host consumer of every runtime package starts and answers."
+Write-Host "Packages $version`: the complete release set; contents, metadata and symbols complete; analyzers isolated; the Process consumer builds and gets KAL2001; the central/MCP host and independent no-central direct consumer start and answer."
 
 # The last native command was the violation build, which fails by design; a pwsh step in GitHub
 # Actions ends with that $LASTEXITCODE unless the script sets its own.

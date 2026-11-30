@@ -18,22 +18,28 @@ namespace Kaleido.Guide.Examples.GettingStarted;
 // The getting-started service's registration, as a host's Program.cs would make it.
 public static class OrdersService
 {
-    public static void AddOrders(IServiceCollection services, IConfiguration configuration)
+    public static void AddOrders(IServiceCollection services, IConfiguration configuration) =>
+        AddOrdersCore(services, configuration);
+
+    // Explicit central publication for the MCP reader recipe; the basic service does not need it.
+    public static void AddOrdersWithCentralRegistry(IServiceCollection services, IConfiguration configuration) =>
+        AddOrdersCore(services, configuration).AddRegistryHttpParticipation().AddHttpClients();
+
+    private static IKaleidoBuilder AddOrdersCore(IServiceCollection services, IConfiguration configuration)
     {
         // snippet: getting-started-host
         services.AddSingleton<OrderBook>();
 
-        services.AddKaleido(configuration, new()
+        var orders = services.AddKaleido(configuration, new()
         {
             ServiceName = "orders",
             ServiceVersion = "1",
             Assemblies = [typeof(OrderSource).Assembly],
         })
             .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // local evaluation only
-            .AddInMemoryProviders()   // local evaluation only: nothing survives a restart
-            .AddRegistryHttpParticipation()
-            .AddHttpClients();
+            .AddInMemoryProviders();  // local evaluation only: nothing survives a restart
         // end snippet
+        return orders;
     }
 
     public static void MapOrders(IEndpointRouteBuilder endpoints)

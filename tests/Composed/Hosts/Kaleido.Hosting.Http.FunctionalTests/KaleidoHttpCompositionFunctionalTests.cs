@@ -11,8 +11,8 @@ namespace Kaleido.Hosting.Http.FunctionalTests;
 
 public sealed class KaleidoHttpCompositionFunctionalTests
 {
-    private const string ProcessUrl = "/clinic/1/processes/steps/revieworderstep";
-    private const string QueryUrl = "/clinic/1/queryable/catalogsource/query";
+    private const string ProcessUrl = "/processes/steps/revieworderstep";
+    private const string QueryUrl = "/queryable/catalogsource/query";
 
     [Fact]
     public async Task ComposedService_MapsBothCapabilitiesWithoutAnAuthorityEndpoint_AndKeepsHostRoutesIsolated()
@@ -65,7 +65,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     {
         await using var app = await StartServiceAsync(KaleidoAuthorizationMode.None, hostExceptionHandling: true);
         using var client = Client(app);
-        using var response = await GetAsync(client, $"/clinic/1/processes/{Guid.Empty:D}", requestId: "req-1");
+        using var response = await GetAsync(client, $"/processes/{Guid.Empty:D}", requestId: "req-1");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("req-1", Assert.Single(response.Headers.GetValues(KaleidoCorrelationHeaders.RequestId)));
@@ -76,7 +76,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     {
         await using var app = await StartServiceAsync(KaleidoAuthorizationMode.None, hostExceptionHandling: true);
         using var client = Client(app);
-        using var response = await GetAsync(client, $"/clinic/1/processes/{Guid.Empty:D}", processId: "not-a-guid");
+        using var response = await GetAsync(client, $"/processes/{Guid.Empty:D}", processId: "not-a-guid");
         await AssertArgumentErrorAsync(response, KaleidoCorrelationHeaders.ProcessId);
     }
 
@@ -85,7 +85,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     {
         await using var app = await StartServiceAsync(KaleidoAuthorizationMode.None, hostExceptionHandling: true);
         using var client = Client(app);
-        using var response = await GetAsync(client, "/clinic/1/processes/not-a-guid");
+        using var response = await GetAsync(client, "/processes/not-a-guid");
         await AssertArgumentErrorAsync(response, "not-a-guid");
     }
 
@@ -146,7 +146,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["host-allowed"]));
 
-        using var response = await client.PostAsJsonAsync("/clinic/1/processes/steps/undeclaredstep",
+        using var response = await client.PostAsJsonAsync("/processes/steps/undeclaredstep",
             new ExecuteStepRequest<Scenarios.UndeclaredStep> { ProcessStep = new Scenarios.UndeclaredStep() },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
 
@@ -159,12 +159,12 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         await using var app = await StartServiceAsync(KaleidoAuthorizationMode.Authenticated, mapQueryable: false, useDefaultAuthorizationMode: true, requireHostPolicy: false);
         using var client = app.GetTestClient();
         var step = new ExecuteStepRequest<Scenarios.UndeclaredStep> { ProcessStep = new Scenarios.UndeclaredStep() };
-        using var anonymous = await client.PostAsJsonAsync("/clinic/1/processes/steps/undeclaredstep", step,
+        using var anonymous = await client.PostAsJsonAsync("/processes/steps/undeclaredstep", step,
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
 
         client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["host-allowed"]));
-        using var admitted = await client.PostAsJsonAsync("/clinic/1/processes/steps/undeclaredstep", step,
+        using var admitted = await client.PostAsJsonAsync("/processes/steps/undeclaredstep", step,
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, admitted.StatusCode);
     }
@@ -189,9 +189,9 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         await using var app = await StartServiceAsync(KaleidoAuthorizationMode.ZeroTrust);
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reader", "reviewer", "viewer", "host-allowed"]));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/clinic/1/queryable/undeclaredsource/query", new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/clinic/1/queryable/undeclaredsource/undeclaredview/query", new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/clinic/1/processes/steps/undeclaredstep", new { processStep = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/queryable/undeclaredsource/query", new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/queryable/undeclaredsource/undeclaredview/query", new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/processes/steps/undeclaredstep", new { processStep = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
         var undeclared = new ExecuteProcessRequest
         {
             Steps = [new ProcessStepRequest
@@ -200,10 +200,10 @@ public sealed class KaleidoHttpCompositionFunctionalTests
                 Request = JsonSerializer.SerializeToElement(new Scenarios.UndeclaredStep(), KaleidoJsonOptions.Options),
             }],
         };
-        using var deniedGeneric = await client.PostAsJsonAsync("/clinic/1/processes/execute", undeclared,
+        using var deniedGeneric = await client.PostAsJsonAsync("/processes/execute", undeclared,
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedGeneric.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/clinic/1/queryable/undeclaredsource/visibleview/query", new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/queryable/undeclaredsource/visibleview/query", new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(QueryUrl, new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(ProcessUrl,
             new ExecuteStepRequest<Scenarios.ReviewOrderStep> { ProcessStep = new Scenarios.ReviewOrderStep { Code = "A-1" } },
@@ -239,19 +239,20 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reader", "reviewer"]));
 
-        using var local = await client.GetAsync("/clinic/1/registry", TestContext.Current.CancellationToken);
+        using var local = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, local.StatusCode);
         var catalog = Assert.IsType<KaleidoRegistry>(await local.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Contains(catalog.Queryables, source => source.Name == nameof(Scenarios.CatalogSource));
         Assert.DoesNotContain(catalog.Queryables, source => source.Name == nameof(Scenarios.UndeclaredSource));
         Assert.Contains(catalog.Processes, process => process.Steps?.Any(step => step.Name == nameof(Scenarios.ReviewOrderStep)) == true);
-        Assert.All(catalog.Queryables.SelectMany(x => x.Bindings.Http), binding => Assert.StartsWith("/clinic/1/", binding.Path, StringComparison.Ordinal));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.All(catalog.Queryables.SelectMany(x => x.Bindings.Http), binding => Assert.StartsWith("/queryable/", binding.Path, StringComparison.Ordinal));
+        Assert.Equal("/", Assert.Single(catalog.Routes.SelectMany(service => service.Transports)).GatewayRoute);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken)).StatusCode);
         using var query = await client.PostAsJsonAsync(QueryUrl, new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, query.StatusCode);
 
         client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("registry-reader", ["registry-reader"]));
-        using var full = await client.GetAsync("/clinic/1/registry", TestContext.Current.CancellationToken);
+        using var full = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, full.StatusCode);
         var unfiltered = Assert.IsType<KaleidoRegistry>(await full.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Contains(unfiltered.Queryables, source => source.Name == nameof(Scenarios.UndeclaredSource));
@@ -279,7 +280,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
             using var client = app.GetTestClient();
             Assert.Equal("outside", await client.GetStringAsync("/outside", TestContext.Current.CancellationToken));
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry", TestContext.Current.CancellationToken)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/reader/1/processes/execute", TestContext.Current.CancellationToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/processes/execute", TestContext.Current.CancellationToken)).StatusCode);
         }
     }
 

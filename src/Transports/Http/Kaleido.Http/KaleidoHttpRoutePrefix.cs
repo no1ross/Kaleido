@@ -1,9 +1,9 @@
 namespace Kaleido.Http;
 
-/// <summary>Builds the versioned service route shared by Kaleido HTTP adapters.</summary>
+/// <summary>Builds an optional identity-based path for an external router; Kaleido service-local endpoints do not use it.</summary>
 public static class KaleidoHttpRoutePrefix
 {
-    /// <summary>Builds the logical route prefix for one named service version.</summary>
+    /// <summary>Builds an external identity-based prefix; local Process, Queryable and Registry paths remain unprefixed.</summary>
     /// <param name="serviceName">The registered service name.</param>
     /// <param name="serviceVersion">The required version served by this host.</param>
     /// <returns>The relative route <c>/{service}/{version}</c> without a trailing slash.</returns>

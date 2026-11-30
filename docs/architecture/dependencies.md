@@ -13,7 +13,7 @@ Kaleido.Process.Server ──► Kaleido.Process, Kaleido
 Kaleido.Server ──► Kaleido
 Kaleido.Registry.Server ──► Kaleido.Registry, Kaleido.Server
 Kaleido.Registry.Client ──► Kaleido.Registry
-Kaleido.Http (shared HTTP JSON/headers/errors/route prefix; no project references)
+Kaleido.Http (shared HTTP JSON/headers/errors; no project references)
 Kaleido.Http.Client (common named-client/caller pipeline) ──► Kaleido, Kaleido.Http
 Kaleido.Http.Server ──► Kaleido.Server, Kaleido.Http
 Kaleido.Process.Http ──► Kaleido.Process, Kaleido.Registry, Kaleido.Http
@@ -28,7 +28,7 @@ Kaleido.Registry.Http.Client ──► Kaleido.Registry.Client, Kaleido.Registry
 Kaleido.Hosting ──► Kaleido.Server, Kaleido.Eventing, Kaleido.Process, Kaleido.Queryable, Kaleido
 Kaleido.Hosting.Http ──► Kaleido.Hosting, Kaleido.Process.Http.Server, Kaleido.Queryable.Http.Server, Kaleido.Registry.Http.Server (service/authority composition)
 Kaleido.Clients ──► Kaleido.Process.Client, Kaleido.Queryable.Client, Kaleido.Registry.Client (neutral contract bundle)
-Kaleido.Clients.Http ──► Kaleido.Clients, Kaleido.Process.Http.Client, Kaleido.Queryable.Http.Client, Kaleido.Registry.Http.Client (one gateway pipeline)
+Kaleido.Clients.Http ──► Kaleido.Clients, Kaleido.Process.Http.Client, Kaleido.Queryable.Http.Client, Kaleido.Registry.Http.Client (direct targets by default; optional central gateway)
 Kaleido.Provider ──► Kaleido.Process.Server, Kaleido.Process, Kaleido.Eventing, Kaleido (store-contract dependency bundle)
 Kaleido.Provider.InMemory ──► Kaleido.Provider (explicit in-memory implementations/registration)
 Kaleido.Provider.SQLite ──► Kaleido.Provider, Kaleido.Registry.Server (one SQLite provider for all four stores)
@@ -40,7 +40,7 @@ Kaleido.Mcp ──► Kaleido.Http.Server, Kaleido.Registry.Http.Client, Kaleido
 
 Foundation owns no store choice, contributor or in-memory default. `Kaleido.Provider` bundles the lower store-contract dependencies; `Kaleido.Provider.InMemory` implements Process state, Process.Server idempotency and Eventing outbox as explicit singleton choices (#559). The SQLite package implements the same stores durably and Registry.Server's separate store (#623). Different providers for one store conflict in either registration order (ADR 0049); no lower capability references a provider. Hosting checks **presence** of required registrations, not implementation technology (#597). These owners reference lower projects; foundation references none of them. Cross-assembly internal seams use `.csproj` `<InternalsVisibleTo>` items, and project-wide usings use `.csproj` `<Using>` items.
 
-The local catalog projection now lives in Registry contracts so both a central participant and a local HTTP listener consume the same Process/Queryable metadata and installed bindings; neither introduces a Registry.Client → Registry.Http.Server edge. `Kaleido.Hosting.Http` uses its existing adapter references transitively rather than duplicating lower wire-package edges. `Kaleido.Clients` names only neutral outbound contracts; `.Clients.Http` must directly depend on each HTTP adapter because those adapters are not dependencies of neutral client contracts. Service HTTP hosting chooses local routes without starting the central authority, while standalone authority hosting is explicit (ADRs 0053 and 0054). A local-mode client fetches only a known target service/version through the gateway; central mode continues to hydrate one complete authority view.
+The local catalog projection now lives in Registry contracts so both a central participant and a local HTTP listener consume the same Process/Queryable metadata and installed bindings; neither introduces a Registry.Client → Registry.Http.Server edge. `Kaleido.Hosting.Http` uses its existing adapter references transitively rather than duplicating lower wire-package edges. `Kaleido.Clients` names only neutral outbound contracts; `.Clients.Http` must directly depend on each HTTP adapter because those adapters are not dependencies of neutral client contracts. Service HTTP hosting chooses local routes without starting the central authority, while standalone authority hosting is explicit (ADRs 0053 and 0054). A direct client reads only the explicitly configured service/version at its trusted BaseUrl origin, with a host-wide ETag cache and nonblocking warmup; central opt-in still hydrates one complete authority view and routes through its single gateway using service/version headers. Registry.Server owns transport-neutral identity, leases and storage while installed adapters validate publication paths and supply transport defaults ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md), #644). The authority remains in-repo until #642; the current MCP package remains central-dependent.
 
 ## Build-time boundary enforcement
 

@@ -6,7 +6,8 @@ public sealed class KaleidoClientTransportCheckTests : SutFixture
 {
     private readonly RecordingLogger logger = new();
 
-    private KaleidoClientTransportCheck CreateSut(string? gateway) => new(new KaleidoClientOptions { BaseUrl = gateway }, logger);
+    private KaleidoClientTransportCheck CreateSut(string? gateway) => CreateSut(new KaleidoClientOptions { BaseUrl = gateway });
+    private KaleidoClientTransportCheck CreateSut(KaleidoClientOptions options) => new(options, logger);
 
     [Fact]
     public async Task StartAsync_WarnsOnce_WhenTheGatewayUsesPlainHttp()
@@ -41,9 +42,29 @@ public sealed class KaleidoClientTransportCheckTests : SutFixture
     }
 
     [Fact]
+    public async Task StartAsync_WarnsOncePerInsecureDirectAuthority_WithoutLoggingCredentials()
+    {
+        var options = new KaleidoClientOptions
+        {
+            Targets =
+            [
+                new KaleidoDirectTargetOptions { ServiceName = "member", ServiceVersion = "1", BaseUrl = "http://member.internal:8080/" },
+                new KaleidoDirectTargetOptions { ServiceName = "member", ServiceVersion = "2", BaseUrl = "http://member.internal:8080/" },
+                new KaleidoDirectTargetOptions { ServiceName = "orders", ServiceVersion = "1", BaseUrl = "https://orders.internal/" },
+            ],
+        };
+        await CreateSut(options).StartAsync(TestContext.Current.CancellationToken);
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("http://member.internal:8080", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("member/1", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task StopAsync_Completes()
     {
-        await CreateSut(null).StopAsync(TestContext.Current.CancellationToken);
+        await CreateSut(gateway: null).StopAsync(TestContext.Current.CancellationToken);
         Assert.Empty(logger.Entries);
     }
 

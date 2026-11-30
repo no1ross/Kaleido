@@ -69,14 +69,28 @@ internal sealed partial record ProcessStepRegistration
 
         // A group's display fields may be declared on any of its inputs; every input of the group
         // publishes them all, in declaration order.
-        var displays = properties
+        var groups = properties
             .Select(property => property.GetCustomAttribute<LookupAttribute>())
             .OfType<LookupAttribute>()
             .GroupBy(LookupGroup, StringComparer.Ordinal)
-            .ToDictionary(
-                x => x.Key,
-                x => (IReadOnlyList<string>)x.SelectMany(l => l.Display).Distinct(StringComparer.Ordinal).ToArray(),
-                StringComparer.Ordinal);
+            .ToArray();
+        foreach (var group in groups)
+        {
+            var first = group.First();
+            if (group.Skip(1).Any(lookup => !string.Equals(lookup.ServiceName, first.ServiceName, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(lookup.ServiceVersion, first.ServiceVersion, StringComparison.Ordinal)
+                || !string.Equals(lookup.Source, first.Source, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(lookup.View, first.View, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new KaleidoConfigurationException(ProcessorErrorCodes.InvalidRegistration,
+                    $"Lookup group '{group.Key}' on step '{StepType.Name}' must refer to one query on one service version.");
+            }
+        }
+
+        var displays = groups.ToDictionary(
+            x => x.Key,
+            x => (IReadOnlyList<string>)x.SelectMany(lookup => lookup.Display).Distinct(StringComparer.Ordinal).ToArray(),
+            StringComparer.Ordinal);
 
         return properties
             .Select(property =>
@@ -87,7 +101,8 @@ internal sealed partial record ProcessStepRegistration
                     property.GetCustomAttribute<LookupAttribute>() is { } lookup
                         ? new LookupMetadata
                         {
-                            Service = lookup.Service,
+                            ServiceName = lookup.ServiceName,
+                            ServiceVersion = lookup.ServiceVersion,
                             Source = lookup.Source,
                             View = string.IsNullOrWhiteSpace(lookup.View) ? null : lookup.View,
                             Field = lookup.Field,
@@ -102,8 +117,8 @@ internal sealed partial record ProcessStepRegistration
         !string.IsNullOrWhiteSpace(lookup.Group)
             ? lookup.Group
             : string.IsNullOrWhiteSpace(lookup.View)
-                ? $"{lookup.Service}/{lookup.Source}"
-                : $"{lookup.Service}/{lookup.Source}/{lookup.View}";
+                ? $"{lookup.ServiceName}@{lookup.ServiceVersion}:{lookup.Source}"
+                : $"{lookup.ServiceName}@{lookup.ServiceVersion}:{lookup.Source}:{lookup.View}";
 
     private static ProcessorInputFieldDescriptor ToInputDescriptor(
         PropertyInfo property,

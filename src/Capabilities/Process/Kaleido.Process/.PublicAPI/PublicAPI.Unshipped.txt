@@ -479,8 +479,10 @@ Kaleido.Process.LookupAttribute.Field.init -> void
 Kaleido.Process.LookupAttribute.Group.get -> string?
 Kaleido.Process.LookupAttribute.Group.init -> void
 Kaleido.Process.LookupAttribute.LookupAttribute() -> void
-Kaleido.Process.LookupAttribute.Service.get -> string!
-Kaleido.Process.LookupAttribute.Service.init -> void
+Kaleido.Process.LookupAttribute.ServiceName.get -> string!
+Kaleido.Process.LookupAttribute.ServiceName.init -> void
+Kaleido.Process.LookupAttribute.ServiceVersion.get -> string!
+Kaleido.Process.LookupAttribute.ServiceVersion.init -> void
 Kaleido.Process.LookupAttribute.Source.get -> string!
 Kaleido.Process.LookupAttribute.Source.init -> void
 Kaleido.Process.LookupAttribute.View.get -> string?

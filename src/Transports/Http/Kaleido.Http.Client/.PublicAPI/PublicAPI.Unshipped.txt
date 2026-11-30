@@ -29,6 +29,18 @@ Kaleido.Http.Client.Configuration.KaleidoClientOptions.KaleidoClientOptions() ->
 Kaleido.Http.Client.Configuration.KaleidoClientOptions.OnBehalfOfCalls.init -> void
 Kaleido.Http.Client.Configuration.KaleidoClientOptions.Resilience.get -> Kaleido.Http.Client.Resilience.KaleidoResilienceOptions!
 Kaleido.Http.Client.Configuration.KaleidoClientOptions.Resilience.init -> void
+Kaleido.Http.Client.Configuration.KaleidoClientOptions.Targets.get -> System.Collections.Generic.IReadOnlyCollection<Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions!>!
+Kaleido.Http.Client.Configuration.KaleidoClientOptions.Targets.init -> void
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.<Clone>$() -> Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions!
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.BaseUrl.get -> string!
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.BaseUrl.init -> void
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.Equals(Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions? other) -> bool
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.KaleidoDirectTargetOptions() -> void
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceName.get -> string!
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceName.init -> void
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceVersion.get -> string!
+Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceVersion.init -> void
 Kaleido.Http.Client.Transport.KaleidoHttpClientException
 Kaleido.Http.Client.Transport.KaleidoHttpClientException.Code.get -> string!
 Kaleido.Http.Client.Transport.KaleidoHttpClientException.Errors.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Http.KaleidoError!>!
@@ -44,6 +56,9 @@ Kaleido.Http.Client.Resilience.KaleidoResilienceOptions.TotalTimeout.init -> voi
 override Kaleido.Http.Client.Configuration.KaleidoClientOptions.Equals(object? obj) -> bool
 override Kaleido.Http.Client.Configuration.KaleidoClientOptions.GetHashCode() -> int
 override Kaleido.Http.Client.Configuration.KaleidoClientOptions.ToString() -> string!
+override Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.Equals(object? obj) -> bool
+override Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.GetHashCode() -> int
+override Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ToString() -> string!
 override Kaleido.Http.Client.Resilience.KaleidoResilienceOptions.<Clone>$() -> Kaleido.Http.Client.Resilience.KaleidoResilienceOptions!
 override Kaleido.Http.Client.Resilience.KaleidoResilienceOptions.Equals(object? obj) -> bool
 override Kaleido.Http.Client.Resilience.KaleidoResilienceOptions.GetHashCode() -> int
@@ -54,5 +69,7 @@ static Kaleido.Http.Client.Registration.KaleidoHttpClientPipelineServiceCollecti
 static Kaleido.Http.Client.Registration.KaleidoHttpClientPipelineServiceCollectionExtensions.AddKaleidoHttpClientPipeline(this Kaleido.IKaleidoBuilder! builder, Kaleido.Http.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Http.Client.Configuration.KaleidoClientOptions.operator !=(Kaleido.Http.Client.Configuration.KaleidoClientOptions? left, Kaleido.Http.Client.Configuration.KaleidoClientOptions? right) -> bool
 static Kaleido.Http.Client.Configuration.KaleidoClientOptions.operator ==(Kaleido.Http.Client.Configuration.KaleidoClientOptions? left, Kaleido.Http.Client.Configuration.KaleidoClientOptions? right) -> bool
+static Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.operator !=(Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions? left, Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions? right) -> bool
+static Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.operator ==(Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions? left, Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions? right) -> bool
 static Kaleido.Http.Client.Resilience.KaleidoResilienceOptions.operator !=(Kaleido.Http.Client.Resilience.KaleidoResilienceOptions? left, Kaleido.Http.Client.Resilience.KaleidoResilienceOptions? right) -> bool
 static Kaleido.Http.Client.Resilience.KaleidoResilienceOptions.operator ==(Kaleido.Http.Client.Resilience.KaleidoResilienceOptions? left, Kaleido.Http.Client.Resilience.KaleidoResilienceOptions? right) -> bool

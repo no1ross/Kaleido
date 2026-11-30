@@ -20,7 +20,7 @@ public sealed class AsyncDisposableScopeFunctionalTests
         await using var host = await StartAsync();
         using var client = host.GetTestClient();
 
-        using var response = await client.PostAsJsonAsync($"/scopes/1/processes/steps/{step.ToLowerInvariant()}", new { processStep = new { } }, KaleidoJsonOptions.Options, Cancel);
+        using var response = await client.PostAsJsonAsync($"/processes/steps/{step.ToLowerInvariant()}", new { processStep = new { } }, KaleidoJsonOptions.Options, Cancel);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = Assert.IsType<ProcessResult>(await response.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel));
@@ -37,7 +37,7 @@ public sealed class AsyncDisposableScopeFunctionalTests
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
         var disposals = host.Services.GetRequiredService<Disposals>();
 
-        var call = client.PostAsJsonAsync("/scopes/1/processes/steps/scopedwaitstep", new { processStep = new { } }, KaleidoJsonOptions.Options, cancellation.Token);
+        var call = client.PostAsJsonAsync("/processes/steps/scopedwaitstep", new { processStep = new { } }, KaleidoJsonOptions.Options, cancellation.Token);
         await disposals.Started.Task.WaitAsync(Cancel);
         await cancellation.CancelAsync();
 
@@ -54,7 +54,7 @@ public sealed class AsyncDisposableScopeFunctionalTests
         await using var host = await StartAsync();
         using var client = host.GetTestClient();
 
-        using var response = await client.PostAsJsonAsync($"/scopes/1/queryable/{source}/query", new { query = new { } }, KaleidoJsonOptions.Options, Cancel);
+        using var response = await client.PostAsJsonAsync($"/queryable/{source}/query", new { query = new { } }, KaleidoJsonOptions.Options, Cancel);
 
         Assert.Equal(expected, response.StatusCode);
         Assert.Equal(1, host.Services.GetRequiredService<Disposals>().Async);

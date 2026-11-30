@@ -84,7 +84,7 @@ public sealed class McpLookupTests(LookupFixture fixture)
     public async Task AStateTheClientMadeItself_IsRefused_AndNothingRuns()
     {
         var forged = StatePrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(
-            """{"tool":"clinic_assign_bed","group":"clinic/PatientSource","processId":null,"arguments":"{}","searchText":"Ava","candidates":[{"label":"Ava Carter","values":{"patientId":5}}]}"""));
+            """{"tool":"clinic_assign_bed","group":"clinic@1:PatientSource","processId":null,"arguments":"{}","searchText":"Ava","candidates":[{"label":"Ava Carter","values":{"patientId":5}}]}"""));
         var states = new LookupStateRewriter(_ => forged);
         await using var client = await fixture.ConnectAsync(Nurse, SearchesAvaAndPicksTheFirst, protocolVersion: Mrtr, outgoing: states);
         var before = AssignBedRuns();

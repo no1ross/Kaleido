@@ -13,7 +13,7 @@ public sealed record MemberQueryContext : IQueryContext
     public string MemberNumber { get; init; } = string.Empty;
 }
 
-// The source: the published capability. Queryable directly at /{service}/queryable/{source}/query.
+// The source: the published capability. HTTP publishes /queryable/{source}/query locally.
 [QuerySource(DisplayName = "Members", Description = "Member enrollments, searchable by member number and name.",
              DefaultSortField = nameof(MemberQueryContext.MemberNumber))]
 [Pageable(DefaultSize = 25, MaxSize = 250)]
@@ -23,7 +23,7 @@ internal sealed class MemberQuerySource(MemberDbContext db) : IQuerySource<Membe
         db.MemberEnrollments.AsNoTracking().Select(e => new MemberQueryContext { /* ... */ });
 }
 
-// A view: a projection over one source, at /{service}/queryable/{source}/{view}/query.
+// A view: a projection over one source, at /queryable/{source}/{view}/query locally.
 [QueryView(DisplayName = "Member search", Description = "Searchable member results.",
            DefaultSortField = nameof(MemberQueryContext.MemberNumber))]
 [Pageable(DefaultSize = 25, MaxSize = 250)]

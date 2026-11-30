@@ -175,7 +175,7 @@ public sealed record CloseVisitStep : IProcessStep
 [ProcessStep(DisplayName = "Assign bed", Description = "Assigns a bed to a patient picked from the Patients search.")]
 public sealed record AssignBedStep : IProcessStep
 {
-    [Lookup(Service = "clinic", Source = nameof(PatientSource), Field = nameof(PatientQueryContext.Id), Display = [nameof(PatientQueryContext.Name), nameof(PatientQueryContext.Ward)])]
+    [Lookup(ServiceName = "clinic", ServiceVersion = "1", Source = nameof(PatientSource), Field = nameof(PatientQueryContext.Id), Display = [nameof(PatientQueryContext.Name), nameof(PatientQueryContext.Ward)])]
     [Description("The id of the patient to assign a bed to.")]
     public int PatientId { get; init; }
 }

@@ -20,7 +20,7 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
                 ServiceVersion = "2",
                 Bindings = new RegistryTransportBindings
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/member/2/queryable/members/query" }],
+                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/members/query" }],
                 },
             }],
         };
@@ -30,8 +30,9 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
         var availability = await source.GetAvailabilityAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("Members", Assert.Single(snapshot.Queryables).Name);
+        Assert.Equal("/queryable/members/query", Assert.Single(Assert.Single(snapshot.Queryables).Bindings.Http).Path);
         Assert.Empty(snapshot.Processes);
-        Assert.Equal("/member/2", Assert.Single(Assert.Single(snapshot.Routes).Transports).GatewayRoute);
+        Assert.Equal("/", Assert.Single(Assert.Single(snapshot.Routes).Transports).GatewayRoute);
         Assert.Equal("2", Assert.Single(availability.Services).ServiceVersion);
         Assert.Equal(snapshot.Revision, availability.CapabilitiesRevision);
     }
@@ -41,7 +42,9 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
     {
         var snapshot = await CreateSut().GetAsync(TestContext.Current.CancellationToken);
 
-        Assert.Empty(snapshot.Routes);
+        var route = Assert.Single(snapshot.Routes);
+        Assert.Equal(("member", "2"), (route.ServiceName, route.ServiceVersion));
+        Assert.Empty(route.Transports);
         Assert.Empty(snapshot.Queryables);
         Assert.Empty(snapshot.Processes);
         Assert.NotNull(snapshot.Revision);

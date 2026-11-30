@@ -1,6 +1,6 @@
 # Kaleido.Process.Http.Server
 
-ASP.NET Core adaptation of the local [Process runtime](../Kaleido.Process/README.md). This project maps versioned execute, per-step and state routes with the [shared HTTP server filters](../../../Transports/Http/Kaleido.Http.Server/README.md). It does **not** need a central Registry client to serve requests; an application separately opts in to publishing its [Process HTTP bindings](../Kaleido.Process.Http/README.md) when it participates in the Registry. [`Kaleido.Hosting.Http`](../../../Composed/Hosts/Kaleido.Hosting.Http/README.md) registers and maps installed Process routes and this version's local Registry with `AddHttpHosting()` and `MapKaleido()`; direct owner registration still selects `MapProcess()` explicitly. Outbound [`Kaleido.Process.Http.Client`](../Kaleido.Process.Http.Client/README.md) calls use this service's published bindings from its local Registry without central participation, or from the hydrated central view after explicit participation.
+ASP.NET Core adaptation of the local [Process runtime](../Kaleido.Process/README.md). This project maps service-local `/processes/...` execute, per-step and state routes (the service name/version identify state and hand-offs, not a URL prefix) with the [shared HTTP server filters](../../../Transports/Http/Kaleido.Http.Server/README.md). It does **not** need a central Registry client to serve requests; an application separately opts in to publishing its [Process HTTP bindings](../Kaleido.Process.Http/README.md) when it participates in the Registry. [`Kaleido.Hosting.Http`](../../../Composed/Hosts/Kaleido.Hosting.Http/README.md) registers and maps installed Process routes and this version's local Registry with `AddHttpHosting()` and `MapKaleido()`; direct owner registration still selects `MapProcess()` explicitly. Outbound [`Kaleido.Process.Http.Client`](../Kaleido.Process.Http.Client/README.md) calls use this service's published bindings from its local Registry without central participation, or from the hydrated central view after explicit participation.
 
 ## Register and map
 
@@ -12,9 +12,9 @@ A host registers `AddKaleido()` with `ServiceName`, `ServiceVersion` and an expl
 
 | Method and route | Input | Success result |
 | --- | --- | --- |
-| `POST /{service}/{version}/processes/execute` | `ExecuteProcessRequest`: `steps` each with `stepName` and JSON `request` | neutral `ProcessResult` |
-| `POST /{service}/{version}/processes/steps/{step}` | typed `ExecuteStepRequest<T>`: `processStep` | neutral `ProcessResult` |
-| `GET /{service}/{version}/processes/{processId}` | GUID route id | neutral `ProcessStateSnapshot`, or 404 |
+| `POST /processes/execute` | `ExecuteProcessRequest`: `steps` each with `stepName` and JSON `request` | neutral `ProcessResult` |
+| `POST /processes/steps/{step}` | typed `ExecuteStepRequest<T>`: `processStep` | neutral `ProcessResult` |
+| `GET /processes/{processId}` | GUID route id | neutral `ProcessStateSnapshot`, or 404 |
 
 The input envelopes and route definitions belong to `Kaleido.Process.Http`, not generic Process. The adapter authorizes **every** submitted step before execution, rejects duplicate/unknown names and converts each JSON value to its registered CLR step type before the runtime receives a typed `ProcessRequest`; malformed fields or omitted required members return 400 without running a step. A single-step route uses its published step name. Send `X-Kaleido-Process-Id` as a request header to resume, or omit it to start a process; the response echoes the process id in that header. `ProcessResult.Steps` contains each submitted step's outcome—HTTP 200 alone does not mean that every step succeeded. When `IncludeFrameworkMessages` is false, only runtime diagnostics are removed; business messages remain. The shared `KaleidoJsonOptions` writes camelCase names and string enum values on Kaleido endpoints only.
 

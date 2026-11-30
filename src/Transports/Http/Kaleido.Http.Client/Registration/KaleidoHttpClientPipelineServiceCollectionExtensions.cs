@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Http.Resilience;
 
 namespace Kaleido.Http.Client.Registration;
 
@@ -18,7 +19,7 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
         if (builder.Configuration.GetSection("Kaleido:Clients").GetChildren().Any())
         {
             throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
-                "Kaleido:Clients no longer configures per-service endpoints; use only Kaleido:BaseUrl for the gateway.");
+                "Kaleido:Clients is obsolete; use Kaleido:Targets for direct versions or Kaleido:BaseUrl for central participation.");
         }
 
         var services = builder.Services;
@@ -28,13 +29,14 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
         }
 
         var configured = builder.BindOptions(options).Snapshot();
-        if (string.IsNullOrWhiteSpace(configured.BaseUrl))
+        if (string.IsNullOrWhiteSpace(configured.BaseUrl) && configured.Targets.Count == 0)
         {
-            throw new KaleidoConfigurationException(HttpClientErrorCodes.MissingBaseUrl, "Kaleido:BaseUrl must name the gateway before a Kaleido HTTP client is registered.");
+            throw new KaleidoConfigurationException(HttpClientErrorCodes.MissingBaseUrl,
+                "Configure Kaleido:BaseUrl for central participation or Kaleido:Targets for direct service calls.");
         }
 
-        if (!Uri.TryCreate(configured.BaseUrl, UriKind.Absolute, out var gateway)
-            || gateway.Scheme is not ("http" or "https") || gateway.UserInfo.Length > 0)
+        if (configured.BaseUrl is { } baseUrl && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var gateway)
+            || gateway.Scheme is not ("http" or "https") || gateway.UserInfo.Length > 0))
         {
             throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions, "Kaleido:BaseUrl must be an absolute http or https gateway URL without embedded credentials.");
         }
@@ -68,17 +70,19 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var settings = builder.Services.LastOrDefault(x => x.ServiceType == typeof(KaleidoClientOptions))?.ImplementationInstance as KaleidoClientOptions
             ?? throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions, "Call AddKaleidoHttpClientPipeline() before registering a Kaleido HTTP client.");
-        var gateway = new Uri(settings.BaseUrl?.TrimEnd('/') + "/", UriKind.Absolute);
         var client = builder.Services.AddHttpClient(name, http =>
         {
-            http.BaseAddress = gateway;
+            http.BaseAddress = settings.BaseUrl is { } baseUrl ? new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute) : null;
             http.Timeout = settings.Resilience.Enabled ? Timeout.InfiniteTimeSpan : settings.Resilience.TotalTimeout;
         });
+        client.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+
         builder.Services.TryAddTransient<KaleidoClientCallLoggingHandler>();
         client.AddHttpMessageHandler<KaleidoClientCallLoggingHandler>();
         if (settings.Resilience.Enabled)
         {
-            client.AddResilienceHandler("kaleido", pipeline => pipeline.AddSafeResilience(settings.Resilience));
+            client.AddResilienceHandler("kaleido", pipeline => pipeline.AddSafeResilience(settings.Resilience))
+                .SelectPipelineByAuthority();
         }
 
         builder.Services.TryAddKeyedTransient<KaleidoOnBehalfOfGuard>(name);

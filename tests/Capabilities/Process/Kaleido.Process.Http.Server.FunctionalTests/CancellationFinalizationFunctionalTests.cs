@@ -158,7 +158,7 @@ public sealed class CancellationFinalizationFunctionalTests
         public async Task<HttpResponseMessage> PostStepAsync(string name, Guid? processId, string? key = null)
         {
             using var client = app.GetTestClient();
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"/cancellation/1/processes/steps/{name.ToLowerInvariant()}")
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{name.ToLowerInvariant()}")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };
@@ -177,7 +177,7 @@ public sealed class CancellationFinalizationFunctionalTests
         public async Task<ProcessStateSnapshot> StateAsync(Guid processId)
         {
             using var client = app.GetTestClient();
-            var state = await client.GetFromJsonAsync<ProcessStateSnapshot>($"/cancellation/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel);
+            var state = await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel);
             return Assert.IsType<ProcessStateSnapshot>(state);
         }
 

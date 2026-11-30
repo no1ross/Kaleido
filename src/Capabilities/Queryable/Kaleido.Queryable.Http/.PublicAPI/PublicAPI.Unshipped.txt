@@ -95,8 +95,8 @@ override Kaleido.Queryable.Http.QueryApiRequest<TParameters>.ToString() -> strin
 override Kaleido.Queryable.Http.QueryApiSort.Equals(object? obj) -> bool
 override Kaleido.Queryable.Http.QueryApiSort.GetHashCode() -> int
 override Kaleido.Queryable.Http.QueryApiSort.ToString() -> string!
-static Kaleido.Queryable.Http.QueryableContractUrls.QuerySourceQuery(string! serviceName, string! serviceVersion, string! sourceName) -> string!
-static Kaleido.Queryable.Http.QueryableContractUrls.QueryViewQuery(string! serviceName, string! serviceVersion, string! sourceName, string! viewName) -> string!
+static Kaleido.Queryable.Http.QueryableContractUrls.QuerySourceQuery(string! sourceName) -> string!
+static Kaleido.Queryable.Http.QueryableContractUrls.QueryViewQuery(string! sourceName, string! viewName) -> string!
 static Kaleido.Queryable.Http.QueryableHttpRegistryBindingServiceCollectionExtensions.AddQueryableHttpBindings(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Queryable.Http.QueryApiBody.operator !=(Kaleido.Queryable.Http.QueryApiBody? left, Kaleido.Queryable.Http.QueryApiBody? right) -> bool
 static Kaleido.Queryable.Http.QueryApiBody.operator ==(Kaleido.Queryable.Http.QueryApiBody? left, Kaleido.Queryable.Http.QueryApiBody? right) -> bool

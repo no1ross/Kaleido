@@ -375,8 +375,8 @@ public sealed class McpEndpointTests(McpClinicFixture fixture)
 
         var calls = fixture.ServiceRequests.Where(x => TestCallerTokens.IsExchangedFor(x.Authorization, nurse)).ToArray();
 
-        Assert.Contains(calls, x => x.Path.Contains("/clinic/1/queryable/", StringComparison.Ordinal));
-        Assert.Contains(calls, x => x.Path.Contains("/clinic/1/processes/steps/", StringComparison.Ordinal));
+        Assert.Contains(calls, x => x.Path.StartsWith("/queryable/", StringComparison.Ordinal));
+        Assert.Contains(calls, x => x.Path.StartsWith("/processes/steps/", StringComparison.Ordinal));
         Assert.DoesNotContain(calls, x => TestCallerTokens.IsServiceOwn(x.Authorization));
 
         // #574: the agent's token itself never reaches the service (no token passthrough).
@@ -392,7 +392,7 @@ public sealed class McpEndpointTests(McpClinicFixture fixture)
 
         await client.CallToolAsync("clinic_patient", new Dictionary<string, object?>(), cancellationToken: Cancel);
 
-        var call = Assert.Single(fixture.ServiceOrigins, x => TestCallerTokens.IsExchangedFor(x.Authorization, nurse) && x.Path.Contains("/clinic/1/queryable/", StringComparison.Ordinal));
+        var call = Assert.Single(fixture.ServiceOrigins, x => TestCallerTokens.IsExchangedFor(x.Authorization, nurse) && x.Path.StartsWith("/queryable/", StringComparison.Ordinal));
         Assert.Equal(("mcp", "clinic_patient"), (call.Origin, call.OriginTool));
     }
 }

@@ -27,7 +27,7 @@ public sealed class QueryableCallerRoutingIntegrationTests
         await WaitUntilReadyAsync(proxy);
         using var client = proxy.GetTestClient();
         client.BaseAddress = new Uri("https://localhost/");
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/reader/1/queryable/forwardedcatalogsource/query")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/queryable/forwardedcatalogsource/query")
         {
             Content = JsonContent.Create(new { query = new { } }, options: KaleidoJsonOptions.Options),
         };
@@ -60,7 +60,7 @@ public sealed class QueryableCallerRoutingIntegrationTests
                     Authorization = new AuthorizationMetadata(null, ["radiology"]),
                     Bindings = new RegistryTransportBindings
                     {
-                        Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/catalog/1/queryable/protectedcatalogsource/query" }],
+                        Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/protectedcatalogsource/query" }],
                     },
                 }],
             }, options: KaleidoJsonOptions.Options),

@@ -356,6 +356,14 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
                 ProcessorErrorCodes.MissingAttribute,
                 $"Process step '{stepType.Name}' is missing ProcessStepAttribute.");
 
+        if (stepType.GetProperties().Select(property => property.GetCustomAttribute<LookupAttribute>()).OfType<LookupAttribute>()
+            .Any(lookup => !KaleidoServiceOptions.IsValidServiceName(lookup.ServiceName)
+                || !KaleidoServiceOptions.IsValidServiceVersion(lookup.ServiceVersion)))
+        {
+            throw new KaleidoConfigurationException(ProcessorErrorCodes.InvalidRegistration,
+                $"Process step '{stepType.Name}' must declare a valid lookup target service name and version.");
+        }
+
         return new ProcessStepMetadata
         {
             Name = stepType.Name,

@@ -134,7 +134,10 @@ public sealed record ProcessFieldMetadata
 public sealed record ProcessFieldLookup
 {
     /// <summary>The service publishing the query.</summary>
-    public required string Service { get; init; }
+    public required string ServiceName { get; init; }
+
+    /// <summary>The exact version of the service publishing the query.</summary>
+    public required string ServiceVersion { get; init; }
 
     /// <summary>The source's published name.</summary>
     public required string Source { get; init; }

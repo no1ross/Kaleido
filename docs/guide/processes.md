@@ -28,7 +28,7 @@ sequenceDiagram
 
     rect rgba(70, 130, 180, 0.25)
         Note over C,S: One step call
-        C->>R: POST /{service}/{version}/processes/steps/{Step} (+ X-Kaleido-Process-Id)
+        C->>R: POST /processes/steps/{Step} (+ X-Kaleido-Process-Id)
         R->>S: load the process (or start one, for an initial step)
         R->>R: validate the inputs; check the step may run now
         R->>H: ExecuteAsync(step, context)
@@ -98,7 +98,7 @@ public sealed record ShipOrderStep : IProcessStep
 A handler can name the **required** next step (`Success<TNext>()`, or `Success(result).Next<TNext>()`;
 "Place order" requires "Confirm order"). While a step is required, **only it runs**: calling another
 step is answered with status `pending` and the required step again (not an error, nothing runs).
-When nothing is required, the caller chooses among the **available** steps.
+When nothing is required, the caller chooses among the **available** steps. `Destructive` and `RequiresConfirmation` are descriptive/client hints, not runtime authorization gates; the destination enforces its declared capability authorization.
 
 | After | Available | Not available |
 |---|---|---|
@@ -158,7 +158,7 @@ public sealed class ShipOrderHandler : IProcessStepHandler<ShipOrderStep>
 | the caller cancels while the handler runs | `canceled` | unchanged: the step can be sent again |
 
 The messages are your words for the user (`steps[].businessMessages` in the answer), kept apart from Kaleido's
-step diagnostics (`steps[].runtimeMessages`). The process state is read with `GET /{service}/{version}/processes/{processId}`;
+step diagnostics (`steps[].runtimeMessages`). The process state is read with `GET /processes/{processId}`;
 enum values are camelCase on the wire (`businessFailure`, `awaitingRequiredStep`).
 
 A process **ends** as `complete`, `businessFailure` or `handOff`. From then on its state lists no available step, and any step sent to it is answered with status `pending` and `pro_process_ended` ([ADR 0033](../decisions/0033-process-lifecycle-and-admission.md)). Phases are the step graph's (`AvailableAfter` / `AvailableUntil`). A process whose steps stay open after its business outcome (an audit, an appeal) ends with `Complete()`, typically from an internal-only step that a job calls when the process truly ends. Such a step runs after other steps, never as an entry step (KAL2022).
@@ -229,8 +229,7 @@ public sealed record OpenReturnStep;
 ```
 
 `HandOff` sends nothing: the handler starts the process on the other service itself, with a
-transport-neutral Process client (implemented by `AddProcessHttpClient()` over the shared `Kaleido:BaseUrl` gateway). It resolves the
-`returns` service's published route from the host's hydrated unfiltered central registry and sends this
+transport-neutral Process client (implemented by `AddProcessHttpClient()`). A direct client uses an explicitly configured `Kaleido:Targets` entry for `returns` (`ServiceName`, `ServiceVersion`, `BaseUrl` origin), reads its `/registry` with an app-only credential, and invokes its safe published local path with the actual caller credential. Alternatively, explicit `AddRegistryHttpParticipation()` resolves from the hydrated unfiltered central Registry through one configured gateway using service/version routing headers. Neither mode requires a router on the returns service. The call sends this
 process's id and the calling processor, so the returns service starts its process under the
 **same id**, which an unknown id only does for such a call from another processor's step
 ([ADR 0009](../decisions/0009-unknown-process-id-only-on-handoff.md)).
@@ -240,10 +239,10 @@ The handler passes that service's answer to `HandOff`, and this step's answer is
 
 - `targetProcessorName` is `"returns"`;
 - `targetProcessorVersion` pins the target's actual version (not whichever becomes current later);
-- `requiredStep` (with questions when needed) and `availableSteps` are **names from the returns service's Process result**, not a second Registry-generated choice list or copies of its metadata/execute URLs. They describe what this particular process can submit now. The full Registry already held by the participant describes *those names* and their published versioned operations; it cannot decide which ones this process currently offers ([Authorization](../architecture/authorization.md));
+- `requiredStep` (with questions when needed) and `availableSteps` are **names from the returns service's Process result**, not a second Registry-generated choice list or copies of its metadata/execute URLs. They describe what this particular process can submit now. The direct target's local Registry (or an opted-in participant's central view) describes *those names* and their published operations; it cannot decide which ones this process currently offers ([Authorization](../architecture/authorization.md));
 - `notice` is its notice, and the submitted step's `businessMessages` are its messages.
 
-The consumer uses the answer's `(targetProcessorName, targetProcessorVersion, step name)` to find the step's description and callable binding in its **already-hydrated** Registry, then continues through the same Process client with the same `processId`. There is no extra Registry or target-state read to discover the immediate next choices: the target already answered through the hand-off. A step with a typed result hands off with its own result too: `HandOff("returns", answer, nameof(OpenReturnStep), new ReturnOrderResult { ... })`. That typed result is the origin step's contract; the target's full result is not copied into it. Keep `targetProcessorVersion` alongside the `processId` when reading the target's state later or continuing it (`GetClient(serviceName, serviceVersion)`); the id alone cannot select the older version after a rollout. A **later read of the origin's state** does not replay the target's immediate choice list; read the pinned target if fresh choices are needed. General tool discovery without a current process still filters the Registry for the caller and must never display the internal full copy unchanged ([Process architecture](../architecture/capabilities/process.md#registry-catalog-versus-this-processs-current-choices)).
+The consumer uses the answer's `(targetProcessorName, targetProcessorVersion, step name)` to find the step's description and callable binding in the configured target's local Registry (or the **already-hydrated** central Registry when opted in), then continues through the same Process client with the same `processId`. Direct mode may first fetch (and subsequently revalidate with ETags) that target's catalog; it needs no extra target-state read or central read to discover the immediate next choices: the target already answered through the hand-off. A step with a typed result hands off with its own result too: `HandOff("returns", answer, nameof(OpenReturnStep), new ReturnOrderResult { ... })`. That typed result is the origin step's contract; the target's full result is not copied into it. Keep `targetProcessorVersion` alongside the `processId` when reading the target's state later or continuing it (`GetClient(serviceName, serviceVersion)`); the id alone cannot select the older version after a rollout. A **later read of the origin's state** does not replay the target's immediate choice list; read the pinned target if fresh choices are needed. General tool discovery without a current process still filters the Registry for the caller and must never display the internal full copy unchanged ([Process architecture](../architecture/capabilities/process.md#registry-catalog-versus-this-processs-current-choices)).
 
 Hand off only when the other service's step completed: an answer that did not is a process
 violation (the step's status is `exception`). The origin stores the target's name and actual

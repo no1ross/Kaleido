@@ -14,7 +14,7 @@ namespace Kaleido.Queryable.Http.Server.FunctionalTests.Validation;
 
 public sealed class QueryValidationFunctionalTests
 {
-    private const string SourceUrl = "/validation/1/queryable/validationmembersource/query";
+    private const string SourceUrl = "/queryable/validationmembersource/query";
     private const string Marker = "Zq7Marker-Ava-1987-03-14";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

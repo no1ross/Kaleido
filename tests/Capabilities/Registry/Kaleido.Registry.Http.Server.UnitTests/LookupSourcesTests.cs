@@ -2,13 +2,13 @@ namespace Kaleido.Registry.Http.Server.UnitTests;
 
 public sealed class LookupSourcesTests : Kaleido.UnitTests.SutFixture
 {
-    private static readonly QueryableRegistryItem Member = new() { ServiceName = "member", Name = "MemberSource" };
-    private static readonly QueryableRegistryItem Chart = new() { ServiceName = "clinic", Name = "ChartSource" };
+    private static readonly QueryableRegistryItem Member = new() { ServiceName = "member", ServiceVersion = "1", Name = "MemberSource" };
+    private static readonly QueryableRegistryItem Chart = new() { ServiceName = "clinic", ServiceVersion = "1", Name = "ChartSource" };
 
-    private static LookupSources CreateSut() => new([Member, Chart]);
+    private static LookupSources CreateSut(IReadOnlyCollection<QueryableRegistryItem>? known = null) => new(known ?? [Member, Chart]);
 
     private static ProcessFieldLookup Lookup(string service, string source) =>
-        new() { Service = service, Source = source, Field = "Id", Group = source };
+        new() { ServiceName = service, ServiceVersion = "1", Source = source, Field = "Id", Group = source };
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -18,6 +18,17 @@ public sealed class LookupSourcesTests : Kaleido.UnitTests.SutFixture
     public async Task FindAsync_ResolvesTheSourceInTheCentralRegistry(string service, string name, string expected)
     {
         Assert.Equal(expected, (await CreateSut().FindAsync(Lookup(service, name), Cancel))?.ServiceName);
+    }
+
+    [Fact]
+    public async Task FindAsync_TwoVersionsOfOneService_OnlyMatchesThePinnedVersion()
+    {
+        var sut = CreateSut([Member with { ServiceVersion = "2" }, Member]);
+        var lookup = Lookup("MEMBER", "membersource");
+
+        Assert.Equal("1", (await sut.FindAsync(lookup, Cancel))?.ServiceVersion);
+        Assert.Equal("2", (await sut.FindAsync(lookup with { ServiceVersion = "2" }, Cancel))?.ServiceVersion);
+        Assert.Null(await sut.FindAsync(lookup with { ServiceVersion = "3" }, Cancel));
     }
 
     [Fact]

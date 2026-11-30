@@ -204,7 +204,7 @@ internal sealed partial class KaleidoToolInvoker
             parameters,
             new QueryBody(SearchText: searchText, Page: new QueryPage(Size: LookupPageSize, Offset: null)));
 
-        var client = query is null ? Queryable(lookup.Service) : Queryable(query);
+        var client = query is null ? queryables.GetClient(lookup.ServiceName, lookup.ServiceVersion) : Queryable(query);
 
         // The search belongs to the step's process: it is recorded with it (X-Kaleido-Process-Id).
         using var forwarded = processId is null ? null : processForwarding.ForwardProcess(processId);

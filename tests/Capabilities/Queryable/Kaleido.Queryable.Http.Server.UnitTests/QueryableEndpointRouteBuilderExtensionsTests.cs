@@ -94,9 +94,11 @@ public sealed class QueryableEndpointRouteBuilderExtensionsTests
 
         endpoints.MapQueryable();
 
-        Assert.Null(FindEndpointByRoute(endpoints, "/data/1/queryable/test-context/metadata"));
-        Assert.NotNull(FindEndpointByRoute(endpoints, "/data/1/queryable/test-context/query"));
-        Assert.NotNull(FindEndpointByRoute(endpoints, "/data/1/queryable/test-context/test-view/query"));
+        Assert.Null(FindEndpointByRoute(endpoints, "/queryable/test-context/metadata"));
+        Assert.NotNull(FindEndpointByRoute(endpoints, "/queryable/test-context/query"));
+        Assert.NotNull(FindEndpointByRoute(endpoints, "/queryable/test-context/test-view/query"));
+        Assert.Null(FindEndpointByRoute(endpoints, "/data/1/queryable/test-context/query"));
+        Assert.Null(FindEndpointByRoute(endpoints, "/data/1/queryable/test-context/test-view/query"));
     }
 
     [Fact]
@@ -151,7 +153,7 @@ public sealed class QueryableEndpointRouteBuilderExtensionsTests
         var log = Assert.Single(logger.Invocations, x => string.Equals(x.Method.Name, nameof(ILogger.Log), StringComparison.Ordinal));
         Assert.Equal(LogLevel.Information, log.Arguments[0]);
         Assert.Equal(
-            "Queryable mapped at route prefix /data/1/queryable with 1 query sources and 1 views.",
+            "Queryable mapped at route prefix /queryable with 1 query sources and 1 views.",
             log.Arguments[2]?.ToString());
     }
 

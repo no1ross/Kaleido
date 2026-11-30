@@ -512,7 +512,8 @@ internal sealed partial class ToolCatalogBuilder(
 
             var query = context.Tools.Find(x =>
                 x.Kind == KaleidoToolKind.Query &&
-                string.Equals(x.Service, first.Service, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.Service, first.ServiceName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.ServiceVersion, first.ServiceVersion, StringComparison.Ordinal) &&
                 string.Equals(x.SourceName, first.Source, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(x.ViewName, first.View, StringComparison.OrdinalIgnoreCase));
 
@@ -523,13 +524,14 @@ internal sealed partial class ToolCatalogBuilder(
             if (query is null)
             {
                 context.UnresolvedLookups.AddRange(inputs.Select(x =>
-                    $"{toolName}.{x.Argument} -> {first.Service}/{first.Source}{(first.View is null ? string.Empty : "/" + first.View)}"));
+                    $"{toolName}.{x.Argument} -> {first.ServiceName}@{first.ServiceVersion}:{first.Source}{(first.View is null ? string.Empty : ":" + first.View)}"));
             }
 
             lookups.Add(new ToolLookup
             {
                 Group = group.Key,
-                Service = first.Service,
+                ServiceName = first.ServiceName,
+                ServiceVersion = first.ServiceVersion,
                 Source = first.Source,
                 View = first.View,
                 QueryTool = query?.Definition.Name,
@@ -547,7 +549,7 @@ internal sealed partial class ToolCatalogBuilder(
         string.Concat(lookups.Select(x =>
             x.QueryTool is { } tool
                 ? $" Before calling, find {string.Join(" and ", x.Inputs.Select(i => i.Argument))} with {tool} (pass the processId when there is one): the user identifies the record and picks one result."
-                : $" {string.Join(" and ", x.Inputs.Select(i => i.Argument))} come from {x.View ?? x.Source} on {x.Service}, which you cannot search: ask the user."));
+                : $" {string.Join(" and ", x.Inputs.Select(i => i.Argument))} come from {x.View ?? x.Source} on {x.ServiceName} version {x.ServiceVersion}, which you cannot search: ask the user."));
 
     // Step fields carry [Display] hints next to the description; agents may phrase questions
     // their own way, so they are offered as hints. A lookup says exactly where the value comes from.
@@ -571,7 +573,7 @@ internal sealed partial class ToolCatalogBuilder(
         }
         else if (lookup is not null)
         {
-            hints.Add($"Value: a {lookup.View ?? lookup.Source} result's {lookup.Inputs.First(x => string.Equals(x.Argument, argument, StringComparison.Ordinal)).Field} on {lookup.Service}, which you cannot search: ask the user.");
+            hints.Add($"Value: a {lookup.View ?? lookup.Source} result's {lookup.Inputs.First(x => string.Equals(x.Argument, argument, StringComparison.Ordinal)).Field} on {lookup.ServiceName} version {lookup.ServiceVersion}, which you cannot search: ask the user.");
         }
         else if (field.Notice is { } notice)
         {

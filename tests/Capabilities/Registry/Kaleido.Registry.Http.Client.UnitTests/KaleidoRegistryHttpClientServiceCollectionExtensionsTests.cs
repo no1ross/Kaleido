@@ -73,7 +73,7 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     }
 
     [Fact]
-    public void AddLocalRegistryHttpClient_RegistersOnlyAnExplicitVersionResolver()
+    public void AddLocalRegistryHttpClient_RegistersDirectResolverWithoutCentralParticipation()
     {
         var builder = Builder(Gateway);
         builder.AddLocalRegistryHttpClient();
@@ -82,6 +82,25 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
         using var scope = provider.CreateScope();
         Assert.IsType<KaleidoLocalRegistryTargetResolver>(scope.ServiceProvider.GetRequiredService<IKaleidoRegistryTargetResolver>());
         Assert.DoesNotContain(provider.GetServices<IHostedService>(), service => service.GetType().Name is "CentralRegistrySync" or "ControlRegistryRegistrar");
+    }
+
+    [Fact]
+    public void AddLocalRegistryHttpClient_DirectTargetsWarmTheSameCacheUsedAcrossScopes()
+    {
+        var builder = Builder(new Dictionary<string, string?>
+        {
+            ["Kaleido:Targets:0:ServiceName"] = "member",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "https://member.test/",
+        });
+        builder.AddLocalRegistryHttpClient();
+
+        using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        Assert.IsType<KaleidoLocalRegistryWarmup>(Assert.Single(provider.GetServices<IHostedService>(), x => x is KaleidoLocalRegistryWarmup));
+        Assert.Same(first.ServiceProvider.GetRequiredService<KaleidoLocalRegistryCacheState>(),
+            second.ServiceProvider.GetRequiredService<KaleidoLocalRegistryCacheState>());
     }
 
     [Theory]

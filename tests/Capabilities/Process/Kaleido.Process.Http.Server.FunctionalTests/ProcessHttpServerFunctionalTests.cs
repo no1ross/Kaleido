@@ -14,7 +14,7 @@ namespace Kaleido.Process.Http.Server.FunctionalTests;
 
 public sealed class ProcessHttpServerFunctionalTests
 {
-    private const string StepUrl = "/catalog/1/processes/steps/revieworderstep";
+    private const string StepUrl = "/processes/steps/revieworderstep";
 
     [Fact]
     public async Task LocalProcess_ExecutesAndReadsNeutralStateWithoutARegistryParticipant()
@@ -34,7 +34,7 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Equal(process.ProcessId.ToString(), execute.Headers.GetValues(KaleidoCorrelationHeaders.ProcessId).Single());
         Assert.Equal(requestId, execute.Headers.GetValues(KaleidoCorrelationHeaders.RequestId).Single());
 
-        using var stateResponse = await client.GetAsync($"/catalog/1/processes/{process.ProcessId:D}", TestContext.Current.CancellationToken);
+        using var stateResponse = await client.GetAsync($"/processes/{process.ProcessId:D}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
         var snapshot = await stateResponse.Content.ReadFromJsonAsync<ProcessStateSnapshot>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal((process.ProcessId, "catalog", "1"), (Assert.IsType<ProcessStateSnapshot>(snapshot).ProcessId, snapshot.ServiceName, snapshot.ServiceVersion));
@@ -48,7 +48,7 @@ public sealed class ProcessHttpServerFunctionalTests
     {
         await using var app = await StartAsync(authorizationMode: KaleidoAuthorizationMode.None);
         using var client = app.GetTestClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/catalog/1/processes/{Guid.Empty:D}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/processes/{Guid.Empty:D}");
         request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reviewer"]));
         request.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.RequestId, "req-42");
 
@@ -64,7 +64,7 @@ public sealed class ProcessHttpServerFunctionalTests
         await using var app = await StartAsync();
         app.Services.GetRequiredService<StoredProcesses>().FailNextLoad();
         using var client = Client(app);
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/catalog/1/processes/{Guid.NewGuid():D}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/processes/{Guid.NewGuid():D}");
         request.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.RequestId, "req-store-failure-1");
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -99,7 +99,7 @@ public sealed class ProcessHttpServerFunctionalTests
     {
         await using var app = await StartAsync(authorizationMode: KaleidoAuthorizationMode.None);
         using var client = app.GetTestClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/catalog/1/processes/{Guid.Empty:D}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/processes/{Guid.Empty:D}");
         request.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.RequestId, "req-42");
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -160,7 +160,7 @@ public sealed class ProcessHttpServerFunctionalTests
                 Request = JsonSerializer.SerializeToElement(new ReviewOrderStep { Code = "A-2" }, KaleidoJsonOptions.Options),
             }],
         };
-        using var generic = await client.PostAsJsonAsync("/catalog/1/processes/execute", body,
+        using var generic = await client.PostAsJsonAsync("/processes/execute", body,
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, generic.StatusCode);
         Assert.Equal(2, app.Services.GetRequiredService<ReviewRuns>().Count);
@@ -181,8 +181,8 @@ public sealed class ProcessHttpServerFunctionalTests
             }],
         };
 
-        using var allowed = await reviewer.PostAsJsonAsync("/catalog/1/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var denied = await viewer.PostAsJsonAsync("/catalog/1/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var allowed = await reviewer.PostAsJsonAsync("/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var denied = await viewer.PostAsJsonAsync("/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(1, app.Services.GetRequiredService<ReviewRuns>().Count);
@@ -205,7 +205,7 @@ public sealed class ProcessHttpServerFunctionalTests
         {
             Steps = [new ProcessStepRequest { StepName = nameof(ReviewOrderStep), Request = JsonSerializer.SerializeToElement(step, KaleidoJsonOptions.Options) }],
         };
-        using var generic = await client.PostAsJsonAsync("/catalog/1/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var generic = await client.PostAsJsonAsync("/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(expected, typed.StatusCode);
         Assert.Equal(expected, generic.StatusCode);
         if (expected == HttpStatusCode.Forbidden)
@@ -231,12 +231,12 @@ public sealed class ProcessHttpServerFunctionalTests
             }],
         };
 
-        using var typedAllowed = await clinician.PostAsJsonAsync("/catalog/1/processes/steps/clinicianstep",
+        using var typedAllowed = await clinician.PostAsJsonAsync("/processes/steps/clinicianstep",
             new ExecuteStepRequest<ClinicianStep> { ProcessStep = new ClinicianStep() }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var genericAllowed = await clinician.PostAsJsonAsync("/catalog/1/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var typedDenied = await reviewer.PostAsJsonAsync("/catalog/1/processes/steps/clinicianstep",
+        using var genericAllowed = await clinician.PostAsJsonAsync("/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var typedDenied = await reviewer.PostAsJsonAsync("/processes/steps/clinicianstep",
             new ExecuteStepRequest<ClinicianStep> { ProcessStep = new ClinicianStep() }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var genericDenied = await reviewer.PostAsJsonAsync("/catalog/1/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var genericDenied = await reviewer.PostAsJsonAsync("/processes/execute", body, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, typedAllowed.StatusCode);
         Assert.Equal(HttpStatusCode.OK, genericAllowed.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, typedDenied.StatusCode);
@@ -260,7 +260,7 @@ public sealed class ProcessHttpServerFunctionalTests
         using var typed = await client.PostAsJsonAsync(StepUrl,
             new ExecuteStepRequest<ReviewOrderStep> { ProcessStep = new ReviewOrderStep { Code = "A-1" } },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var generic = await client.PostAsJsonAsync("/catalog/1/processes/execute", body,
+        using var generic = await client.PostAsJsonAsync("/processes/execute", body,
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, typed.StatusCode);
         Assert.Equal(HttpStatusCode.OK, generic.StatusCode);
@@ -273,24 +273,24 @@ public sealed class ProcessHttpServerFunctionalTests
         await using var app = await StartAsync(includeAnonymousStep: true);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri("https://localhost/");
-        using var typed = await client.PostAsJsonAsync("/catalog/1/processes/steps/publicreviewstep",
+        using var typed = await client.PostAsJsonAsync("/processes/steps/publicreviewstep",
             new ExecuteStepRequest<PublicReviewStep> { ProcessStep = new PublicReviewStep() },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, typed.StatusCode);
         var publicStep = new ProcessStepRequest { StepName = nameof(PublicReviewStep), Request = JsonSerializer.SerializeToElement(new PublicReviewStep(), KaleidoJsonOptions.Options) };
-        using var generic = await client.PostAsJsonAsync("/catalog/1/processes/execute",
+        using var generic = await client.PostAsJsonAsync("/processes/execute",
             new ExecuteProcessRequest { Steps = [publicStep] }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, generic.StatusCode);
         Assert.Equal(2, app.Services.GetRequiredService<AnonymousRuns>().Count);
 
         var securedStep = new ProcessStepRequest { StepName = nameof(ReviewOrderStep), Request = JsonSerializer.SerializeToElement(new ReviewOrderStep { Code = "A-1" }, KaleidoJsonOptions.Options) };
-        using var mixed = await client.PostAsJsonAsync("/catalog/1/processes/execute",
+        using var mixed = await client.PostAsJsonAsync("/processes/execute",
             new ExecuteProcessRequest { Steps = [publicStep, securedStep] }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, mixed.StatusCode);
         Assert.Equal(2, app.Services.GetRequiredService<AnonymousRuns>().Count);
         Assert.Equal(0, app.Services.GetRequiredService<ReviewRuns>().Count);
 
-        using var unknown = await client.PostAsJsonAsync("/catalog/1/processes/execute",
+        using var unknown = await client.PostAsJsonAsync("/processes/execute",
             new ExecuteProcessRequest { Steps = [new ProcessStepRequest { StepName = "NoSuchStep", Request = JsonSerializer.SerializeToElement(new { }, KaleidoJsonOptions.Options) }] },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);
@@ -308,11 +308,11 @@ public sealed class ProcessHttpServerFunctionalTests
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var processId = Assert.IsType<ProcessResult>(await created.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).ProcessId;
-        var url = $"/catalog/1/processes/{processId:D}";
+        var url = $"/processes/{processId:D}";
 
         using var before = await bob.GetAsync(url, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, before.StatusCode);
-        using var resume = new HttpRequestMessage(HttpMethod.Post, "/catalog/1/processes/steps/openfollowupstep")
+        using var resume = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/openfollowupstep")
         {
             Content = JsonContent.Create(new ExecuteStepRequest<OpenFollowUpStep> { ProcessStep = new OpenFollowUpStep() }, options: KaleidoJsonOptions.Options),
         };
@@ -343,17 +343,17 @@ public sealed class ProcessHttpServerFunctionalTests
     }
 
     [Fact]
-    public async Task AService_MapsOnlyItsVersionedStepRoute()
+    public async Task AService_MapsOnlyItsUnprefixedStepRoute()
     {
         await using var app = await StartAsync();
         using var client = Client(app);
         var request = new ExecuteStepRequest<ReviewOrderStep> { ProcessStep = new ReviewOrderStep { Code = "A-1" } };
 
-        using var versioned = await client.PostAsJsonAsync(StepUrl, request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var unversioned = await client.PostAsJsonAsync("/catalog/processes/steps/revieworderstep", request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var unprefixed = await client.PostAsJsonAsync(StepUrl, request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var legacy = await client.PostAsJsonAsync("/catalog/1/processes/steps/revieworderstep", request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, versioned.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, unversioned.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, unprefixed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, legacy.StatusCode);
         Assert.Equal(1, app.Services.GetRequiredService<ReviewRuns>().Count);
     }
 
@@ -363,7 +363,7 @@ public sealed class ProcessHttpServerFunctionalTests
         await using var app = await StartAsync(includeVisibility: true);
         using var clerk = Client(app, roles: ["vis-clerk"]);
         using var admin = Client(app, roles: ["vis-admin"]);
-        using var startedResponse = await clerk.PostAsJsonAsync("/catalog/1/processes/steps/visibilitystartstep",
+        using var startedResponse = await clerk.PostAsJsonAsync("/processes/steps/visibilitystartstep",
             new ExecuteStepRequest<VisibilityStartStep> { ProcessStep = new VisibilityStartStep() },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, startedResponse.StatusCode);
@@ -371,7 +371,7 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Equal([nameof(VisibilityClerkStep), nameof(VisibilityEscalateStep)], started.AvailableSteps.Order(StringComparer.Ordinal));
         Assert.Null(started.Notice);
 
-        using var escalate = new HttpRequestMessage(HttpMethod.Post, "/catalog/1/processes/steps/visibilityescalatestep")
+        using var escalate = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/visibilityescalatestep")
         {
             Content = JsonContent.Create(new ExecuteStepRequest<VisibilityEscalateStep> { ProcessStep = new VisibilityEscalateStep() }, options: KaleidoJsonOptions.Options),
         };
@@ -383,7 +383,7 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Empty(escalated.AvailableSteps);
         Assert.Equal(ProcessorErrorCodes.NotPermitted, escalated.Notice?.Code);
 
-        var url = $"/catalog/1/processes/{started.ProcessId:D}";
+        var url = $"/processes/{started.ProcessId:D}";
         var clerkState = Assert.IsType<ProcessStateSnapshot>(await clerk.GetFromJsonAsync<ProcessStateSnapshot>(url, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Null(clerkState.RequiredStep);
         Assert.Empty(clerkState.AvailableSteps);
@@ -405,13 +405,13 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Empty(result.AvailableSteps);
         Assert.Equal(ProcessorErrorCodes.NotPermitted, result.Notice?.Code);
 
-        var reviewerState = await reviewer.GetFromJsonAsync<ProcessStateSnapshot>($"/catalog/1/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var reviewerState = await reviewer.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         var filtered = Assert.IsType<ProcessStateSnapshot>(reviewerState);
         Assert.Empty(filtered.AvailableSteps);
         Assert.Equal(ProcessorErrorCodes.NotPermitted, filtered.Notice?.Code);
 
         using var admin = Client(app, roles: ["reviewer", "admin"]);
-        var adminState = await admin.GetFromJsonAsync<ProcessStateSnapshot>($"/catalog/1/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var adminState = await admin.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         var visible = Assert.IsType<ProcessStateSnapshot>(adminState);
         Assert.Equal([nameof(AdminOnlyStep)], visible.AvailableSteps);
         Assert.Null(visible.Notice);
@@ -422,7 +422,7 @@ public sealed class ProcessHttpServerFunctionalTests
     {
         await using var app = await StartAsync(handOff: true);
         using var client = Client(app);
-        using var execute = await client.PostAsJsonAsync("/catalog/1/processes/steps/handoffstep",
+        using var execute = await client.PostAsJsonAsync("/processes/steps/handoffstep",
             new ExecuteStepRequest<HandOffStep> { ProcessStep = new HandOffStep() },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, execute.StatusCode);
@@ -431,7 +431,7 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Equal(["FinishStep"], response.AvailableSteps);
         Assert.DoesNotContain("executeUrl", await execute.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
 
-        using var stateResponse = await client.GetAsync($"/catalog/1/processes/{response.ProcessId:D}", TestContext.Current.CancellationToken);
+        using var stateResponse = await client.GetAsync($"/processes/{response.ProcessId:D}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
         var snapshot = Assert.IsType<ProcessStateSnapshot>(await stateResponse.Content.ReadFromJsonAsync<ProcessStateSnapshot>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Equal(("1", "target", "2"), (snapshot.ServiceVersion, snapshot.TargetProcessorName, snapshot.TargetProcessorVersion));
@@ -442,7 +442,7 @@ public sealed class ProcessHttpServerFunctionalTests
     {
         await using var app = await StartAsync(handOff: true, includeFrameworkMessages: true);
         using var client = Client(app);
-        using var invalid = await client.PostAsJsonAsync("/catalog/1/processes/steps/selfhandoffstep",
+        using var invalid = await client.PostAsJsonAsync("/processes/steps/selfhandoffstep",
             new ExecuteStepRequest<SelfHandOffStep> { ProcessStep = new SelfHandOffStep() },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
@@ -451,12 +451,12 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Equal(StepExecutionStatus.Exception, failed.ExecutionStatus);
         Assert.Contains(failed.RuntimeMessages, message => message.Code == ProcessorErrorCodes.InvalidHandOff);
         Assert.Null(refused.TargetProcessorName);
-        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/catalog/1/processes/{refused.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{refused.ProcessId:D}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.NotEqual(ProcessExecutionState.HandOff, state.State);
         Assert.Null(state.TargetProcessorName);
         Assert.Contains(state.Steps, step => step.StepName == nameof(SelfHandOffStep) && step.Status == StepExecutionStatus.Exception);
 
-        using var valid = new HttpRequestMessage(HttpMethod.Post, "/catalog/1/processes/steps/handoffstep")
+        using var valid = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/handoffstep")
         {
             Content = JsonContent.Create(new ExecuteStepRequest<HandOffStep> { ProcessStep = new HandOffStep() }, options: KaleidoJsonOptions.Options),
         };
@@ -541,7 +541,7 @@ public sealed class ProcessHttpServerFunctionalTests
     {
         await using var app = await StartAsync();
         using var client = Client(app);
-        using var invalid = new HttpRequestMessage(HttpMethod.Post, "/catalog/1/processes/execute")
+        using var invalid = new HttpRequestMessage(HttpMethod.Post, "/processes/execute")
         {
             Content = JsonContent.Create(new ExecuteProcessRequest
             {
@@ -575,7 +575,7 @@ public sealed class ProcessHttpServerFunctionalTests
                 Request = JsonSerializer.SerializeToElement(new ReviewOrderStep { Code = "A-1" }, KaleidoJsonOptions.Options),
             }],
         };
-        using var deniedMulti = await client.PostAsJsonAsync("/catalog/1/processes/execute", multi, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var deniedMulti = await client.PostAsJsonAsync("/processes/execute", multi, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedMulti.StatusCode);
         Assert.Equal(0, app.Services.GetRequiredService<ReviewRuns>().Count);
 
@@ -630,7 +630,7 @@ public sealed class ProcessHttpServerFunctionalTests
             Steps = [new ProcessStepRequest { StepName = "NoSuchStep", Request = JsonSerializer.SerializeToElement(new { }, KaleidoJsonOptions.Options) }],
         };
 
-        using var response = await client.PostAsJsonAsync("/catalog/1/processes/execute", request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var response = await client.PostAsJsonAsync("/processes/execute", request, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
@@ -640,7 +640,7 @@ public sealed class ProcessHttpServerFunctionalTests
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string code, string key)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/catalog/1/processes/execute")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/processes/execute")
         {
             Content = JsonContent.Create(new ExecuteProcessRequest
             {

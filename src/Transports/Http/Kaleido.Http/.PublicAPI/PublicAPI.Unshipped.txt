@@ -8,6 +8,8 @@ const Kaleido.Http.KaleidoCorrelationHeaders.ProcessId = "X-Kaleido-Process-Id" 
 const Kaleido.Http.KaleidoCorrelationHeaders.RequestId = "X-Kaleido-Request-Id" -> string!
 const Kaleido.Http.KaleidoErrorCodes.ArgumentError = "argument_error" -> string!
 const Kaleido.Http.KaleidoErrorCodes.FrameworkError = "framework_error" -> string!
+const Kaleido.Http.KaleidoTargetHeaders.ServiceName = "X-Kaleido-Target-Service" -> string!
+const Kaleido.Http.KaleidoTargetHeaders.ServiceVersion = "X-Kaleido-Target-Version" -> string!
 Kaleido.Http.HttpHeaderSanitizerExtensions
 Kaleido.Http.KaleidoCorrelationHeaders
 Kaleido.Http.KaleidoError
@@ -31,6 +33,7 @@ Kaleido.Http.KaleidoErrorResponse.Errors.init -> void
 Kaleido.Http.KaleidoErrorResponse.KaleidoErrorResponse(System.Collections.Generic.IReadOnlyList<Kaleido.Http.KaleidoError!>! Errors) -> void
 Kaleido.Http.KaleidoHttpRoutePrefix
 Kaleido.Http.KaleidoJsonOptions
+Kaleido.Http.KaleidoTargetHeaders
 override Kaleido.Http.KaleidoError.Equals(object? obj) -> bool
 override Kaleido.Http.KaleidoError.GetHashCode() -> int
 override Kaleido.Http.KaleidoError.ToString() -> string!

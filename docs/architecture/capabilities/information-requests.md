@@ -37,20 +37,15 @@ with the next request (adaptive rounds).
    travels with the **required** step. An information step required with `Success<TNext>()` or `Next<TNext>()`
    fails with `pro_information_request_missing` (and KAL2013 at compile time).
 2. **Wait.** The process state becomes `AwaitingInformation`. The response's `requiredStep` is
-   an object carrying the request:
+   the step name, with the request in a separate `requiredInformationRequest` field:
 
    ```json
-   "requiredStep": {
-     "name": "CaptureOutOfNetworkResponseStep",
-     "displayName": "Out-of-network responses",
-     "description": "Answers the out-of-network attestation.",
-     "version": "1.0",
-     "repeatable": false,
-     "isInformationStep": true,
-     "executeUrl": "/intake/processes/steps/captureoutofnetworkresponsestep",
-     "informationRequest": {
+   {
+     "requiredStep": "CaptureOutOfNetworkResponseStep",
+     "requiredInformationRequest": {
        "informationRequestId": "out-of-network-attestation",
        "title": "Out-of-network attestation",
+       "exchangeId": "<issued by Kaleido>",
        "items": [
          { "id": "reason", "text": "Why is an out-of-network provider needed?", "type": "choice",
            "repeats": false, "options": [ { "value": "no-in-network", "display": "No in-network provider available" } ],
@@ -60,12 +55,14 @@ with the next request (adaptive rounds).
    }
    ```
 
-   `GET /{service}/processes/{processId}` returns the same pending request. It is stored with
+   Step descriptions and callable paths come from the local Registry, not the Process result.
+   `GET /processes/{processId}` returns the same pending request. It is stored with
    the state; reading the state never builds a request.
 3. **Answer.** The client submits the information step with the answers as its payload:
 
    ```json
    { "processStep": { "informationRequestId": "out-of-network-attestation",
+                      "exchangeId": "<echo pending exchangeId>",
                       "items": [ { "itemId": "reason", "answers": [ { "value": "no-in-network" } ] } ] } }
    ```
 
@@ -98,7 +95,7 @@ keyed by item id. They use Kaleido's own schema; Kaleido is not a FHIR framework
 | `InformationItem` | `id` (unique in the request), `text` (verbatim), `type`, `repeats`, `options`, `items` (groups only), `proposedAnswers` (optional pre-filled answers the user confirms or corrects; never submitted for them), `enableWhen` + `enableBehavior` (optional: the item applies only when earlier answers say so - see [Conditional questions](#conditional-questions)) |
 | `InformationCondition` | `question` (an earlier question's id), `operator`, `answer` (text, read by that question's type) |
 | `InformationOption` | `value` (what is submitted), `display` |
-| `IInformationStep` (the answers) | `informationRequestId`, `items` |
+| `IInformationStep` (the answers) | `informationRequestId`, `exchangeId`, `items` |
 | `InformationResponseItem` | `itemId`, `answers`, optional nested `items` (mirroring groups) |
 | `InformationAnswer` | `value` (text) |
 

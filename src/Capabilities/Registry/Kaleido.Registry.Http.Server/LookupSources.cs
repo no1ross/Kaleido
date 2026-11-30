@@ -12,6 +12,7 @@ internal sealed class LookupSources(IReadOnlyCollection<QueryableRegistryItem> k
 
     private static QueryableRegistryItem? Find(IReadOnlyCollection<QueryableRegistryItem> queryables, ProcessFieldLookup lookup) =>
         queryables.FirstOrDefault(x =>
-            string.Equals(x.ServiceName, lookup.Service, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.ServiceName, lookup.ServiceName, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.ServiceVersion, lookup.ServiceVersion, StringComparison.Ordinal) &&
             string.Equals(x.Name, lookup.Source, StringComparison.OrdinalIgnoreCase));
 }

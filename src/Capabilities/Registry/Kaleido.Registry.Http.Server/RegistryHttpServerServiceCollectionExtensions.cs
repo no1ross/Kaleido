@@ -13,6 +13,7 @@ public static class RegistryHttpServerServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRegistryTransportPublicationValidator, HttpRegistryPublicationValidator>());
         builder.Services.TryAddScoped<KaleidoRegistryService>();
         builder.Services.TryAddScoped<IKaleidoRegistryService>(services => services.GetRequiredService<KaleidoRegistryService>());
         builder.Services.TryAddScoped<IKaleidoUnfilteredRegistry>(services => services.GetRequiredService<KaleidoRegistryService>());

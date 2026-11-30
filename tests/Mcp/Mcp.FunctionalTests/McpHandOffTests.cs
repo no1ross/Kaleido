@@ -28,7 +28,7 @@ public sealed class McpHandOffTests(HandOffFixture fixture)
         Assert.Equal(
             ["ward_discharge"],
             moved["next"]!["available"]!.AsArray().Select(x => x!["tool"]!.GetValue<string>()));
-        Assert.DoesNotContain(fixture.WardRequests, x => string.Equals(x.Method, HttpMethod.Get.Method, StringComparison.Ordinal) && x.Path.Contains("/ward/1/processes/", StringComparison.Ordinal));
+        Assert.DoesNotContain(fixture.WardRequests, x => string.Equals(x.Method, HttpMethod.Get.Method, StringComparison.Ordinal) && x.Path.StartsWith("/processes/", StringComparison.Ordinal));
 
         var state = Body(await client.CallToolAsync("get_process_state", new Dictionary<string, object?>
         {
@@ -39,7 +39,7 @@ public sealed class McpHandOffTests(HandOffFixture fixture)
         Assert.Equal("ward", state["service"]?.GetValue<string>());
         Assert.Equal("1", state["next"]?["serviceVersion"]?.GetValue<string>());
         Assert.Equal("ward_discharge", state["next"]?["available"]?[0]?["tool"]?.GetValue<string>());
-        Assert.Contains(fixture.WardRequests, x => x.Method == HttpMethod.Get.Method && x.Path.Contains("/ward/1/processes/", StringComparison.Ordinal));
+        Assert.Contains(fixture.WardRequests, x => x.Method == HttpMethod.Get.Method && x.Path.StartsWith("/processes/", StringComparison.Ordinal));
 
         var discharged = Body(await client.CallToolAsync(
             "ward_discharge",
@@ -47,7 +47,7 @@ public sealed class McpHandOffTests(HandOffFixture fixture)
             cancellationToken: cancel));
 
         Assert.Equal("completed", discharged["outcome"]!.GetValue<string>());
-        Assert.Contains(fixture.WardRequests, x => x.Method == HttpMethod.Post.Method && x.Path.Contains("/ward/1/processes/steps/dischargestep", StringComparison.Ordinal));
+        Assert.Contains(fixture.WardRequests, x => x.Method == HttpMethod.Post.Method && x.Path.StartsWith("/processes/steps/dischargestep", StringComparison.Ordinal));
     }
 
     private static JsonNode Body(CallToolResult result) =>

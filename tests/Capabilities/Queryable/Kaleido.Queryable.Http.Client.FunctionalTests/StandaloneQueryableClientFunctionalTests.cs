@@ -43,6 +43,9 @@ public sealed class StandaloneQueryableClientFunctionalTests
         Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
         var status = await statusResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal("catalog", Assert.Single(Assert.IsType<KaleidoRegistryStatus>(status).Services).ServiceName);
+        var capabilities = await statusClient.GetFromJsonAsync<KaleidoRegistry>("/registry/capabilities", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var published = Assert.Single(Assert.IsType<KaleidoRegistry>(capabilities).Queryables, source => source.Name == "CatalogSource");
+        Assert.Equal("/queryable/catalogsource/query", Assert.Single(published.Bindings.Http).Path);
 
         await authority.StopAsync(TestContext.Current.CancellationToken);
         var result = await client.QuerySourceAsync<CatalogRecord>("CatalogSource", new QueryRequest(), TestContext.Current.CancellationToken);
@@ -161,7 +164,7 @@ public sealed class StandaloneQueryableClientFunctionalTests
                     options.HttpMessageHandlerBuilderActions.Add(handlers =>
                     {
                         var server = publisher.GetTestServer().CreateHandler();
-                        handlers.PrimaryHandler = onQuery is null ? server : new ObserveQueryHandler(onQuery) { InnerHandler = server };
+                        handlers.PrimaryHandler = new ObserveQueryHandler(onQuery) { InnerHandler = server };
                     }));
             })
             .Build();
@@ -364,11 +367,14 @@ public sealed class StandaloneQueryableClientFunctionalTests
         }
     }
 
-    private sealed class ObserveQueryHandler(Action<HttpRequestMessage> onQuery) : DelegatingHandler
+    private sealed class ObserveQueryHandler(Action<HttpRequestMessage>? onQuery) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            onQuery(request);
+            Assert.StartsWith("/queryable/", request.RequestUri?.AbsolutePath, StringComparison.Ordinal);
+            Assert.Equal("catalog", Assert.Single(request.Headers.GetValues(KaleidoTargetHeaders.ServiceName)));
+            Assert.Equal("1", Assert.Single(request.Headers.GetValues(KaleidoTargetHeaders.ServiceVersion)));
+            onQuery?.Invoke(request);
             return base.SendAsync(request, cancellationToken);
         }
     }

@@ -5,7 +5,7 @@ internal interface IKaleidoRegistryTargetResolver
     Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion, IReadOnlyCollection<string> supportedTransports, CancellationToken cancellationToken);
 }
 
-internal sealed record KaleidoRegistryTarget(KaleidoRegistry Registry, RegistryServiceAvailability Service, RegistryTransportRoute Transport);
+internal sealed record KaleidoRegistryTarget(KaleidoRegistry Registry, RegistryServiceAvailability Service, RegistryTransportRoute Transport, Uri? Origin = null);
 
 internal sealed class KaleidoRegistryTargetResolver(IKaleidoRegistrySource source, IKaleidoTransportSelector selector) : IKaleidoRegistryTargetResolver
 {

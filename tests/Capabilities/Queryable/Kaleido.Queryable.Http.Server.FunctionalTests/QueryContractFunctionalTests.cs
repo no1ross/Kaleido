@@ -14,12 +14,12 @@ namespace Kaleido.Queryable.Http.Server.FunctionalTests.Contract;
 
 public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassFixture<ContractHost>
 {
-    private const string SourceUrl = "/catalog/1/queryable/contractsource/query";
-    private const string AsyncSourceUrl = "/catalog/1/queryable/asynccontractsource/query";
-    private const string AsyncViewUrl = "/catalog/1/queryable/asynccontractsource/codelistview/query";
-    private const string GridViewUrl = "/catalog/1/queryable/contractsource/gridview/query";
-    private const string SummaryUrl = "/catalog/1/queryable/contractsummarysource/query";
-    private const string UnpagedUrl = "/catalog/1/queryable/unpagedcontractsource/query";
+    private const string SourceUrl = "/queryable/contractsource/query";
+    private const string AsyncSourceUrl = "/queryable/asynccontractsource/query";
+    private const string AsyncViewUrl = "/queryable/asynccontractsource/codelistview/query";
+    private const string GridViewUrl = "/queryable/contractsource/gridview/query";
+    private const string SummaryUrl = "/queryable/contractsummarysource/query";
+    private const string UnpagedUrl = "/queryable/unpagedcontractsource/query";
 
     public static TheoryData<string, string, int[]> Conditions() => new()
     {

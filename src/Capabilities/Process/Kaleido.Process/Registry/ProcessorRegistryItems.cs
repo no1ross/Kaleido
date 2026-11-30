@@ -157,7 +157,7 @@ internal sealed record ProcessorInputFieldDescriptor : ProcessorPropertyDescript
 
 /// <summary>
 /// A step input's lookup, as published in the registry: the input takes <see cref="Field"/> of
-/// one result of the query <see cref="Service"/>/<see cref="Source"/>[/<see cref="View"/>];
+/// one result of the query <see cref="ServiceName"/> at <see cref="ServiceVersion"/>/<see cref="Source"/>[/<see cref="View"/>];
 /// the inputs of a step with the same <see cref="Group"/> are filled from the same result.
 /// </summary>
 /// <remarks>
@@ -167,7 +167,10 @@ internal sealed record ProcessorInputFieldDescriptor : ProcessorPropertyDescript
 internal sealed record LookupMetadata
 {
     /// <summary>The service that publishes the query.</summary>
-    public required string Service { get; init; }
+    public required string ServiceName { get; init; }
+
+    /// <summary>The version of the service that publishes the query.</summary>
+    public required string ServiceVersion { get; init; }
 
     /// <summary>The query source's published name.</summary>
     public required string Source { get; init; }

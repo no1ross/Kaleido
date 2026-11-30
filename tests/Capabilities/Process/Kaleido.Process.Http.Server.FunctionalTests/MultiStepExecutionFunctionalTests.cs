@@ -24,7 +24,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.NotEqual(Guid.Empty, result.ProcessId);
         Assert.Empty(result.Steps);
         using var client = app.GetTestClient();
-        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
+        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(result.ProcessId, state.ProcessId);
         Assert.DoesNotContain(state.Steps, step => step.Status == StepExecutionStatus.Completed);
     }
@@ -126,13 +126,13 @@ public sealed class MultiStepExecutionFunctionalTests
         using var client = app.GetTestClient();
         using var seeded = await PostStepAsync(client, nameof(SeedStep));
         var processId = Assert.IsType<ProcessResult>(await seeded.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).ProcessId;
-        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
 
         using var invalid = await PostStepAsync(client, nameof(InputStep), processId, body: "{\"processStep\":{}}");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         var error = Assert.IsType<KaleidoErrorResponse>(await invalid.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(KaleidoErrorCodes.ArgumentError, Assert.Single(error.Errors).Code);
-        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(before.State, after.State);
         Assert.Equal(before.Steps, after.Steps);
         Assert.Equal(before.AvailableSteps, after.AvailableSteps);
@@ -153,7 +153,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.Equal(StepCandidateStatus.Satisfied, satisfied.CandidateStatus);
         Assert.Contains(satisfied.RuntimeMessages, message => message.Code == ProcessorErrorCodes.AlreadyProcessed);
         Assert.Equal(1, app.Services.GetRequiredService<SeedRuns>().Count);
-        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var state = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(state.Steps, step => step.StepName == nameof(SeedStep)).Status);
     }
 
@@ -164,7 +164,7 @@ public sealed class MultiStepExecutionFunctionalTests
         using var client = app.GetTestClient();
         using var seeded = await PostStepAsync(client, nameof(SeedStep));
         var processId = Assert.IsType<ProcessResult>(await seeded.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).ProcessId;
-        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
 
         using var blocked = await PostStepAsync(client, nameof(FirstStep), processId);
         Assert.Equal(HttpStatusCode.OK, blocked.StatusCode);
@@ -173,7 +173,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.Equal(StepCandidateStatus.Invalid, step.CandidateStatus);
         Assert.Equal(StepExecutionStatus.Pending, step.ExecutionStatus);
         Assert.Contains(step.RuntimeMessages, message => message.Code == ProcessorErrorCodes.DependencyNotSatisfied);
-        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(before.Steps, after.Steps);
         Assert.Equal(before.AvailableSteps, after.AvailableSteps);
     }
@@ -189,7 +189,7 @@ public sealed class MultiStepExecutionFunctionalTests
         using var seeded = await PostStepAsync(client, nameof(SeedStep));
         Assert.Equal(HttpStatusCode.OK, seeded.StatusCode);
         var processId = Assert.IsType<ProcessResult>(await seeded.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).ProcessId;
-        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
 
         using var timedOut = await PostStepAsync(client, nameof(TimedOutStep), processId);
         Assert.Equal(HttpStatusCode.OK, timedOut.StatusCode);
@@ -197,7 +197,7 @@ public sealed class MultiStepExecutionFunctionalTests
         var result = Assert.IsType<ProcessResult>(await timedOut.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel));
         var step = Assert.Single(result.Steps);
         Assert.Equal(StepExecutionStatus.Exception, step.ExecutionStatus);
-        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(before.State, after.State);
         Assert.Equal(before.AvailableSteps, after.AvailableSteps);
         Assert.Contains(after.Steps, item => item.StepName == nameof(TimedOutStep) && item.Status == StepExecutionStatus.Exception);
@@ -207,7 +207,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
         var retry = Assert.IsType<ProcessResult>(await retried.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(retry.Steps).ExecutionStatus);
-        var recovered = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var recovered = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Contains(recovered.Steps, item => item.StepName == nameof(TimedOutStep) && item.Status == StepExecutionStatus.Completed);
     }
 
@@ -222,13 +222,13 @@ public sealed class MultiStepExecutionFunctionalTests
         using var second = await PostStepAsync(client, nameof(RepeatableUntilStep), processId);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(Assert.IsType<ProcessResult>(await first.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).Steps).ExecutionStatus);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(Assert.IsType<ProcessResult>(await second.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).Steps).ExecutionStatus);
-        var open = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var open = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Contains(nameof(RepeatableUntilStep), open.AvailableSteps);
         Assert.Equal(2, app.Services.GetRequiredService<RepeatRuns>().Count);
 
         using var closed = await PostStepAsync(client, nameof(CloseRepeatStep), processId);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(Assert.IsType<ProcessResult>(await closed.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).Steps).ExecutionStatus);
-        var afterClose = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var afterClose = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.NotEqual(ProcessExecutionState.Complete, afterClose.State);
         Assert.DoesNotContain(nameof(RepeatableUntilStep), afterClose.AvailableSteps);
         Assert.Contains(nameof(RootStep), afterClose.AvailableSteps);
@@ -238,7 +238,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.Equal(StepExecutionStatus.Pending, closedStep.ExecutionStatus);
         Assert.Contains(closedStep.RuntimeMessages, message => message.Code == ProcessorErrorCodes.StepNotAvailable);
         Assert.Equal(2, app.Services.GetRequiredService<RepeatRuns>().Count);
-        var stored = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var stored = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(afterClose.State, stored.State);
         Assert.Equal(afterClose.AvailableSteps, stored.AvailableSteps);
     }
@@ -250,7 +250,7 @@ public sealed class MultiStepExecutionFunctionalTests
         using var client = app.GetTestClient();
         using var started = await PostStepAsync(client, nameof(SeedStep));
         var processId = Assert.IsType<ProcessResult>(await started.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel)).ProcessId;
-        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var before = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Contains(nameof(RootStep), before.AvailableSteps);
 
         using var completed = await PostStepAsync(client, nameof(FinishProcessStep), processId);
@@ -258,7 +258,7 @@ public sealed class MultiStepExecutionFunctionalTests
         var finished = Assert.IsType<ProcessResult>(await completed.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(ProcessExecutionState.Complete, finished.State);
         Assert.Empty(finished.AvailableSteps);
-        var stored = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var stored = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(ProcessExecutionState.Complete, stored.State);
         Assert.Empty(stored.AvailableSteps);
 
@@ -268,7 +268,7 @@ public sealed class MultiStepExecutionFunctionalTests
         var endedStep = Assert.Single(refused.Steps);
         Assert.Equal(StepExecutionStatus.Pending, endedStep.ExecutionStatus);
         Assert.Contains(endedStep.RuntimeMessages, message => message.Code == ProcessorErrorCodes.ProcessEnded);
-        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
+        var after = Assert.IsType<ProcessStateSnapshot>(await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{processId:D}", KaleidoJsonOptions.Options, Cancel));
         Assert.Equal(stored.State, after.State);
         Assert.Equal(stored.AvailableSteps, after.AvailableSteps);
     }
@@ -317,7 +317,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.Empty(executed.BusinessMessages);
         if (resume)
         {
-            var state = await client.GetFromJsonAsync<ProcessStateSnapshot>($"/execution/1/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, Cancel);
+            var state = await client.GetFromJsonAsync<ProcessStateSnapshot>($"/processes/{result.ProcessId:D}", KaleidoJsonOptions.Options, Cancel);
             var snapshot = Assert.IsType<ProcessStateSnapshot>(state);
             Assert.Contains(snapshot.Steps, step => step.StepName == nameof(SeedStep) && step.Status == StepExecutionStatus.Completed);
             Assert.Contains(snapshot.Steps, step => step.StepName == nameof(RootStep) && step.Status == StepExecutionStatus.Completed);
@@ -335,7 +335,7 @@ public sealed class MultiStepExecutionFunctionalTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, Cancel);
         Assert.Equal(ProcessorErrorCodes.ProcessNotFound, Assert.Single(Assert.IsType<KaleidoErrorResponse>(error).Errors).Code);
-        using var state = await client.GetAsync($"/execution/1/processes/{missing:D}", Cancel);
+        using var state = await client.GetAsync($"/processes/{missing:D}", Cancel);
         Assert.Equal(HttpStatusCode.NotFound, state.StatusCode);
     }
 
@@ -388,13 +388,13 @@ public sealed class MultiStepExecutionFunctionalTests
     private static async Task<HttpResponseMessage> PostAsync(WebApplication app, params ProcessStepRequest[] steps)
     {
         using var client = app.GetTestClient();
-        return await client.PostAsJsonAsync("/execution/1/processes/execute", new ExecuteProcessRequest { Steps = steps }, KaleidoJsonOptions.Options, Cancel);
+        return await client.PostAsJsonAsync("/processes/execute", new ExecuteProcessRequest { Steps = steps }, KaleidoJsonOptions.Options, Cancel);
     }
 
     private static async Task<HttpResponseMessage> PostStepAsync(HttpClient client, string name, Guid? processId = null,
         string body = "{\"processStep\":{}}", string contentType = "application/json")
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/execution/1/processes/steps/{name.ToLowerInvariant()}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/processes/steps/{name.ToLowerInvariant()}")
         {
             Content = new StringContent(body, System.Text.Encoding.UTF8, contentType),
         };

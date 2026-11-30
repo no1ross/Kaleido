@@ -230,7 +230,7 @@ internal sealed class StoreRegistrySource(
     private static IReadOnlyCollection<RegistryTransportRoute> TransportsOf(KaleidoRegistry registry, string service, string version) =>
         registry.Routes.FirstOrDefault(x => Is(x.ServiceName, x.ServiceVersion, service, version))?.Transports is { Count: > 0 } declared
             ? declared
-            : [new RegistryTransportRoute { Transport = "http", GatewayRoute = $"/{service}/{version}" }];
+            : [];
 
     private List<RegistryMissingService> Missing(List<(string ServiceName, string ServiceVersion)> versions, List<ProcessRegistryItem> processes)
     {
@@ -242,11 +242,11 @@ internal sealed class StoreRegistrySource(
         var lookups = processes
             .SelectMany(p => p.Steps ?? [])
             .SelectMany(s => s.Fields)
-            .Select(f => f.Lookup?.Service)
-            .OfType<string>()
-            .Where(service => !versions.Exists(v => SameName(v.ServiceName, service)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(service => new RegistryMissingService { ServiceName = service, Reason = "lookup" });
+            .Select(f => f.Lookup)
+            .OfType<ProcessFieldLookup>()
+            .Where(lookup => !versions.Exists(v => Is(v.ServiceName, v.ServiceVersion, lookup.ServiceName, lookup.ServiceVersion)))
+            .DistinctBy(lookup => $"{lookup.ServiceName.ToLowerInvariant()}/{lookup.ServiceVersion}", StringComparer.Ordinal)
+            .Select(lookup => new RegistryMissingService { ServiceName = lookup.ServiceName, ServiceVersion = lookup.ServiceVersion, Reason = "lookup" });
 
         return [.. expected.Concat(lookups)];
     }

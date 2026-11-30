@@ -26,11 +26,10 @@ internal sealed class KaleidoLocalRegistrySource(
         var http = local.Processes.Any(process => process.Bindings.Http.Count > 0 || process.Steps?.Any(step => step.Bindings.Http.Count > 0) == true)
             || local.Queryables.Any(query => query.Bindings.Http.Count > 0 || query.Views.Any(view => view.Bindings.Http.Count > 0));
         RegistryTransportRoute[] transports = http
-            ? [new RegistryTransportRoute { Transport = "http", GatewayRoute = KaleidoHttpRoutePrefix.Service(service.ServiceName, service.ServiceVersion) }]
+            ? [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }]
             : [];
-        RegistryServiceRoute[] routes = http
-            ? [new RegistryServiceRoute { ServiceName = service.ServiceName, ServiceVersion = service.ServiceVersion, Transports = transports }]
-            : [];
+        RegistryServiceRoute[] routes =
+            [new RegistryServiceRoute { ServiceName = service.ServiceName, ServiceVersion = service.ServiceVersion, Transports = transports }];
         var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { local.Processes, local.Queryables, Routes = routes }, KaleidoJsonOptions.Options))).ToLowerInvariant();
         var registry = local with { Routes = routes, Revision = revision, GeneratedAt = time.GetUtcNow() };

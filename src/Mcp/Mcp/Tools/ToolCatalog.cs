@@ -105,7 +105,9 @@ internal sealed record ToolLookup
 {
     public required string Group { get; init; }
 
-    public required string Service { get; init; }
+    public required string ServiceName { get; init; }
+
+    public required string ServiceVersion { get; init; }
 
     public required string Source { get; init; }
 

@@ -65,7 +65,7 @@ public sealed class ProcessIdempotencyEndpointFilterTests
     {
         var http = new DefaultHttpContext();
         http.Request.Method = "POST";
-        http.Request.Path = "/svc/1/processes/steps/start";
+        http.Request.Path = "/processes/steps/start";
 
         if (key is not null)
         {
@@ -315,13 +315,13 @@ public sealed class ProcessIdempotencyEndpointFilterTests
     {
         var http = new DefaultHttpContext();
         http.Request.Method = "POST";
-        http.Request.Path = "/svc/1/processes/execute";
+        http.Request.Path = "/processes/execute";
         http.Request.Headers[KaleidoIdempotencyHeaders.IdempotencyKey] = "k1";
         http.Request.Headers[KaleidoCorrelationHeaders.ProcessId] = "p-9";
 
         await CreateSut().InvokeAsync(new DefaultEndpointFilterInvocationContext(http), Endpoint);
 
-        Assert.Equal(Sha256("POST /svc/1/processes/execute\np-9\n"), Assert.Single(saved).RequestHash);
+        Assert.Equal(Sha256("POST /processes/execute\np-9\n"), Assert.Single(saved).RequestHash);
     }
 
     [Fact]
@@ -332,7 +332,7 @@ public sealed class ProcessIdempotencyEndpointFilterTests
         await CreateSut().InvokeAsync(Context("k1", body), Endpoint);
 
         Assert.Equal(
-            Sha256("POST /svc/1/processes/steps/start\n\n{ \"step\" : \"start\" }"),
+            Sha256("POST /processes/steps/start\n\n{ \"step\" : \"start\" }"),
             Assert.Single(saved).RequestHash);
     }
 
@@ -631,7 +631,7 @@ public sealed class ProcessIdempotencyEndpointFilterTests
         {
             Key = key,
             AdmissionId = Guid.NewGuid(),
-            RequestHash = Sha256("POST /svc/1/processes/steps/start\n\n" + JsonSerializer.Serialize(new { step = "start" }, KaleidoJsonOptions.Options)),
+            RequestHash = Sha256("POST /processes/steps/start\n\n" + JsonSerializer.Serialize(new { step = "start" }, KaleidoJsonOptions.Options)),
             State = IdempotencyState.InProgress,
             LeaseUntilUtc = leaseUntilUtc,
             ExpiresUtc = time.GetUtcNow().AddHours(1),

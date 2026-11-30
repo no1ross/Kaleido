@@ -2,7 +2,7 @@ using System.Net.Http.Json;
 
 namespace Kaleido.Queryable.Http.Client;
 
-// A service's queries resolve their published source and view routes from the unfiltered central registry.
+// Queries resolve published source and view bindings from the selected registry.
 internal sealed class KaleidoQueryableClient(
     string serviceName,
     string? serviceVersion,
@@ -25,11 +25,11 @@ internal sealed class KaleidoQueryableClient(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(view);
         ArgumentNullException.ThrowIfNull(request);
-        var (published, route) = await SourceAsync(source, cancellationToken);
+        var (published, target) = await SourceAsync(source, cancellationToken);
         var selected = published.Views.FirstOrDefault(x => string.Equals(x.Name, view, StringComparison.OrdinalIgnoreCase))
             ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                $"The central registry does not publish view '{view}' on source '{source}' in service '{serviceName}'.");
-        return await QueryAsync<TView>(QueryPath(selected.Bindings, route),
+                $"The Registry does not publish view '{view}' on source '{source}' in service '{serviceName}'.");
+        return await QueryAsync<TView>(QueryPath(selected.Bindings, target.Transport), target,
             $"Query of view '{view}' on source '{source}' in '{serviceName}'",
             new QueryApiRequest<TParameters>(request.ViewParameters, request.Query.ToApiBody()), cancellationToken);
     }
@@ -58,8 +58,8 @@ internal sealed class KaleidoQueryableClient(
     private async Task<QueryResult<TResult>> QuerySourceCoreAsync<TResult>(string source, object request, CancellationToken cancellationToken)
         where TResult : class
     {
-        var (published, route) = await SourceAsync(source, cancellationToken);
-        return await QueryAsync<TResult>(QueryPath(published.Bindings, route),
+        var (published, target) = await SourceAsync(source, cancellationToken);
+        return await QueryAsync<TResult>(QueryPath(published.Bindings, target.Transport), target,
             $"Query of source '{source}' in '{serviceName}'", request, cancellationToken);
     }
 
@@ -71,10 +71,10 @@ internal sealed class KaleidoQueryableClient(
         return operations.Length == 1
             ? QueryablePublishedHttpRoute.RequirePath(operations[0].Path, route.GatewayRoute)
             : throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                "The central registry does not publish one POST query operation for this capability.");
+                "The Registry does not publish one POST query operation for this capability.");
     }
 
-    private async Task<(QueryableRegistryItem Source, RegistryTransportRoute Route)> SourceAsync(string source, CancellationToken cancellationToken)
+    private async Task<(QueryableRegistryItem Source, KaleidoRegistryTarget Target)> SourceAsync(string source, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         var target = await targets.ResolveAsync(serviceName, serviceVersion, ["http"], cancellationToken);
@@ -83,19 +83,26 @@ internal sealed class KaleidoQueryableClient(
             && string.Equals(x.ServiceVersion, target.Service.ServiceVersion, StringComparison.Ordinal)
             && string.Equals(x.Name, source, StringComparison.OrdinalIgnoreCase));
         return published is not null
-            ? (published, target.Transport)
+            ? (published, target)
             : throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                $"The central registry does not publish source '{source}' on service '{serviceName}' version '{target.Service.ServiceVersion}'.");
+                $"The Registry does not publish source '{source}' on service '{serviceName}' version '{target.Service.ServiceVersion}'.");
     }
 
-    private async Task<QueryResult<TResult>> QueryAsync<TResult>(string url, string description, object body, CancellationToken cancellationToken)
+    private async Task<QueryResult<TResult>> QueryAsync<TResult>(string path, KaleidoRegistryTarget target, string description, object body, CancellationToken cancellationToken)
         where TResult : class
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, url.TrimStart('/'))
+        var relative = path.TrimStart('/');
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            target.Origin is { } origin ? new Uri(origin, relative) : new Uri(relative, UriKind.Relative))
         {
             Content = JsonContent.Create(body, body.GetType(), options: KaleidoJsonOptions.Options),
         };
-        request.Options.Set(KaleidoClientCallLoggingHandler.TargetService, serviceName);
+        request.Options.Set(KaleidoClientCallLoggingHandler.TargetService, target.Service.ServiceName);
+        if (target.Origin is null)
+        {
+            request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, target.Service.ServiceName);
+            request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceVersion, target.Service.ServiceVersion);
+        }
         if (inboundCaller.IsInboundRequest)
         {
             request.Options.Set(KaleidoCallContext.Key, KaleidoCallContext.ForCaller(inboundCaller.Principal, inboundCaller.Credential));

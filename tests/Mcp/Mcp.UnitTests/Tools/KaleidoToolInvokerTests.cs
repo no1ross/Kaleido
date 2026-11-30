@@ -137,6 +137,7 @@ public sealed class KaleidoToolInvokerTests
             .Returns((string service) => string.Equals(service, "clinic", StringComparison.OrdinalIgnoreCase)
                 ? clinicQueries.Object
                 : throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable, $"Service '{service}' is not published."));
+        queryables.Setup(x => x.GetClient("clinic", "1")).Returns(clinicQueries.Object);
 
         clinicQueries.Setup(x => x.QuerySourceAsync<JsonObject, JsonObject>(It.IsAny<string>(), It.IsAny<QueryRequest<JsonObject>>(), It.IsAny<CancellationToken>()))
             .Callback((string source, QueryRequest<JsonObject> request, CancellationToken _) => queries.Add((source, null, request)))
@@ -964,7 +965,8 @@ public sealed class KaleidoToolInvokerTests
             new ToolLookup
             {
                 Group = "patient",
-                Service = "clinic",
+                ServiceName = "clinic",
+                ServiceVersion = "1",
                 Source = "Patient",
                 QueryTool = "clinic_patient",
                 Inputs = [("patientId", "PatientId")],
@@ -1076,7 +1078,8 @@ public sealed class KaleidoToolInvokerTests
             new ToolLookup
             {
                 Group = "patient",
-                Service = "clinic",
+                ServiceName = "clinic",
+                ServiceVersion = "1",
                 Source = "Patient",
                 QueryTool = "clinic_patient",
                 QueryTitle = "Patient Search",
@@ -3052,9 +3055,9 @@ public sealed class KaleidoToolInvokerTests
         Listed = false,
         Lookups =
         [
-            new ToolLookup { Group = "order", Service = "radiology", Source = "Order", View = "OpenOrders", Inputs = [("orderId", "Id")] },
-            new ToolLookup { Group = "room", Service = "radiology", Source = "Room", QueryTool = "radiology_rooms", Inputs = [("roomId", "Id")] },
-            new ToolLookup { Group = "patient", Service = "clinic", Source = "Patient", QueryTool = "clinic_patient", Inputs = [("patientId", "Id")] }
+            new ToolLookup { Group = "order", ServiceName = "radiology", ServiceVersion = "1", Source = "Order", View = "OpenOrders", Inputs = [("orderId", "Id")] },
+            new ToolLookup { Group = "room", ServiceName = "radiology", ServiceVersion = "1", Source = "Room", QueryTool = "radiology_rooms", Inputs = [("roomId", "Id")] },
+            new ToolLookup { Group = "patient", ServiceName = "clinic", ServiceVersion = "1", Source = "Patient", QueryTool = "clinic_patient", Inputs = [("patientId", "Id")] }
         ]
     };
 
@@ -3079,8 +3082,8 @@ public sealed class KaleidoToolInvokerTests
         Assert.Equal(false, scan?["hints"]?["idempotent"]?.GetValue<bool>());
 
         var lookups = scan?["lookups"]?.AsArray() ?? [];
-        Assert.Equal("These come from OpenOrders on radiology, which you cannot search: ask the user.", lookups[0]?["note"]?.GetValue<string>());
-        Assert.Equal("These come from Room on radiology, which you cannot search: ask the user.", lookups[1]?["note"]?.GetValue<string>());
+        Assert.Equal("These come from OpenOrders on radiology version 1, which you cannot search: ask the user.", lookups[0]?["note"]?.GetValue<string>());
+        Assert.Equal("These come from Room on radiology version 1, which you cannot search: ask the user.", lookups[1]?["note"]?.GetValue<string>());
         Assert.Equal("Id", lookups[1]?["fills"]?["roomId"]?.GetValue<string>());
         Assert.Equal("clinic_patient", lookups[2]?["search"]?["tool"]?.GetValue<string>());
         Assert.Null(lookups[2]?["search"]?["show"]);
@@ -3424,8 +3427,8 @@ public sealed class KaleidoToolInvokerTests
         IsInitial = true,
         Lookups =
         [
-            new ToolLookup { Group = "room", Service = "clinic", Source = "Room", View = "FreeRooms", QueryTool = "clinic_rooms", Inputs = [("roomId", "RoomId")] },
-            new ToolLookup { Group = "ward", Service = "clinic", Source = "Ward", Inputs = [("wardId", "WardId"), ("isInNetwork", "IsInNetwork"), ("isOpen", "IsOpen"), ("is", "Is")] }
+            new ToolLookup { Group = "room", ServiceName = "clinic", ServiceVersion = "1", Source = "Room", View = "FreeRooms", QueryTool = "clinic_rooms", Inputs = [("roomId", "RoomId")] },
+            new ToolLookup { Group = "ward", ServiceName = "clinic", ServiceVersion = "1", Source = "Ward", Inputs = [("wardId", "WardId"), ("isInNetwork", "IsInNetwork"), ("isOpen", "IsOpen"), ("is", "Is")] }
         ]
     };
 

@@ -12,7 +12,7 @@ public sealed record QueryApiRequest(
     QueryApiBody? Query = null);
 
 /// <summary>
-/// The body of a query endpoint (<c>POST /{service}/{version}/queryable/{source}[/{view}]/query</c>):
+/// The body of a query endpoint (<c>POST /queryable/{source}[/{view}]/query</c>):
 /// the source's or view's parameters plus an optional query, <c>{"parameters":{…},"query":{…}}</c>.
 /// </summary>
 /// <typeparam name="TParameters">

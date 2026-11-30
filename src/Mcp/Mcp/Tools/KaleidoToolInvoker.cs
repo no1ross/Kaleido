@@ -1465,8 +1465,6 @@ internal sealed partial class KaleidoToolInvoker(
     private IKaleidoProcessorClient Processor(string service, string? version = null) =>
         version is { Length: > 0 } ? processors.GetClient(service, version) : processors.GetClient(service);
 
-    private IKaleidoQueryableClient Queryable(string service) => queryables.GetClient(service);
-
     private IKaleidoQueryableClient Queryable(KaleidoTool tool) =>
         tool.ServiceVersion is { Length: > 0 } version
             ? queryables.GetClient(tool.Service, version)
