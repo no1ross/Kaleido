@@ -3,6 +3,7 @@
 The graph below states the direct project references in the current #585 solution. An arrow points **from a project to a project it references**; direct owner dependencies remain when they define a published contract or an intentional package bundle:
 
 ```text
+Kaleido.Contracts (no runtime project dependencies; Registry V1 data definitions)
 Kaleido.Registry ──► Kaleido (Core)
 Kaleido.Eventing ──► Kaleido
 Kaleido.Process ──► Kaleido, Kaleido.Eventing, Kaleido.Registry

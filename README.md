@@ -288,6 +288,7 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | Package | Purpose |
 | --- | --- |
 | [`Kaleido`](src/Core/Kaleido) | Foundation: identity, metadata, correlation and builder |
+| [`Kaleido.Contracts`](src/Core/Kaleido.Contracts) | Dependency-free public Registry V1 data definitions; live publishers still use the earlier preview contract |
 | [`Kaleido.Eventing`](src/Events/Kaleido.Eventing) | Generic event writer, redaction, outbox store and relay |
 | [`Kaleido.Process`](src/Capabilities/Process/Kaleido.Process) / [`Kaleido.Process.Http`](src/Capabilities/Process/Kaleido.Process.Http) | Local Process runtime/Registry projection; service-local HTTP wire/bindings |
 | [`Kaleido.Queryable`](src/Capabilities/Queryable/Kaleido.Queryable) | Query source/view registration and execution |

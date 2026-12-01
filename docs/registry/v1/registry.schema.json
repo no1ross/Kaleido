@@ -1,0 +1,472 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Checks the shape of Registry V1 descriptions. Type-appropriate rules, consistent bounds, reference integrity and truthful enforcement are separate semantic publication requirements; this is not a Process/Queryable input validator.",
+  "title": "Kaleido Registry V1 contract (draft)",
+  "description": "The Registry describes published capabilities, not the next steps or questions of a running process. Other entry points are available through $defs.",
+  "$ref": "#/$defs/RegistryDocument",
+  "$defs": {
+    "Contract": {
+      "type": "object",
+      "description": "Identity of this Registry protocol, independently of package, service and snapshot versions.",
+      "properties": { "name": { "const": "kaleido-registry" }, "version": { "const": "1.0" } },
+      "required": ["name", "version"]
+    },
+    "ServiceReference": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+      },
+      "required": ["name", "version"]
+    },
+    "MissingServiceReference": {
+      "type": "object",
+      "description": "A configured expectation can name any version; a missing lookup always identifies its exact version.",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+      },
+      "required": ["name"]
+    },
+    "Snapshot": {
+      "type": "object",
+      "description": "Generation time, opaque revision and completeness of a Registry view, not a service version.",
+      "properties": {
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "revision": { "type": "string" },
+        "partial": { "type": "boolean" }
+      },
+      "required": ["generatedAt", "partial"]
+    },
+    "Availability": {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["notReported", "available", "degraded", "unknown", "unavailable"] }
+      },
+      "required": ["status"]
+    },
+    "ServiceDefinition": {
+      "type": "object",
+      "description": "Capabilities owned by one logical service version.",
+      "properties": {
+        "id": { "$ref": "#/$defs/ServiceReference" },
+        "availability": { "$ref": "#/$defs/Availability" },
+        "processes": { "type": "array", "items": { "$ref": "#/$defs/ProcessDefinition" } },
+        "queryables": { "type": "array", "items": { "$ref": "#/$defs/QueryableDefinition" } }
+      },
+      "required": ["id", "availability", "processes", "queryables"]
+    },
+    "RouteDefinition": {
+      "type": "object",
+      "description": "Transport routes associated with a logical service version; contains no physical destination.",
+      "properties": {
+        "service": { "$ref": "#/$defs/ServiceReference" },
+        "transports": { "type": "array", "items": { "$ref": "#/$defs/TransportRoute" } }
+      },
+      "required": ["service", "transports"]
+    },
+    "TransportRoute": {
+      "type": "object",
+      "properties": {
+        "transport": { "const": "http" },
+        "http": { "$ref": "#/$defs/HttpRoute" }
+      },
+      "required": ["transport", "http"]
+    },
+    "HttpRoute": {
+      "type": "object",
+      "description": "Service-local routing root; no origin, deployment identity or version prefix.",
+      "properties": { "basePath": { "const": "/" } },
+      "required": ["basePath"]
+    },
+    "Binding": {
+      "type": "object",
+      "description": "One capability operation and the installed transport that exposes it.",
+      "properties": {
+        "transport": { "const": "http" },
+        "operation": { "enum": ["execute", "query", "state"] },
+        "http": { "$ref": "#/$defs/HttpBinding" }
+      },
+      "required": ["transport", "operation", "http"]
+    },
+    "HttpBinding": {
+      "type": "object",
+      "properties": {
+        "method": { "enum": ["GET", "POST"] },
+        "path": { "type": "string", "pattern": "^/(processes|queryable)/" }
+      },
+      "required": ["method", "path"]
+    },
+    "StepAvailability": {
+      "type": "object",
+      "description": "Static relationships by step ID, never instance-specific next-step decisions.",
+      "properties": {
+        "dependsOn": { "type": "array", "items": { "type": "string" } },
+        "availableAfter": { "type": "array", "items": { "type": "string" } },
+        "availableUntil": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["dependsOn", "availableAfter", "availableUntil"]
+    },
+    "StepBehavior": {
+      "type": "object",
+      "properties": {
+        "purpose": { "enum": ["operation", "information"] },
+        "repeatable": { "type": "boolean" },
+        "destructive": { "type": "boolean" },
+        "external": { "type": "boolean" },
+        "requiresConfirmation": { "type": "boolean" }
+      },
+      "required": ["purpose", "repeatable", "destructive", "external", "requiresConfirmation"]
+    },
+    "ProcessDefinition": {
+      "type": "object",
+      "description": "Possible steps and their static relationships, not the progress of a process instance.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string" },
+        "description": { "type": "string" },
+        "entryPoint": { "type": "boolean" },
+        "initialSteps": { "type": "array", "items": { "type": "string" } },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/StepDefinition" } },
+        "bindings": { "type": "array", "items": { "$ref": "#/$defs/Binding" } }
+      },
+      "required": ["id", "initialSteps", "steps", "bindings"]
+    },
+    "StepDefinition": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string" },
+        "description": { "type": "string" },
+        "availability": { "$ref": "#/$defs/StepAvailability" },
+        "behavior": { "$ref": "#/$defs/StepBehavior" },
+        "access": { "$ref": "#/$defs/Access" },
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/ValueDefinition" } },
+        "result": { "$ref": "#/$defs/ValueDefinition" },
+        "bindings": { "type": "array", "items": { "$ref": "#/$defs/Binding" } }
+      },
+      "required": ["id", "availability", "behavior", "inputs", "bindings"]
+    },
+    "Presence": {
+      "type": "object",
+      "description": "Property presence and explicit nullability are independent decisions.",
+      "properties": { "required": { "type": "boolean" }, "nullable": { "type": "boolean" } },
+      "required": ["required", "nullable"]
+    },
+    "AllowedValue": {
+      "type": "object",
+      "description": "A supported scalar choice. Kind determines which one value property is present; presentation fields do not determine the accepted value.",
+      "properties": {
+        "kind": { "enum": ["string", "integer", "number", "boolean", "null"] },
+        "stringValue": { "type": "string" },
+        "numericValue": { "type": "number" },
+        "booleanValue": { "type": "boolean" },
+        "id": { "type": "string" },
+        "displayName": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["kind"],
+      "oneOf": [
+        { "properties": { "kind": { "const": "string" } }, "required": ["stringValue"], "not": { "anyOf": [{ "required": ["numericValue"] }, { "required": ["booleanValue"] }] } },
+        { "properties": { "kind": { "const": "integer" }, "numericValue": { "type": "integer" } }, "required": ["numericValue"], "not": { "anyOf": [{ "required": ["stringValue"] }, { "required": ["booleanValue"] }] } },
+        { "properties": { "kind": { "const": "number" } }, "required": ["numericValue"], "not": { "anyOf": [{ "required": ["stringValue"] }, { "required": ["booleanValue"] }] } },
+        { "properties": { "kind": { "const": "boolean" } }, "required": ["booleanValue"], "not": { "anyOf": [{ "required": ["stringValue"] }, { "required": ["numericValue"] }] } },
+        { "properties": { "kind": { "const": "null" } }, "not": { "anyOf": [{ "required": ["stringValue"] }, { "required": ["numericValue"] }, { "required": ["booleanValue"] }] } }
+      ]
+    },
+    "ValueSchema": {
+      "type": "object",
+      "description": "A Registry value description, not arbitrary JSON Schema. This shape check does not reject type-inappropriate constraints or contradictory bounds; publication must check those semantics before claiming V1.",
+      "properties": {
+        "type": { "enum": ["string", "boolean", "integer", "number", "array", "object"] },
+        "nullable": { "type": "boolean", "description": "Nullability of a nested array item or map value; a named property uses Presence.nullable." },
+        "format": { "type": "string" },
+        "minLength": { "type": "integer", "minimum": 0, "description": "Inclusive Unicode-character count for type string only." },
+        "maxLength": { "type": "integer", "minimum": 0, "description": "Inclusive Unicode-character count for type string only." },
+        "pattern": { "type": "string", "description": "Portable text pattern for type string only; not implicitly anchored." },
+        "minimum": { "type": "number", "description": "Inclusive bound for type integer or number only." },
+        "maximum": { "type": "number", "description": "Inclusive bound for type integer or number only." },
+        "exclusiveMinimum": { "type": "number", "description": "Exclusive bound for type integer or number only." },
+        "exclusiveMaximum": { "type": "number", "description": "Exclusive bound for type integer or number only." },
+        "minItems": { "type": "integer", "minimum": 0, "description": "Inclusive element count for type array only." },
+        "maxItems": { "type": "integer", "minimum": 0, "description": "Inclusive element count for type array only." },
+        "items": { "$ref": "#/$defs/ValueSchema" },
+        "properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/ValueDefinition" }, "description": "Named object fields; each map key must equal its nested value ID." },
+        "additionalProperties": { "$ref": "#/$defs/ValueSchema", "description": "Schema of each string-keyed map value; not an unknown-field rejection rule." },
+        "allowedValues": { "type": "array", "items": { "$ref": "#/$defs/AllowedValue" }, "description": "Accepted scalar choices whose kinds must match the value type." },
+        "deniedValues": { "type": "array", "items": { "$ref": "#/$defs/AllowedValue" }, "description": "Refused scalar choices; denial takes precedence over an allowed choice." }
+      },
+      "required": ["type"],
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "array" } } }, "then": { "required": ["items"] } },
+        { "if": { "properties": { "type": { "const": "object" } } }, "then": { "anyOf": [{ "required": ["properties"] }, { "required": ["additionalProperties"] }] } }
+      ]
+    },
+    "Classification": {
+      "type": "object",
+      "properties": { "namespace": { "type": "string" }, "code": { "type": "string" } },
+      "required": ["namespace", "code"]
+    },
+    "Notice": {
+      "type": "object",
+      "properties": { "code": { "type": "string" }, "message": { "type": "string" } },
+      "required": ["code", "message"]
+    },
+    "Lookup": {
+      "type": "object",
+      "description": "A pinned queryable result field supplying an input; the caller chooses the result.",
+      "properties": {
+        "service": { "$ref": "#/$defs/ServiceReference" },
+        "queryable": { "type": "string", "minLength": 1 },
+        "view": { "type": "string" },
+        "valueField": { "type": "string", "minLength": 1 },
+        "displayFields": { "type": "array", "items": { "type": "string" } },
+        "group": { "type": "string", "minLength": 1 }
+      },
+      "required": ["service", "queryable", "valueField", "group"]
+    },
+    "ValueSource": {
+      "type": "object",
+      "properties": { "kind": { "const": "lookup" }, "lookup": { "$ref": "#/$defs/Lookup" } },
+      "required": ["kind", "lookup"]
+    },
+    "FilterCapability": {
+      "type": "object",
+      "properties": { "operators": { "type": "array", "items": { "enum": ["equals", "notEquals", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual", "contains", "notContains", "startsWith", "endsWith", "in", "notIn", "between", "notBetween", "isNull", "isNotNull", "isTrue", "isFalse"] } } },
+      "required": ["operators"]
+    },
+    "SearchCapability": {
+      "type": "object",
+      "properties": { "priority": { "type": "integer" }, "match": { "enum": ["exact", "startsWith", "endsWith", "contains"] } },
+      "required": ["priority", "match"]
+    },
+    "SortCapability": {
+      "type": "object",
+      "properties": { "directions": { "type": "array", "items": { "enum": ["ascending", "descending"] } } },
+      "required": ["directions"]
+    },
+    "FieldCapabilities": {
+      "type": "object",
+      "properties": {
+        "filter": { "$ref": "#/$defs/FilterCapability" },
+        "search": { "$ref": "#/$defs/SearchCapability" },
+        "sort": { "$ref": "#/$defs/SortCapability" }
+      }
+    },
+    "ValueDefinition": {
+      "type": "object",
+      "description": "Named input, technical output, query field or object property; not an execution result.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string" },
+        "description": { "type": "string" },
+        "prompt": { "type": "string" },
+        "presence": { "$ref": "#/$defs/Presence" },
+        "schema": { "$ref": "#/$defs/ValueSchema" },
+        "valueSource": { "$ref": "#/$defs/ValueSource" },
+        "notice": { "$ref": "#/$defs/Notice" },
+        "capabilities": { "$ref": "#/$defs/FieldCapabilities" },
+        "classifications": { "type": "array", "items": { "$ref": "#/$defs/Classification" } }
+      },
+      "required": ["id", "presence", "schema"]
+    },
+    "AccessRequirement": {
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["role", "policy-reference"] },
+        "namespace": { "type": "string" },
+        "values": { "type": "array", "items": { "type": "string" } },
+        "match": { "enum": ["any", "all"] }
+      },
+      "required": ["type", "values", "match"],
+      "if": { "properties": { "type": { "const": "policy-reference" } }, "required": ["type"] },
+      "then": { "required": ["namespace"] }
+    },
+    "Access": {
+      "type": "object",
+      "description": "Discovery guidance; the destination service still makes the access decision.",
+      "properties": {
+        "mode": { "enum": ["unspecified", "anonymous", "authenticated", "restricted"] },
+        "requirements": { "type": "array", "items": { "$ref": "#/$defs/AccessRequirement" } }
+      },
+      "required": ["mode"]
+    },
+    "SortDefinition": {
+      "type": "object",
+      "properties": { "field": { "type": "string" }, "direction": { "enum": ["ascending", "descending"] } },
+      "required": ["field", "direction"]
+    },
+    "Paging": {
+      "type": "object",
+      "properties": {
+        "defaultPageSize": { "type": "integer", "minimum": 1 },
+        "maximumPageSize": { "type": "integer", "minimum": 1 },
+        "defaultSort": { "type": "array", "items": { "$ref": "#/$defs/SortDefinition" } }
+      },
+      "required": ["defaultPageSize", "maximumPageSize"]
+    },
+    "QueryResult": {
+      "type": "object",
+      "properties": { "kind": { "const": "collection" }, "itemSchema": { "$ref": "#/$defs/ValueSchema" } },
+      "required": ["kind", "itemSchema"]
+    },
+    "QueryableView": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string" },
+        "description": { "type": "string" },
+        "access": { "$ref": "#/$defs/Access" },
+        "parameters": { "type": "array", "items": { "$ref": "#/$defs/ValueDefinition" } },
+        "result": { "$ref": "#/$defs/QueryResult" },
+        "paging": { "$ref": "#/$defs/Paging" },
+        "bindings": { "type": "array", "items": { "$ref": "#/$defs/Binding" } }
+      },
+      "required": ["id", "parameters", "result", "bindings"]
+    },
+    "QueryableDefinition": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string" },
+        "description": { "type": "string" },
+        "dataSourceDescription": { "type": "string" },
+        "access": { "$ref": "#/$defs/Access" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/ValueDefinition" } },
+        "parameters": { "type": "array", "items": { "$ref": "#/$defs/ValueDefinition" } },
+        "result": { "$ref": "#/$defs/QueryResult" },
+        "paging": { "$ref": "#/$defs/Paging" },
+        "views": { "type": "array", "items": { "$ref": "#/$defs/QueryableView" } },
+        "bindings": { "type": "array", "items": { "$ref": "#/$defs/Binding" } }
+      },
+      "required": ["id", "fields", "parameters", "views", "bindings"]
+    },
+    "RegistryError": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "source": { "type": "string" },
+        "message": { "type": "string" }
+      },
+      "required": ["code", "source"]
+    },
+    "MissingService": {
+      "type": "object",
+      "properties": {
+        "service": { "$ref": "#/$defs/MissingServiceReference" },
+        "reason": { "enum": ["expected", "lookup"] },
+        "message": { "type": "string" }
+      },
+      "required": ["service", "reason"],
+      "if": { "properties": { "reason": { "const": "lookup" } }, "required": ["reason"] },
+      "then": { "properties": { "service": { "required": ["version"] } } }
+    },
+    "Diagnostics": {
+      "type": "object",
+      "properties": {
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/RegistryError" } },
+        "missingServices": { "type": "array", "items": { "$ref": "#/$defs/MissingService" } }
+      },
+      "required": ["errors", "missingServices"]
+    },
+    "RegistryDocument": {
+      "type": "object",
+      "properties": {
+        "contract": { "$ref": "#/$defs/Contract" },
+        "snapshot": { "$ref": "#/$defs/Snapshot" },
+        "services": { "type": "array", "items": { "$ref": "#/$defs/ServiceDefinition" } },
+        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } },
+        "diagnostics": { "$ref": "#/$defs/Diagnostics" }
+      },
+      "required": ["contract", "snapshot", "services", "routing", "diagnostics"]
+    },
+    "RegistryRegistration": {
+      "type": "object",
+      "properties": {
+        "contract": { "$ref": "#/$defs/Contract" },
+        "service": { "$ref": "#/$defs/ServiceReference" },
+        "buildVersion": { "type": "string", "minLength": 1 },
+        "instanceId": { "type": "string", "format": "uuid" },
+        "processes": { "type": "array", "items": { "$ref": "#/$defs/ProcessDefinition" } },
+        "queryables": { "type": "array", "items": { "$ref": "#/$defs/QueryableDefinition" } },
+        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } }
+      },
+      "required": ["contract", "service", "buildVersion", "instanceId", "processes", "queryables", "routing"]
+    },
+    "RegistryHeartbeat": {
+      "type": "object",
+      "properties": { "contract": { "$ref": "#/$defs/Contract" }, "healthy": { "type": "boolean" } },
+      "required": ["contract", "healthy"]
+    },
+    "RegistryLease": {
+      "type": "object",
+      "properties": {
+        "contract": { "$ref": "#/$defs/Contract" },
+        "instanceId": { "type": "string", "format": "uuid" },
+        "heartbeatIntervalMilliseconds": { "type": "integer", "minimum": 1 },
+        "leaseUntilUtc": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contract", "instanceId", "heartbeatIntervalMilliseconds", "leaseUntilUtc"]
+    },
+    "RegistryInstanceStatus": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "format": "uuid" },
+        "state": { "enum": ["ready", "notReady", "unknown"] },
+        "lastHeartbeatUtc": { "type": "string", "format": "date-time" }
+      },
+      "required": ["instanceId", "state", "lastHeartbeatUtc"]
+    },
+    "RegistryServiceStatus": {
+      "type": "object",
+      "properties": {
+        "service": { "$ref": "#/$defs/ServiceReference" },
+        "isCurrent": { "type": "boolean" },
+        "availability": { "$ref": "#/$defs/Availability" },
+        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } },
+        "readyInstances": { "type": "integer", "minimum": 0 },
+        "unknownInstances": { "type": "integer", "minimum": 0 },
+        "instances": { "type": "array", "items": { "$ref": "#/$defs/RegistryInstanceStatus" } }
+      },
+      "required": ["service", "availability"]
+    },
+    "RegistryStatusDocument": {
+      "type": "object",
+      "properties": {
+        "contract": { "$ref": "#/$defs/Contract" },
+        "snapshot": { "$ref": "#/$defs/Snapshot" },
+        "services": { "type": "array", "items": { "$ref": "#/$defs/RegistryServiceStatus" } }
+      },
+      "required": ["contract", "snapshot", "services"]
+    },
+    "RegistryServiceAvailability": {
+      "type": "object",
+      "properties": {
+        "service": { "$ref": "#/$defs/ServiceReference" },
+        "isCurrent": { "type": "boolean" },
+        "availability": { "$ref": "#/$defs/Availability" },
+        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } }
+      },
+      "required": ["service", "availability"]
+    },
+    "RegistryAvailabilityDocument": {
+      "type": "object",
+      "properties": {
+        "contract": { "$ref": "#/$defs/Contract" },
+        "snapshot": { "$ref": "#/$defs/Snapshot" },
+        "availabilityIntervalMilliseconds": { "type": "integer", "minimum": 1 },
+        "capabilitiesRevision": { "type": "string" },
+        "services": { "type": "array", "items": { "$ref": "#/$defs/RegistryServiceAvailability" } }
+      },
+      "required": ["contract", "snapshot", "availabilityIntervalMilliseconds", "services"]
+    },
+    "RegistryErrorResponse": {
+      "type": "object",
+      "properties": {
+        "contract": { "$ref": "#/$defs/Contract" },
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/RegistryError" } }
+      },
+      "required": ["contract", "errors"]
+    }
+  }
+}

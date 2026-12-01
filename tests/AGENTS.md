@@ -4,6 +4,7 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 
 | Test project | Tests code in |
 | --- | --- |
+| `Kaleido.Contracts.IntegrationTests` | Registry V1 document schema, public model and fixture conformance; no POCO getter tests or runtime validation |
 | `Kaleido.UnitTests` | `src/Core/Kaleido` foundation only; do not reference Process, Queryable or Eventing |
 | `Kaleido.Eventing.UnitTests` | `src/Events/Kaleido.Eventing` generic event writer, outbox, relay and redaction |
 | `Kaleido.Eventing.FunctionalTests` | Real hosts composing event redaction, outbox and relay with capabilities |

@@ -55,6 +55,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # The release set (#436): every shipped package, by id. Adding a package means adding it here.
 $libraries = @(
     "Kaleido",
+    "Kaleido.Contracts",
     "Kaleido.Eventing",
     "Kaleido.Server",
     "Kaleido.Http",
@@ -165,6 +166,11 @@ foreach ($package in $packed) {
     if ("$($metadata.readme)" -ne "README.md") { $failures.Add("$id does not declare README.md as its readme") }
     if ("$($metadata.projectUrl)" -ne $repositoryUrl) { $failures.Add("$id has project url '$($metadata.projectUrl)', not $repositoryUrl") }
     if ("$($metadata.repository.url)" -ne $repositoryUrl -or -not "$($metadata.repository.commit)") { $failures.Add("$id does not declare its repository ($repositoryUrl) and commit") }
+
+    if ($id -eq "Kaleido.Contracts") {
+        $consumerDependencies = @(@($metadata.dependencies.group.dependency) + @($metadata.dependencies.dependency) | Where-Object { $_ -and "$($_.id)" })
+        if ($consumerDependencies.Count -gt 0) { $failures.Add("Kaleido.Contracts must have zero consumer dependencies") }
+    }
 
     # The packages move together (#431): every dependency on a sibling is exactly this version.
     foreach ($dependency in @($metadata.dependencies.group.dependency) + @($metadata.dependencies.dependency) | Where-Object { $_ -and "$($_.id)" -like "Kaleido*" }) {

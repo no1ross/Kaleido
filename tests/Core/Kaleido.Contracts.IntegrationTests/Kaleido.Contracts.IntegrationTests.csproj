@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<PackageReference Include="JsonSchema.Net" />
+		<ProjectReference Include="..\..\..\src\Core\Kaleido.Contracts\Kaleido.Contracts.csproj" />
+		<None Include="..\..\..\docs\registry\v1\*.json" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+</Project>

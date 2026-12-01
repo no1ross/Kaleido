@@ -1,0 +1,188 @@
+{
+  "contract": { "name": "kaleido-registry", "version": "1.0" },
+  "snapshot": { "generatedAt": "2026-11-30T12:00:00+00:00", "revision": "priorauth-example", "partial": false },
+  "services": [
+    {
+      "id": { "name": "intake", "version": "1" },
+      "availability": { "status": "notReported" },
+      "processes": [
+        {
+          "id": "intake", "displayName": "Prior authorization intake", "entryPoint": true,
+          "initialSteps": ["StartIntakeStep"],
+          "steps": [
+            {
+              "id": "StartIntakeStep", "displayName": "Start intake", "description": "Starts a new intake process.",
+              "availability": { "dependsOn": [], "availableAfter": [], "availableUntil": [] },
+              "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
+              "access": { "mode": "authenticated", "requirements": [] },
+              "inputs": [],
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/startintakestep" } }]
+            },
+            {
+              "id": "ValidateMemberStep", "displayName": "Validate member", "description": "Checks the selected member and coverage before capture.",
+              "availability": { "dependsOn": [], "availableAfter": ["StartIntakeStep"], "availableUntil": [] },
+              "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
+              "access": { "mode": "authenticated", "requirements": [] },
+              "inputs": [],
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/validatememberstep" } }]
+            },
+            {
+              "id": "CaptureMemberStep", "displayName": "Intake - Capture Member",
+              "description": "Records member information against the intake session for auditing and correlation.",
+              "availability": { "dependsOn": [], "availableAfter": ["ValidateMemberStep"], "availableUntil": [] },
+              "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
+              "access": { "mode": "authenticated", "requirements": [] },
+              "inputs": [
+                {
+                  "id": "MemberId", "displayName": "Member", "prompt": "What is the member's ID, name and date of birth?",
+                  "description": "The validated member from Member Search.",
+                  "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                  "valueSource": { "kind": "lookup", "lookup": {
+                    "service": { "name": "member", "version": "1" },
+                    "queryable": "MemberQueryContextSource", "view": "MemberSearchViewSource",
+                    "valueField": "MemberId", "displayFields": ["DisplayName", "DateOfBirth"], "group": "selected-member"
+                  } },
+                  "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+                },
+                {
+                  "id": "MemberEnrollmentId", "description": "Plan enrollment from the same member search result.",
+                  "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                  "valueSource": { "kind": "lookup", "lookup": {
+                    "service": { "name": "member", "version": "1" },
+                    "queryable": "MemberQueryContextSource", "view": "MemberSearchViewSource",
+                    "valueField": "MemberEnrollmentId", "displayFields": ["DisplayName", "DateOfBirth"], "group": "selected-member"
+                  } }, "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+                },
+                {
+                  "id": "DateOfService", "displayName": "Date of service", "prompt": "What is the date of service?",
+                  "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "date", "allowedValues": [], "deniedValues": [] },
+                  "classifications": []
+                }
+              ],
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/capturememberstep" } }]
+            }
+          ],
+          "bindings": [{ "transport": "http", "operation": "state", "http": { "method": "GET", "path": "/processes/{processId}" } }]
+        }
+      ], "queryables": []
+    },
+    {
+      "id": { "name": "member", "version": "1" },
+      "availability": { "status": "notReported" }, "processes": [],
+      "queryables": [
+        {
+          "id": "MemberQueryContextSource", "displayName": "Member search", "description": "Search member enrollment records.",
+          "access": { "mode": "authenticated", "requirements": [] },
+          "fields": [
+            {
+              "id": "DisplayName", "presence": { "required": false, "nullable": false },
+              "schema": { "type": "string", "allowedValues": [], "deniedValues": [] },
+              "capabilities": { "search": { "priority": 1, "match": "contains" }, "sort": { "directions": ["ascending", "descending"] } },
+              "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+            }
+          ],
+          "parameters": [],
+          "result": { "kind": "collection", "itemSchema": { "type": "object", "properties": {
+            "MemberId": {
+              "id": "MemberId", "presence": { "required": true, "nullable": false },
+              "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+              "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+            },
+            "MemberEnrollmentId": {
+              "id": "MemberEnrollmentId", "presence": { "required": true, "nullable": false },
+              "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+              "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+            },
+            "DisplayName": {
+              "id": "DisplayName", "presence": { "required": true, "nullable": false },
+              "schema": { "type": "string", "allowedValues": [], "deniedValues": [] },
+              "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+            },
+            "DateOfBirth": {
+              "id": "DateOfBirth", "presence": { "required": true, "nullable": false },
+              "schema": { "type": "string", "format": "date", "allowedValues": [], "deniedValues": [] },
+              "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+            }
+          }, "allowedValues": [], "deniedValues": [] } },
+          "views": [
+            {
+              "id": "MemberSearchViewSource", "displayName": "Member Search", "description": "Searchable member enrollment results.",
+              "access": { "mode": "authenticated", "requirements": [] },
+              "parameters": [],
+              "result": { "kind": "collection", "itemSchema": { "type": "object", "properties": {
+                "MemberId": {
+                  "id": "MemberId", "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                  "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+                },
+                "MemberEnrollmentId": {
+                  "id": "MemberEnrollmentId", "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                  "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+                },
+                "DisplayName": {
+                  "id": "DisplayName", "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "allowedValues": [], "deniedValues": [] },
+                  "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+                },
+                "DateOfBirth": {
+                  "id": "DateOfBirth", "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "date", "allowedValues": [], "deniedValues": [] },
+                  "classifications": [{ "namespace": "PriorAuth", "code": "PHI" }]
+                }
+              }, "allowedValues": [], "deniedValues": [] } },
+              "paging": { "defaultPageSize": 25, "maximumPageSize": 250, "defaultSort": [{ "field": "DisplayName", "direction": "ascending" }] },
+              "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/memberquerycontextsource/membersearchviewsource/query" } }]
+            }
+          ], "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/memberquerycontextsource/query" } }]
+        }
+      ]
+    },
+    {
+      "id": { "name": "radiology", "version": "1" },
+      "availability": { "status": "notReported" },
+      "processes": [
+        {
+          "id": "radiology", "displayName": "Radiology prior authorization", "entryPoint": false,
+          "initialSteps": ["StartRadiologyIntakeStep"],
+          "steps": [
+            {
+              "id": "StartRadiologyIntakeStep", "displayName": "Start radiology intake",
+              "availability": { "dependsOn": [], "availableAfter": [], "availableUntil": [] },
+              "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
+              "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["radiology"], "match": "any" }] },
+              "inputs": [],
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/startradiologyintakestep" } }]
+            },
+            {
+              "id": "ReviewPriorAuthorizationStep", "displayName": "Review prior authorization",
+              "availability": { "dependsOn": [], "availableAfter": ["StartRadiologyIntakeStep"], "availableUntil": [] },
+              "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
+              "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["radiology"], "match": "any" }] },
+              "inputs": [],
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/reviewpriorauthorizationstep" } }]
+            },
+            {
+              "id": "SubmitPriorAuthorizationStep", "displayName": "Submit Prior Authorization",
+              "description": "Submits the reviewed request once the caller confirms the runtime attestation.",
+              "availability": { "dependsOn": [], "availableAfter": ["ReviewPriorAuthorizationStep"], "availableUntil": [] },
+              "behavior": { "purpose": "information", "repeatable": false, "destructive": true, "external": true, "requiresConfirmation": false },
+              "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["radiology"], "match": "any" }] },
+              "inputs": [],
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/submitpriorauthorizationstep" } }]
+            }
+          ], "bindings": []
+        }
+      ], "queryables": []
+    }
+  ],
+  "routing": [
+    { "service": { "name": "intake", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] },
+    { "service": { "name": "member", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] },
+    { "service": { "name": "radiology", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] }
+  ],
+  "diagnostics": { "errors": [], "missingServices": [] }
+}

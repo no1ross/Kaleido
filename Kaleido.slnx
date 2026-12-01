@@ -60,6 +60,7 @@
   </Folder>
   <Folder Name="/src/Core/">
     <File Path="src/Core/AGENTS.md" />
+    <Project Path="src/Core/Kaleido.Contracts/Kaleido.Contracts.csproj" />
     <Project Path="src/Core/Kaleido/Kaleido.csproj" />
   </Folder>
   <Folder Name="/src/Events/">
@@ -136,6 +137,7 @@
     <Project Path="tests/Events/Kaleido.Eventing.UnitTests/Kaleido.Eventing.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Core/">
+    <Project Path="tests/Core/Kaleido.Contracts.IntegrationTests/Kaleido.Contracts.IntegrationTests.csproj" />
     <Project Path="tests/Core/Kaleido.UnitTests/Kaleido.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Transports/">

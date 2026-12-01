@@ -1,0 +1,16 @@
+{
+  "contract": {
+    "name": "kaleido-registry",
+    "version": "1.0"
+  },
+  "snapshot": {
+    "generatedAt": "2026-11-30T12:00:00+00:00",
+    "partial": false
+  },
+  "services": [],
+  "routing": [],
+  "diagnostics": {
+    "errors": [],
+    "missingServices": []
+  }
+}

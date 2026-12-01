@@ -383,6 +383,8 @@ sections.
   - test: KAL1012 and KAL1013 are now KAL1011 and KAL1012.
 
 ### Added
+
+- **Registry V1 data contract candidate** (#647, [ADR 0057](docs/decisions/0057-versioned-registry-contract-and-public-package-boundary.md)): `Kaleido.Contracts` publishes property-only V1 Registry models, a versioned [schema](docs/registry/v1/registry.schema.json), illustrative catalog examples and a conventional PublicAPI baseline. Its public NuGet package has zero consumer dependencies while retaining the repository's private build-only analyzers/versioning/SourceLink. Existing Registry producers, clients, authority, SQLite store and MCP still speak the old unversioned preview until the separate V1 adoption work; this package does not choose Process next steps or execute validation.
 - **The control registry** (#553, [ADR 0037](docs/decisions/0037-the-control-registry.md)):
   first introduced as `Kaleido.Http.Registry`, now split into `Kaleido.Registry` and
   `Kaleido.Registry.Http` (#581), and one registry for every service version.

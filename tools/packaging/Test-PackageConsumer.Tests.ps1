@@ -37,7 +37,7 @@ $failures = [System.Collections.Generic.List[string]]::new()
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "kaleido-package-gate-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 
-$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
+$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
     "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Http", "Kaleido.Process.Http.Server", "Kaleido.Process.Http.Client",
     "Kaleido.Queryable", "Kaleido.Queryable.Client", "Kaleido.Queryable.Http", "Kaleido.Queryable.Http.Server", "Kaleido.Queryable.Http.Client",
     "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Http", "Kaleido.Registry.Http.Server", "Kaleido.Registry.Http.Client",
@@ -113,6 +113,13 @@ try {
     Copy-Item (Join-Path $broken "Kaleido.Http.$version.nupkg") $unexpected
     Edit-Package $unexpected { param($zip) Set-NuspecText $zip "<id>Kaleido.Http</id>" "<id>Kaleido.Unexpected</id>" }
     Assert-Fails "an unexpected package" $broken "Unexpected package Kaleido.Unexpected"
+
+    $broken = New-Feed "contracts-dependency"
+    Edit-Package (Join-Path $broken "Kaleido.Contracts.$version.nupkg") {
+        param($zip)
+        Set-NuspecText $zip '<group targetFramework="net10.0" />' '<group targetFramework="net10.0"><dependency id="System.Text.Json" version="10.0.15" /></group>'
+    }
+    Assert-Fails "a Contracts package dependency" $broken "Kaleido.Contracts must have zero consumer dependencies"
 
     # Empty symbols: the PDB removed from a symbols package.
     $broken = New-Feed "empty-symbols"
