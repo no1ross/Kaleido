@@ -1,37 +1,35 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Http;
 
-internal sealed class QueryableHttpRegistryBindingContributor : IQueryableRegistryBindingContributor
+internal sealed class QueryableHttpRegistryBindingContributor : IQueryableV1BindingContributor
 {
-    public QueryableRegistryItem Bind(QueryableRegistryItem item, KaleidoServiceOptions service)
+    public QueryableDefinition Bind(QueryableDefinition definition)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(definition);
 
-        var sourceName = item.Name.ToLowerInvariant();
-        return item with
+        var sourceName = definition.Id.ToLowerInvariant();
+        return definition with
         {
-            Bindings = item.Bindings with
+            Bindings = [.. definition.Bindings, new BindingDefinition
             {
-                Http = [new RegistryHttpOperation
+                Transport = "http",
+                Operation = "query",
+                Http = new HttpBindingDefinition { Method = "POST", Path = QueryableContractUrls.QuerySourceQuery(sourceName) },
+            }],
+            Views = [.. definition.Views.Select(view => view with
+            {
+                Bindings = [.. view.Bindings, new BindingDefinition
                 {
+                    Transport = "http",
                     Operation = "query",
-                    Method = "POST",
-                    Path = QueryableContractUrls.QuerySourceQuery(sourceName),
-                }],
-            },
-            Views = [.. item.Views.Select(view => view with
-            {
-                Bindings = view.Bindings with
-                {
-                    Http = [new RegistryHttpOperation
+                    Http = new HttpBindingDefinition
                     {
-                        Operation = "query",
                         Method = "POST",
-                        Path = QueryableContractUrls.QueryViewQuery(sourceName, view.Name.ToLowerInvariant()),
-                    }],
-                },
+                        Path = QueryableContractUrls.QueryViewQuery(sourceName, view.Id.ToLowerInvariant()),
+                    },
+                }],
             })],
         };
     }
