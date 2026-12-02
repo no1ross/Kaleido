@@ -274,6 +274,7 @@ internal sealed class RegistryV1ValueEvaluator : IRegistryV1ValueEvaluator
         Guid uuid => uuid.ToString("D", CultureInfo.InvariantCulture),
         DateOnly date => date.ToString("O", CultureInfo.InvariantCulture),
         TimeOnly time => time.ToString("O", CultureInfo.InvariantCulture),
+        DateTime timestamp => timestamp.ToString("O", CultureInfo.InvariantCulture),
         DateTimeOffset timestamp => timestamp.ToString("O", CultureInfo.InvariantCulture),
         TimeSpan duration => duration.ToString("c", CultureInfo.InvariantCulture),
         _ => null,

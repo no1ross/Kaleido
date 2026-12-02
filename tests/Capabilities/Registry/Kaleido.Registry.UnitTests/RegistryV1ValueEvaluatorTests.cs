@@ -19,6 +19,14 @@ public sealed class RegistryV1ValueEvaluatorTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void Validate_DateTimeField_AcceptsTheDeclaredWireDateTimeShape()
+    {
+        var definition = Value("recordedUtc", new ValueSchema { Type = "string", Format = "date-time" });
+
+        Assert.Empty(CreateSut().Validate(definition, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), supplied: true));
+    }
+
+    [Fact]
     public void Validate_CountsUnicodeScalarsRatherThanUtf16Units()
     {
         var definition = Value("letter", new ValueSchema { Type = "string", MinLength = 2 });

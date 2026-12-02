@@ -271,7 +271,7 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
             return new ValueSchema { Type = "string", Format = "time" };
         }
 
-        if (type == typeof(DateTimeOffset))
+        if (type == typeof(DateTime) || type == typeof(DateTimeOffset))
         {
             return new ValueSchema { Type = "string", Format = "date-time" };
         }

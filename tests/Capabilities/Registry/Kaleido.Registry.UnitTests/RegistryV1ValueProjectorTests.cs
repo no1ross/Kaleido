@@ -50,6 +50,19 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void Describe_DateTimeField_UsesTheWireDateTimeShapeInsteadOfInspectingClrInternals()
+    {
+        var property = typeof(BoundedStep).GetProperty(nameof(BoundedStep.RecordedUtc))
+            ?? throw new InvalidOperationException("RecordedUtc was not found.");
+
+        var field = CreateSut().Describe(property);
+
+        Assert.Equal("string", field.Schema.Type);
+        Assert.Equal("date-time", field.Schema.Format);
+        Assert.Null(field.Schema.Properties);
+    }
+
+    [Fact]
     public void Describe_Bytes_PublishesLogicalBinaryRatherThanArrayOfIntegers()
     {
         var field = CreateSut().Describe(typeof(ComplexStep).GetProperty(nameof(ComplexStep.Content))
@@ -131,6 +144,8 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
 
     private sealed record BoundedStep
     {
+        public DateTime RecordedUtc { get; init; }
+
         [MinLength(2)]
         public string Name { get; init; } = string.Empty;
 
