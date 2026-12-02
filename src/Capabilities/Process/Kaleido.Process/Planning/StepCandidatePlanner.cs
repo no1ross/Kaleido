@@ -1,3 +1,5 @@
+using Kaleido.Process.Registry;
+
 namespace Kaleido.Process.Planning;
 
 internal interface IStepCandidatePlanner
@@ -5,7 +7,7 @@ internal interface IStepCandidatePlanner
     IReadOnlyCollection<StepCandidate> Build(IReadOnlyCollection<StepCandidate> candidates);
 }
 
-internal sealed class StepCandidatePlanner : IStepCandidatePlanner
+internal sealed class StepCandidatePlanner(IProcessV1Definitions definitions) : IStepCandidatePlanner
 {
     public IReadOnlyCollection<StepCandidate> Build(
         IReadOnlyCollection<StepCandidate> candidates)
@@ -39,26 +41,27 @@ internal sealed class StepCandidatePlanner : IStepCandidatePlanner
                StepCandidateStatus.Built;
     }
 
-    private static List<StepCandidate> OrderByDependencies(
+    private List<StepCandidate> OrderByDependencies(
         IReadOnlyCollection<StepCandidate> candidates)
     {
-        var candidatesByType =
+        var candidatesByName =
             candidates.ToDictionary(
-                x => (x.Registration ?? throw new KaleidoFrameworkException(
+                x => definitions.Step((x.Registration ?? throw new KaleidoFrameworkException(
                     FrameworkErrorCodes.MissingRegistration,
-                    $"StepCandidate '{x.StepName}' has no Registration during dependency ordering.")).StepType);
+                    $"StepCandidate '{x.StepName}' has no Registration during dependency ordering.")).StepType).Id,
+                StringComparer.OrdinalIgnoreCase);
 
         var ordered =
             new List<StepCandidate>();
 
         var visited =
-            new HashSet<Type>();
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var candidate in candidates)
         {
             Visit(
                 candidate,
-                candidatesByType,
+                candidatesByName,
                 visited,
                 ordered);
         }
@@ -66,10 +69,10 @@ internal sealed class StepCandidatePlanner : IStepCandidatePlanner
         return ordered;
     }
 
-    private static void Visit(
+    private void Visit(
         StepCandidate candidate,
-        IReadOnlyDictionary<Type, StepCandidate> candidatesByType,
-        HashSet<Type> visited,
+        IReadOnlyDictionary<string, StepCandidate> candidatesByName,
+        HashSet<string> visited,
         List<StepCandidate> ordered)
     {
         var registration =
@@ -78,19 +81,19 @@ internal sealed class StepCandidatePlanner : IStepCandidatePlanner
                 FrameworkErrorCodes.MissingRegistration,
                 $"StepCandidate '{candidate.StepName}' has no Registration during dependency ordering.");
 
-        var stepType = registration.StepType;
+        var rule = definitions.Step(registration.StepType);
 
-        if (!visited.Add(stepType))
+        if (!visited.Add(rule.Id))
         {
             return;
         }
 
-        var dependencies = registration.Dependencies;
+        var dependencies = rule.Availability.DependsOn;
 
         foreach (var dependency in dependencies)
         {
-            if (!candidatesByType.TryGetValue(
-                    dependency.StepType,
+            if (!candidatesByName.TryGetValue(
+                    dependency,
                     out var dependencyCandidate))
             {
                 continue;
@@ -98,7 +101,7 @@ internal sealed class StepCandidatePlanner : IStepCandidatePlanner
 
             Visit(
                 dependencyCandidate,
-                candidatesByType,
+                candidatesByName,
                 visited,
                 ordered);
         }

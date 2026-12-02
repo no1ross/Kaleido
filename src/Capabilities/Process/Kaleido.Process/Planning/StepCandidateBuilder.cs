@@ -8,7 +8,8 @@ internal interface IStepCandidateBuilder
 }
 
 internal sealed class StepCandidateBuilder(
-    IProcessorStepRegistry registry)
+    IProcessorStepRegistry registry,
+    IProcessV1Definitions definitions)
     : IStepCandidateBuilder
 {
 
@@ -22,7 +23,7 @@ internal sealed class StepCandidateBuilder(
         {
             var registration = registry.Find(step.Key);
 
-            if (registration is null)
+            if (registration is null || definitions.Find(step.Key) is null)
             {
                 candidates.Add(
                     StepCandidate.Invalid(

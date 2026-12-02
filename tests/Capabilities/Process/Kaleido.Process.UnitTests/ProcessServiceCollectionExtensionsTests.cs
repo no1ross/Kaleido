@@ -23,11 +23,11 @@ public sealed class ProcessServiceCollectionExtensionsTests
         builder.Object.AddProcessEventDispatch();
 
         Assert.Single(services, x => x.ServiceType == typeof(IOutboxEventDispatcher) && x.ImplementationType == typeof(ProcessOutboxEventDispatcher));
-        Assert.DoesNotContain(services, x => x.ServiceType == typeof(IProcessorRegistry));
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(IProcessV1Definitions));
     }
 
     [Fact]
-    public void AddProcess_RegistersProcessorRegistry()
+    public void AddProcess_RegistersV1ProcessDefinitions()
     {
         var services = new ServiceCollection();
 
@@ -43,28 +43,23 @@ public sealed class ProcessServiceCollectionExtensionsTests
 
         using var provider = services.BuildServiceProvider();
 
-        var registry =
-            provider.GetRequiredService<IProcessorRegistry>();
-        var publication = Assert.Single(provider.GetServices<IKaleidoLocalCapabilities>());
+        var registry = provider.GetRequiredService<IProcessV1Definitions>();
+        var publication = Assert.Single(provider.GetServices<IKaleidoV1LocalCapabilities>());
         Assert.Same(registry, publication);
-        Assert.Equal("test-processor", Assert.Single(publication.Capabilities().Processes).ServiceName);
+        Assert.Equal("test-processor", Assert.Single(publication.Processes()).Id);
+        Assert.Single(services, item => item.ServiceType == typeof(IKaleidoV1LocalCapabilities)
+            && item.ImplementationFactory is not null);
+        Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, item => item.ServiceType == typeof(IRegistryV1ValueProjector)).Lifetime);
 
-        var registration =
-            Assert.Single(registry.Registrations);
+        var registration = registry.Process();
 
-        Assert.False(registration.IsEntryProcessor);
+        Assert.False(registration.EntryPoint);
+        Assert.Equal(nameof(TestStep), Assert.Single(registration.InitialSteps));
 
-        var initialStep =
-            Assert.Single(registration.InitialSteps);
-
-        Assert.Equal(nameof(TestStep), initialStep.Name);
-
-        var step =
-            Assert.Single(registration.Steps);
-
-        Assert.Equal(nameof(TestStep), step.Name);
+        var step = Assert.Single(registration.Steps);
+        Assert.Equal(nameof(TestStep), step.Id);
         Assert.NotNull(step.Result);
-        Assert.Single(step.Result.OutputFields);
+        Assert.Single(step.Result.Schema.Properties!);
     }
 
     [Fact]
@@ -101,13 +96,9 @@ public sealed class ProcessServiceCollectionExtensionsTests
 
         using var provider = services.BuildServiceProvider();
 
-        var registry =
-            provider.GetRequiredService<IProcessorRegistry>();
+        var registry = provider.GetRequiredService<IProcessV1Definitions>();
 
-        var registration =
-            Assert.Single(registry.Registrations);
-
-        Assert.True(registration.IsEntryProcessor);
+        Assert.True(registry.Process().EntryPoint);
     }
 
     [Fact]
@@ -120,9 +111,9 @@ public sealed class ProcessServiceCollectionExtensionsTests
         using var provider = services.BuildServiceProvider();
 
         var effective = provider.GetRequiredService<KaleidoProcessOptions>();
-        var registration = provider.GetRequiredService<IProcessorStepRegistry>().GetRegistration(typeof(TestStep));
+        var registration = provider.GetRequiredService<IProcessV1Definitions>().Step(typeof(TestStep));
         Assert.Equal(["reader"], effective.DefaultAuthorization?.Roles);
-        Assert.Equal(["reader"], registration.Metadata.Authorization.Roles);
+        Assert.Equal(["reader"], Assert.Single(registration.Access!.Requirements, x => x.Type == "role").Values);
         Assert.Equal(["reader", "later"], code.DefaultAuthorization.Roles);
     }
 
@@ -145,14 +136,14 @@ public sealed class ProcessServiceCollectionExtensionsTests
         using var provider = services.BuildServiceProvider();
 
         var effective = provider.GetRequiredService<KaleidoProcessOptions>();
-        var steps = provider.GetRequiredService<IProcessorStepRegistry>();
+        var steps = provider.GetRequiredService<IProcessV1Definitions>();
         Assert.True(effective.IsEntryProcessor);
         Assert.Equal("configured-policy", effective.DefaultAuthorization?.Policy);
         Assert.Equal(["radiology"], effective.DefaultAuthorization?.Roles);
         Assert.Equal("code-policy", code.DefaultAuthorization.Policy);
         Assert.Equal(["code-role", "later"], code.DefaultAuthorization.Roles);
-        Assert.Equal("configured-policy", steps.GetRegistration(typeof(TestStep)).Metadata.Authorization.Policy);
-        Assert.Equal("explicit-policy", steps.GetRegistration(typeof(SecuredStep)).Metadata.Authorization.Policy);
+        Assert.Equal("configured-policy", Assert.Single(steps.Step(typeof(TestStep)).Access!.Requirements, x => x.Type == "policy-reference").Values.Single());
+        Assert.Equal("explicit-policy", Assert.Single(steps.Step(typeof(SecuredStep)).Access!.Requirements, x => x.Type == "policy-reference").Values.Single());
     }
 
     [Fact]

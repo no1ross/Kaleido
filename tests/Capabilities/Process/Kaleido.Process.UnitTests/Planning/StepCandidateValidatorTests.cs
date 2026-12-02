@@ -1,413 +1,312 @@
 using System.ComponentModel.DataAnnotations;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
-
+using Kaleido.Process.Registry;
+using Kaleido.Registry;
 using Kaleido.UnitTests;
 
 namespace Kaleido.Process.Planning.UnitTests;
 
-public sealed class StepCandidateValidatorTests
-    : SutFixture
+public sealed class StepCandidateValidatorTests : SutFixture
 {
-    private StepCandidateValidator Sut =>
-        CreateSut();
+    private readonly Mock<IProcessV1Definitions> _definitions = new();
+    private readonly Mock<IRegistryV1ValueEvaluator> _evaluator = new();
 
-    private static StepCandidateValidator CreateSut() =>
-        new();
+    private StepCandidateValidator Sut => CreateSut();
+
+    private StepCandidateValidator CreateSut() => new(_definitions.Object, _evaluator.Object);
 
     [Fact]
-    public void Validate_WhenCandidateAlreadyInvalid_SkipsValidation()
+    public void Validate_WhenCandidatesAreNull_Throws()
     {
-        var candidate =
-            StepCandidate.Invalid(
-                "test-step",
-                ProcessorErrorCodes.InvalidRequest,
-                "Already invalid.");
-
-        candidate.Step = null;
-
-        Sut.Validate([candidate]);
-
-        Assert.Equal(
-            StepCandidateStatus.Invalid,
-            candidate.Status);
-
-        Assert.Single(candidate.Messages);
+        Assert.Throws<ArgumentNullException>(() => Sut.Validate(null!));
     }
 
     [Fact]
-    public void Validate_WhenCandidateHasNoHydratedStep_Throws()
+    public void Validate_WhenEmpty_DoesNotConsultDefinitionsOrEvaluator()
     {
-        var candidate =
-            new StepCandidate
-            {
-                StepName = "test-step",
-                Status = StepCandidateStatus.Built
-            };
+        Sut.Validate([]);
 
-        var exception =
-            Assert.Throws<KaleidoFrameworkException>(() =>
-                Sut.Validate([candidate]));
-
-        Assert.Equal(
-            "Candidate 'test-step' does not contain a hydrated step.",
-            exception.Message);
+        _definitions.VerifyNoOtherCalls();
+        _evaluator.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public void Validate_WhenCandidateIsValid_DoesNotModifyCandidate()
+    public void Validate_WhenCandidateAlreadyInvalid_SkipsEvenWithoutHydratedStepOrRegistration()
     {
-        var candidate =
-            new StepCandidate
-            {
-                StepName = "valid-step",
-                Status = StepCandidateStatus.Built,
-                Step = new ValidationStep
-                {
-                    Name = "Andrew",
-                    Description = "Valid Description",
-                    Quantity = 10
-                }
-            };
+        var candidate = StepCandidate.Invalid("test-step", ProcessorErrorCodes.InvalidRequest, "Already invalid.");
 
         Sut.Validate([candidate]);
 
-        Assert.Equal(
-            StepCandidateStatus.Built,
-            candidate.Status);
+        Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
+        Assert.Equal(ProcessorErrorCodes.InvalidRequest, Assert.Single(candidate.Messages).Code);
+        _definitions.VerifyNoOtherCalls();
+        _evaluator.VerifyNoOtherCalls();
+    }
 
+    [Fact]
+    public void Validate_WhenCandidateHasNoHydratedStep_ThrowsBeforeLookingUpDefinition()
+    {
+        var candidate = new StepCandidate { StepName = "test-step", Status = StepCandidateStatus.Built };
+
+        var exception = Assert.Throws<KaleidoFrameworkException>(() => Sut.Validate([candidate]));
+
+        Assert.Equal(FrameworkErrorCodes.MissingRegistration, exception.Code);
+        Assert.Equal("Candidate 'test-step' does not contain a hydrated step.", exception.Message);
+        _definitions.VerifyNoOtherCalls();
+        _evaluator.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void Validate_WhenCandidateHasNoRegistration_ThrowsBeforeLookingUpDefinition()
+    {
+        var candidate = new StepCandidate { StepName = "test-step", Status = StepCandidateStatus.Built, Step = new PlainStep() };
+
+        var exception = Assert.Throws<KaleidoFrameworkException>(() => Sut.Validate([candidate]));
+
+        Assert.Equal(FrameworkErrorCodes.MissingRegistration, exception.Code);
+        Assert.Equal("Candidate 'test-step' has no registered CLR step type.", exception.Message);
+        _definitions.VerifyNoOtherCalls();
+        _evaluator.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void Validate_WhenPublishedInputsAreEmpty_DoesNotInspectClrAnnotationsOrObjectRules()
+    {
+        var step = new AnnotatedStep();
+        var candidate = CreateCandidate(step);
+        _definitions.Setup(x => x.Step(typeof(AnnotatedStep))).Returns(Definition());
+
+        Sut.Validate([candidate]);
+
+        Assert.Equal(StepCandidateStatus.Built, candidate.Status);
         Assert.False(candidate.HasErrors);
         Assert.Empty(candidate.Messages);
+        _evaluator.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public void Validate_WhenRequiredPropertyMissing_MarksCandidateInvalid()
+    public void Validate_WhenClrAttributesRejectButV1Accepts_DoesNotRunAnnotationsOrObjectValidation()
     {
-        var candidate =
-            new StepCandidate
-            {
-                StepName = "invalid-step",
-                Status = StepCandidateStatus.Built,
-                Step = new ValidationStep
-                {
-                    Description = "Description",
-                    Quantity = 10
-                }
-            };
+        var step = new AnnotatedStep { Name = null, Quantity = 0 };
+        var input = Input("name", required: false, nullable: true);
+        var candidate = CreateCandidate(step);
+        Register(input, nameof(AnnotatedStep.Name));
+        _evaluator.Setup(x => x.Validate(input, null, true, _definitions.Object)).Returns([]);
 
         Sut.Validate([candidate]);
 
-        Assert.Equal(
-            StepCandidateStatus.Invalid,
-            candidate.Status);
-
-        Assert.True(candidate.HasErrors);
-
-        var message =
-            Assert.Single(candidate.Messages);
-
-        Assert.Equal(
-            ProcessorErrorCodes.Required,
-            message.Code);
+        Assert.Equal(StepCandidateStatus.Built, candidate.Status);
+        Assert.Empty(candidate.Messages);
+        _evaluator.Verify(x => x.Validate(input, null, true, _definitions.Object), Times.Once);
     }
 
     [Fact]
-    public void Validate_WhenMultipleValidationFailuresExist_AddsMessageForEachFailure()
+    public void Validate_WhenClrHasNoAttributesButV1Rejects_UsesPublishedViolation()
     {
-        var candidate =
-            new StepCandidate
-            {
-                StepName = "invalid-step",
-                Status = StepCandidateStatus.Built,
-                Step = new ValidationStep()
-            };
-
-        Sut.Validate([candidate]);
-
-        Assert.Equal(
-            StepCandidateStatus.Invalid,
-            candidate.Status);
-
-        Assert.Equal(
-            3,
-            candidate.Messages.Count);
-
-        Assert.Equal(2, candidate.Messages.Count(x => x.Code == ProcessorErrorCodes.Required));
-        Assert.Contains(candidate.Messages, x => x.Code == ProcessorErrorCodes.OutOfRange);
-    }
-
-    [Fact]
-    public void Validate_WhenRangeValidationFails_MarksCandidateInvalid()
-    {
-        var candidate =
-            new StepCandidate
-            {
-                StepName = "range-step",
-                Status = StepCandidateStatus.Built,
-                Step = new ValidationStep
-                {
-                    Name = "Andrew",
-                    Description = "Description",
-                    Quantity = 0
-                }
-            };
-
-        Sut.Validate([candidate]);
-
-        Assert.Equal(
-            StepCandidateStatus.Invalid,
-            candidate.Status);
-
-        Assert.True(candidate.HasErrors);
-
-        Assert.Contains(
-            candidate.Messages,
-            x => x.Code == ProcessorErrorCodes.OutOfRange);
-    }
-
-    [Fact]
-    public void Validate_WhenDisplayedRequiredFieldFails_UsesStableRequiredCode()
-    {
-        var candidate = CreateCandidate(new DisplayNameStep());
-
-        Sut.Validate([candidate]);
-
-        var message = Assert.Single(candidate.Messages);
-        Assert.Equal(ProcessorErrorCodes.Required, message.Code);
-        Assert.Contains("Full name", message.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Validate_WhenCustomErrorMessageIsUsed_KeepsTheAttributeCodeAndMessage()
-    {
-        var candidate = CreateCandidate(new CustomMessageStep { Quantity = 0 });
-
-        Sut.Validate([candidate]);
-
-        var message = Assert.Single(candidate.Messages);
-        Assert.Equal(ProcessorErrorCodes.OutOfRange, message.Code);
-        Assert.Equal("Pick a number.", message.Message);
-    }
-
-    [Fact]
-    public void Validate_WhenTwoAttributesFailWithTheSameMessage_UsesEachAttributesCode()
-    {
-        var candidate = CreateCandidate(new SameMessageStep { Value = "ab" });
+        var step = new PlainStep { Name = "long name" };
+        var input = Input("name", required: false, nullable: false, maxLength: 3);
+        var candidate = CreateCandidate(step);
+        Register(input, nameof(PlainStep.Name), typeof(PlainStep));
+        _evaluator.Setup(x => x.Validate(input, step.Name, true, _definitions.Object))
+            .Returns([new RegistryV1ValueViolation("name", RegistryV1ViolationKind.Length)]);
 
         Sut.Validate([candidate]);
 
         Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
-        Assert.Equal(
-            new[] { ProcessorErrorCodes.InvalidFormat, ProcessorErrorCodes.InvalidLength },
-            candidate.Messages.Select(x => x.Code).Order(StringComparer.Ordinal));
-        Assert.All(candidate.Messages, x => Assert.Equal("Invalid.", x.Message));
-    }
-
-    [Fact]
-    public void Validate_WhenRequiredFails_SkipsTheOtherAttributesOfThatProperty()
-    {
-        var candidate = CreateCandidate(new RequiredAndLengthStep());
-
-        Sut.Validate([candidate]);
-
-        Assert.Equal(ProcessorErrorCodes.Required, Assert.Single(candidate.Messages).Code);
-    }
-
-    [Fact]
-    public void Validate_WhenAPropertyFails_DoesNotRunObjectLevelRules()
-    {
-        var candidate = CreateCandidate(new PropertyAndObjectRuleStep { Quantity = 0 });
-
-        Sut.Validate([candidate]);
-
-        Assert.Equal(ProcessorErrorCodes.OutOfRange, Assert.Single(candidate.Messages).Code);
-    }
-
-    [Fact]
-    public void Validate_WhenLengthFails_UsesStableLengthCode()
-    {
-        var candidate = CreateCandidate(new LengthStep { Value = "too long" });
-
-        Sut.Validate([candidate]);
-
-        Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
+        Assert.True(candidate.HasErrors);
         Assert.Equal(ProcessorErrorCodes.InvalidLength, Assert.Single(candidate.Messages).Code);
     }
 
     [Fact]
-    public void Validate_WhenFormatFails_UsesStableFormatCode()
+    public void Validate_PassesSamePublishedDefinitionValueAndReaderToEvaluator()
     {
-        var candidate = CreateCandidate(new FormatStep { Email = "not-an-email" });
+        var step = new PlainStep { Name = "actual" };
+        var input = Input("published-name", required: true, nullable: false);
+        var candidate = CreateCandidate(step);
+        Register(input, nameof(PlainStep.Name), typeof(PlainStep));
+        _evaluator.Setup(x => x.Validate(input, step.Name, true, _definitions.Object)).Returns([]);
+
+        Sut.Validate([candidate]);
+
+        _definitions.Verify(x => x.Step(typeof(PlainStep)), Times.Once);
+        _definitions.Verify(x => x.Input(typeof(PlainStep), "published-name"), Times.Once);
+        _evaluator.Verify(x => x.Validate(input, step.Name, true, _definitions.Object), Times.Once);
+        Assert.Equal(StepCandidateStatus.Built, candidate.Status);
+        Assert.Empty(candidate.Messages);
+        _evaluator.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void Validate_UsesRegistrationTypeRatherThanHydratedRuntimeTypeOrCandidateName()
+    {
+        var step = new DerivedStep { Name = "actual" };
+        var input = Input("published-name", required: true, nullable: false);
+        var candidate = CreateCandidate(step, typeof(PlainStep));
+        Register(input, nameof(PlainStep.Name), typeof(PlainStep));
+        _evaluator.Setup(x => x.Validate(input, step.Name, true, _definitions.Object)).Returns([]);
+
+        Sut.Validate([candidate]);
+
+        _definitions.Verify(x => x.Step(typeof(PlainStep)), Times.Once);
+        _definitions.Verify(x => x.Input(typeof(PlainStep), "published-name"), Times.Once);
+        _definitions.VerifyNoOtherCalls();
+        Assert.Equal(StepCandidateStatus.Built, candidate.Status);
+    }
+
+    [Theory]
+    [InlineData((int)RegistryV1ViolationKind.Required, true, ProcessorErrorCodes.Required)]
+    [InlineData((int)RegistryV1ViolationKind.Required, false, ProcessorErrorCodes.Required)]
+    [InlineData((int)RegistryV1ViolationKind.Null, true, ProcessorErrorCodes.Required)]
+    [InlineData((int)RegistryV1ViolationKind.Null, false, ProcessorErrorCodes.ValidationFailed)]
+    [InlineData((int)RegistryV1ViolationKind.Length, false, ProcessorErrorCodes.InvalidLength)]
+    [InlineData((int)RegistryV1ViolationKind.Count, false, ProcessorErrorCodes.InvalidLength)]
+    [InlineData((int)RegistryV1ViolationKind.Range, false, ProcessorErrorCodes.OutOfRange)]
+    [InlineData((int)RegistryV1ViolationKind.Type, false, ProcessorErrorCodes.InvalidFormat)]
+    [InlineData((int)RegistryV1ViolationKind.Choice, false, ProcessorErrorCodes.ValidationFailed)]
+    public void Validate_MapsV1ViolationKindsToStableProcessorCodes(
+        int violationKind, bool required, string code)
+    {
+        var kind = (RegistryV1ViolationKind)violationKind;
+        var step = new PlainStep { Name = "value" };
+        var input = Input("published-name", required, nullable: false);
+        var candidate = CreateCandidate(step);
+        Register(input, nameof(PlainStep.Name), typeof(PlainStep));
+        _evaluator.Setup(x => x.Validate(input, step.Name, true, _definitions.Object))
+            .Returns([new RegistryV1ValueViolation("published-name", kind)]);
 
         Sut.Validate([candidate]);
 
         Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
-        Assert.Equal(ProcessorErrorCodes.InvalidFormat, Assert.Single(candidate.Messages).Code);
+        Assert.True(candidate.HasErrors);
+        var message = Assert.Single(candidate.Messages);
+        Assert.Equal(code, message.Code);
+        Assert.Equal($"Step input 'published-name' is not valid ({kind}).", message.Message);
     }
 
     [Fact]
-    public void Validate_WhenCustomOrObjectLevelRulesFail_PreservesResultsWithGenericCode()
+    public void Validate_WhenMultipleViolationsShareAValue_AddsOneMessagePerViolationEvenWithSamePath()
     {
-        var candidates = new[]
-        {
-            CreateCandidate(new CustomPropertyStep()),
-            CreateCandidate(new ClassRuleStep()),
-            CreateCandidate(new ObjectRuleStep())
-        };
+        var step = new PlainStep { Name = "x" };
+        var input = Input("name", required: true, nullable: false);
+        var candidate = CreateCandidate(step);
+        Register(input, nameof(PlainStep.Name), typeof(PlainStep));
+        _evaluator.Setup(x => x.Validate(input, step.Name, true, _definitions.Object)).Returns(
+        [
+            new RegistryV1ValueViolation("name", RegistryV1ViolationKind.Type),
+            new RegistryV1ValueViolation("name", RegistryV1ViolationKind.Length),
+            new RegistryV1ValueViolation("name", RegistryV1ViolationKind.Choice)
+        ]);
 
-        Sut.Validate(candidates);
+        Sut.Validate([candidate]);
 
-        Assert.All(candidates, candidate =>
-        {
-            Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
-            Assert.Equal(ProcessorErrorCodes.ValidationFailed, Assert.Single(candidate.Messages).Code);
-        });
-        Assert.Equal("Custom validation failed.", Assert.Single(candidates[0].Messages).Message);
-        Assert.Equal("Class validation failed.", Assert.Single(candidates[1].Messages).Message);
-        Assert.Equal("Object validation failed.", Assert.Single(candidates[2].Messages).Message);
+        Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
+        Assert.Equal(
+            [ProcessorErrorCodes.InvalidFormat, ProcessorErrorCodes.InvalidLength, ProcessorErrorCodes.ValidationFailed],
+            candidate.Messages.Select(x => x.Code));
     }
 
     [Fact]
-    public void Validate_WhenMultipleCandidatesProvided_ValidatesEachCandidate()
+    public void Validate_WhenSeveralPublishedInputsExist_UsesEachInputAndItsBoundClrProperty()
     {
-        var validCandidate =
-            new StepCandidate
-            {
-                StepName = "valid",
-                Status = StepCandidateStatus.Built,
-                Step = new ValidationStep
-                {
-                    Name = "Andrew",
-                    Description = "Valid",
-                    Quantity = 5
-                }
-            };
+        var step = new PlainStep { Name = "Alice", Quantity = 0 };
+        var name = Input("name", required: true, nullable: false);
+        var quantity = Input("quantity", required: false, nullable: false);
+        var candidate = CreateCandidate(step);
+        _definitions.Setup(x => x.Step(typeof(PlainStep))).Returns(Definition(name, quantity));
+        _definitions.Setup(x => x.Input(typeof(PlainStep), name.Id)).Returns(typeof(PlainStep).GetProperty(nameof(PlainStep.Name)) ?? throw new InvalidOperationException());
+        _definitions.Setup(x => x.Input(typeof(PlainStep), quantity.Id)).Returns(typeof(PlainStep).GetProperty(nameof(PlainStep.Quantity)) ?? throw new InvalidOperationException());
+        _evaluator.Setup(x => x.Validate(name, step.Name, true, _definitions.Object)).Returns([]);
+        _evaluator.Setup(x => x.Validate(quantity, step.Quantity, true, _definitions.Object))
+            .Returns([new RegistryV1ValueViolation("quantity", RegistryV1ViolationKind.Range)]);
 
-        var invalidCandidate =
-            new StepCandidate
-            {
-                StepName = "invalid",
-                Status = StepCandidateStatus.Built,
-                Step = new ValidationStep()
-            };
+        Sut.Validate([candidate]);
 
-        Sut.Validate(
-            [
-                validCandidate,
-                invalidCandidate
-            ]);
-
-        Assert.Equal(
-            StepCandidateStatus.Built,
-            validCandidate.Status);
-
-        Assert.False(validCandidate.HasErrors);
-
-        Assert.Equal(
-            StepCandidateStatus.Invalid,
-            invalidCandidate.Status);
-
-        Assert.True(invalidCandidate.HasErrors);
+        Assert.Equal(ProcessorErrorCodes.OutOfRange, Assert.Single(candidate.Messages).Code);
+        _evaluator.Verify(x => x.Validate(name, step.Name, true, _definitions.Object), Times.Once);
+        _evaluator.Verify(x => x.Validate(quantity, step.Quantity, true, _definitions.Object), Times.Once);
     }
 
-    private static StepCandidate CreateCandidate(object step) =>
-        new()
-        {
-            StepName = "validation-step",
-            Status = StepCandidateStatus.Built,
-            Step = step
-        };
+    [Fact]
+    public void Validate_WhenOneCandidateFails_StillValidatesTheRemainingCandidates()
+    {
+        var input = Input("name", required: true, nullable: false);
+        var first = CreateCandidate(new PlainStep { Name = "bad" });
+        var second = CreateCandidate(new PlainStep { Name = "good" });
+        Register(input, nameof(PlainStep.Name), typeof(PlainStep));
+        _evaluator.Setup(x => x.Validate(input, "bad", true, _definitions.Object))
+            .Returns([new RegistryV1ValueViolation("name", RegistryV1ViolationKind.Required)]);
+        _evaluator.Setup(x => x.Validate(input, "good", true, _definitions.Object)).Returns([]);
 
-    private sealed class ValidationStep
+        Sut.Validate([first, second]);
+
+        Assert.Equal(StepCandidateStatus.Invalid, first.Status);
+        Assert.Equal(ProcessorErrorCodes.Required, Assert.Single(first.Messages).Code);
+        Assert.Equal(StepCandidateStatus.Built, second.Status);
+        Assert.Empty(second.Messages);
+        _evaluator.Verify(x => x.Validate(input, "good", true, _definitions.Object), Times.Once);
+    }
+
+    private void Register(ValueDefinition input, string property, Type? stepType = null)
+    {
+        var type = stepType ?? typeof(AnnotatedStep);
+        _definitions.Setup(x => x.Step(type)).Returns(Definition(input));
+        _definitions.Setup(x => x.Input(type, input.Id)).Returns(type.GetProperty(property) ?? throw new InvalidOperationException());
+    }
+
+    private static StepDefinition Definition(params ValueDefinition[] inputs) => new()
+    {
+        Id = "published-step",
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+        Inputs = inputs
+    };
+
+    private static ValueDefinition Input(string id, bool required, bool nullable, int? maxLength = null) => new()
+    {
+        Id = id,
+        Presence = new PresenceDefinition { Required = required, Nullable = nullable },
+        Schema = new ValueSchema { Type = "string", MaxLength = maxLength }
+    };
+
+    private static StepCandidate CreateCandidate(object step, Type? registrationType = null) => new()
+    {
+        StepName = "request-name",
+        Status = StepCandidateStatus.Built,
+        Registration = new ProcessStepRegistration(registrationType ?? step.GetType(), typeof(object), typeof(object)),
+        Step = step
+    };
+
+    [ExplodingRule]
+    private sealed class AnnotatedStep : IValidatableObject
     {
         [Required]
+        [StringLength(2)]
+        [ExplodingRule]
         public string? Name { get; init; }
 
-        [Required]
-        public string? Description { get; init; }
-
-        [Range(1, 100)]
-        public int Quantity { get; init; }
-    }
-
-    private sealed class DisplayNameStep
-    {
-        [Display(Name = "Full name")]
-        [Required]
-        public string? Name { get; init; }
-    }
-
-    private sealed class LengthStep
-    {
-        [StringLength(4)]
-        public string Value { get; init; } = string.Empty;
-    }
-
-    private sealed class FormatStep
-    {
-        [EmailAddress]
-        public string Email { get; init; } = string.Empty;
-    }
-
-    private sealed class CustomMessageStep
-    {
-        [Range(1, 100, ErrorMessage = "Pick a number.")]
-        public int Quantity { get; init; }
-    }
-
-    private sealed class SameMessageStep
-    {
-        [MinLength(5, ErrorMessage = "Invalid.")]
-        [RegularExpression("^x", ErrorMessage = "Invalid.")]
-        public string Value { get; init; } = string.Empty;
-    }
-
-    private sealed class RequiredAndLengthStep
-    {
-        [Required]
-        [StringLength(2, MinimumLength = 1)]
-        public string? Value { get; init; }
-    }
-
-    private sealed class PropertyAndObjectRuleStep : IValidatableObject
-    {
         [Range(1, 100)]
         public int Quantity { get; init; }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
-            [new ValidationResult("Object validation failed.")];
+            throw new InvalidOperationException("Object-level validation must not run at runtime.");
     }
 
-    private sealed class CustomPropertyStep
-    {
-        [CustomPropertyRule]
-        public string Value { get; init; } = "valid";
-    }
-
-    [AttributeUsage(AttributeTargets.Property)]
-    private sealed class CustomPropertyRuleAttribute : ValidationAttribute
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Property)]
+    private sealed class ExplodingRuleAttribute : ValidationAttribute
     {
         protected override ValidationResult? IsValid(object? value, ValidationContext validationContext) =>
-            new("Custom validation failed.");
+            throw new InvalidOperationException("Custom attributes must not run at runtime.");
     }
 
-    [ClassRule]
-    private sealed class ClassRuleStep
+    private class PlainStep
     {
-        public string Value { get; init; } = "valid";
+        public string? Name { get; init; }
+
+        public int Quantity { get; init; }
     }
 
-    [AttributeUsage(AttributeTargets.Class)]
-    private sealed class ClassRuleAttribute : ValidationAttribute
+    private sealed class DerivedStep : PlainStep
     {
-        protected override ValidationResult? IsValid(object? value, ValidationContext validationContext) =>
-            new("Class validation failed.", [nameof(ClassRuleStep.Value)]);
-    }
-
-    private sealed class ObjectRuleStep : IValidatableObject
-    {
-        public string Value { get; init; } = "valid";
-
-        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
-            [new ValidationResult("Object validation failed.", [nameof(Value)])];
     }
 }

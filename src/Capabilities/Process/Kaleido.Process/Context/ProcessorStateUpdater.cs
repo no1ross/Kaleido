@@ -22,7 +22,7 @@ internal interface IProcessorStateUpdater
 }
 
 internal sealed class ProcessorStateUpdater(
-    IProcessorStepRegistry registry,
+    IProcessV1Definitions definitions,
     KaleidoServiceOptions serviceOptions)
     : IProcessorStateUpdater
 {
@@ -47,14 +47,14 @@ internal sealed class ProcessorStateUpdater(
             UpdatedUtc = DateTimeOffset.UtcNow,
 
             Steps =
-                registry
-                    .Registrations
+                definitions.Process()
+                    .Steps
                     .Select(
                         registration =>
                             new StepContext
                             {
                                 StepName =
-                                    registration.Metadata.Name,
+                                    registration.Id,
 
                                 Status =
                                     StepExecutionStatus.Pending,
@@ -84,15 +84,15 @@ internal sealed class ProcessorStateUpdater(
 
         // A step deployed since the process started appears, pending; a removed one stays in its
         // history (ADR 0026, ADR 0029).
-        foreach (var registration in registry.Registrations)
+        foreach (var registration in definitions.Process().Steps)
         {
-            if (indexByName.TryAdd(registration.Metadata.Name, steps.Count))
+            if (indexByName.TryAdd(registration.Id, steps.Count))
             {
                 steps.Add(
                     new StepContext
                     {
                         StepName =
-                            registration.Metadata.Name,
+                            registration.Id,
 
                         Status =
                             StepExecutionStatus.Pending,

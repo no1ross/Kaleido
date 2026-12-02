@@ -157,12 +157,7 @@ public sealed class ProcessorEventFactoryTests
             Registration = new ProcessStepRegistration(
                 typeof(object),
                 typeof(object),
-                typeof(object),
-                [],
-                [],
-                [],
-                new RepeatableOptions { Enabled = false },
-                new ProcessStepMetadata { Name = "test-step", Description = "desc", DisplayName = "display" }),
+                typeof(object)),
             IncludedInExecutionPlan = true
         };
         candidate.AddError(ProcessorErrorCodes.Required, "Name is required.");

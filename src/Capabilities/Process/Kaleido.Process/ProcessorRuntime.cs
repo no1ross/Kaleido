@@ -2,6 +2,7 @@ using Kaleido.Process.Context;
 using Kaleido.Process.Eventing;
 using Kaleido.Process.Observability;
 using Kaleido.Process.Recovery;
+using Kaleido.Process.Registry;
 
 namespace Kaleido.Process;
 
@@ -56,6 +57,7 @@ internal sealed class ProcessorRuntime(
     IProcessorTransition transition,
     IProcessorStateUpdater stateUpdater,
     IProcessorPlanner planner,
+    IProcessV1Definitions definitions,
     IProcessorExecutor processor,
     IProcessorEventFactory eventFactory,
     IKaleidoEventWriter eventWriter,
@@ -240,11 +242,12 @@ internal sealed class ProcessorRuntime(
 
         return await transition.SaveAsync(initializedContext, processCreated, cancellationToken);
     }
-    private static void RecordRejectedInformationResponses(
+    private void RecordRejectedInformationResponses(
         ExecutionPlanResult plan,
         IProcessorExecutionObservation observation)
     {
-        foreach (var candidate in plan.Candidates.Where(x => x.Registration?.IsInformationStep == true))
+        foreach (var candidate in plan.Candidates.Where(x => x.Registration is { } registration &&
+            definitions.Step(registration.StepType).Behavior.Purpose is "information"))
         {
             foreach (var message in candidate.Messages.Where(x =>
                          x.Type == MessageType.Error &&

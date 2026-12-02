@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 using Kaleido.Process.Registry;
 
@@ -20,7 +21,7 @@ internal interface IStepAvailabilityResolver
 }
 
 internal sealed class StepAvailabilityResolver(
-    IProcessorStepRegistry registry)
+    IProcessV1Definitions definitions)
     : IStepAvailabilityResolver
 {
 
@@ -54,21 +55,20 @@ internal sealed class StepAvailabilityResolver(
         return Resolve(
                 GetCompletedStepNames(
                     context))
-            .Where(x => registry.Find(x)?.IsInformationStep != true)
+            .Where(x => definitions.Find(x)?.Behavior.Purpose is not "information")
             .ToArray();
     }
 
     private string[] Resolve(
         HashSet<string> completedSteps)
     {
-        var registrations = registry.Registrations;
+        var registrations = definitions.Process().Steps;
 
         var filtered =
             registrations
                 .Where(x =>
-                    x.Repeatable.Enabled ||
-                    !completedSteps.Contains(
-                        x.Metadata.Name))
+                    x.Behavior.Repeatable ||
+                    !completedSteps.Contains(x.Id))
                 .ToArray();
 
         var dependenciesSatisfied =
@@ -96,7 +96,7 @@ internal sealed class StepAvailabilityResolver(
                 .ToArray();
 
         return availableUntilSatisfied
-            .Select(x => x.Metadata.Name)
+            .Select(x => x.Id)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -113,30 +113,12 @@ internal sealed class StepAvailabilityResolver(
                 StringComparer.OrdinalIgnoreCase);
     }
 
-    private static bool DependenciesSatisfied(
-        ProcessStepRegistration registration,
-        HashSet<string> completedSteps)
-    {
-        return registration.Dependencies.All(
-            x => completedSteps.Contains(
-                x.Metadata.Name));
-    }
+    private static bool DependenciesSatisfied(StepDefinition step, HashSet<string> completedSteps) =>
+        step.Availability.DependsOn.All(completedSteps.Contains);
 
-    private static bool AvailableAfterSatisfied(
-        ProcessStepRegistration registration,
-        HashSet<string> completedSteps)
-    {
-        return registration.AvailableAfter.All(
-            x => completedSteps.Contains(
-                x.Metadata.Name));
-    }
+    private static bool AvailableAfterSatisfied(StepDefinition step, HashSet<string> completedSteps) =>
+        step.Availability.AvailableAfter.All(completedSteps.Contains);
 
-    private static bool AvailableUntilSatisfied(
-        ProcessStepRegistration registration,
-        HashSet<string> completedSteps)
-    {
-        return registration.AvailableUntil.All(
-            x => !completedSteps.Contains(
-                x.Metadata.Name));
-    }
+    private static bool AvailableUntilSatisfied(StepDefinition step, HashSet<string> completedSteps) =>
+        step.Availability.AvailableUntil.All(name => !completedSteps.Contains(name));
 }

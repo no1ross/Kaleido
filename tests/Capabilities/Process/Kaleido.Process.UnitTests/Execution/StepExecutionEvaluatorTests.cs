@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 using Kaleido.Process.Registry;
 
@@ -686,26 +687,19 @@ public sealed class StepExecutionEvaluatorTests
                 [typeof(InfoStep)] = "info-step"
             };
 
-        var registry =
-            new Mock<IProcessorStepRegistry>();
-
-        registry
-            .Setup(x => x.Find(It.IsAny<Type>()))
-            .Returns((Type type) =>
-                names.TryGetValue(type, out var name)
-                    ? CreateRegistration(type, name)
-                    : null);
-
-        registry
-            .Setup(x => x.Find(It.IsAny<string>()))
-            .Returns((string stepName) =>
-                names.FirstOrDefault(x => string.Equals(x.Value, stepName, StringComparison.OrdinalIgnoreCase)) is { Key: { } type, Value: { } name }
-                    ? CreateRegistration(type, name)
-                    : null);
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Find(It.IsAny<Type>()))
+            .Returns((Type type) => names.TryGetValue(type, out var name) ? CreateDefinition(type, name) : null);
+        definitions.Setup(x => x.Find(It.IsAny<string>()))
+            .Returns((string stepName) => names.FirstOrDefault(x => string.Equals(x.Value, stepName, StringComparison.OrdinalIgnoreCase)) is { Key: { } type, Value: { } name }
+                ? CreateDefinition(type, name)
+                : null);
+        definitions.Setup(x => x.Step(It.IsAny<Type>()))
+            .Returns((Type type) => CreateDefinition(type, names[type]));
 
         return new StepExecutionEvaluator(
             resolver.Object,
-            registry.Object,
+            definitions.Object,
             informationValidator ?? CreateValidValidator(),
             new KaleidoServiceOptions { ServiceName = LocalProcessorName, ServiceVersion = "1" });
     }
@@ -761,16 +755,18 @@ public sealed class StepExecutionEvaluatorTests
         Type stepType,
         string name)
     {
-        return new ProcessStepRegistration(
-            stepType,
-            typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions(),
-            new ProcessStepMetadata { Name = name, Description = $"{name} description.", DisplayName = $"{name} displayname" });
+        return new ProcessStepRegistration(stepType, typeof(object), typeof(object));
     }
+
+    private static StepDefinition CreateDefinition(Type stepType, string name) => new()
+    {
+        Id = name,
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition
+        {
+            Purpose = stepType == typeof(InfoStep) ? "information" : "operation"
+        }
+    };
 
     private sealed class StepA : IProcessStep;
 

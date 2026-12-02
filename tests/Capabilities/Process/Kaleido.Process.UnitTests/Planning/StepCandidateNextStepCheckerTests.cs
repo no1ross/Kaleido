@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 using Kaleido.Process.Registry;
 
@@ -24,9 +25,18 @@ public sealed class StepCandidateNextStepCheckerTests
             .Setup(x => x.ResolveCurrent(It.IsAny<ProcessContext>()))
             .Returns(availableNow ?? []);
 
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Step(It.IsAny<Type>())).Returns((Type stepType) => new StepDefinition
+        {
+            Id = stepType.Name,
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = stepType == typeof(InfoStep) ? "information" : "operation" }
+        });
+
         return new StepCandidateNextStepChecker(
             resolver.Object,
-            informationValidator ?? Mock.Of<IInformationValidator>());
+            informationValidator ?? Mock.Of<IInformationValidator>(),
+            definitions.Object);
     }
 
     [Fact]
@@ -216,7 +226,7 @@ public sealed class StepCandidateNextStepCheckerTests
         new()
         {
             StepName = name,
-            Registration = Registration(typeof(TStep), name),
+            Registration = Registration(typeof(TStep)),
             Status = StepCandidateStatus.Built,
             IncludedInExecutionPlan = true,
             Step = new TStep()
@@ -226,22 +236,17 @@ public sealed class StepCandidateNextStepCheckerTests
         new()
         {
             StepName = "info-step",
-            Registration = Registration(typeof(InfoStep), "info-step"),
+            Registration = Registration(typeof(InfoStep)),
             Status = StepCandidateStatus.Built,
             IncludedInExecutionPlan = true,
             Step = new InfoStep { InformationRequestId = informationRequestId }
         };
 
-    private static ProcessStepRegistration Registration(Type stepType, string name) =>
+    private static ProcessStepRegistration Registration(Type stepType) =>
         new(
             stepType,
             null,
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions(),
-            new ProcessStepMetadata { Name = name, Description = $"{name} description.", DisplayName = name });
+            typeof(object));
 
     private sealed class StepA : IProcessStep;
 

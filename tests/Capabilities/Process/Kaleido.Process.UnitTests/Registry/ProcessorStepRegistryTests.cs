@@ -1,6 +1,4 @@
 using Kaleido.Exceptions;
-using Kaleido.Registry;
-
 using Kaleido.UnitTests;
 
 namespace Kaleido.Process.Registry.UnitTests;
@@ -70,8 +68,8 @@ public sealed class ProcessorStepRegistryTests
             registration);
 
         Assert.Equal(
-            nameof(StepA),
-            registration.Metadata.Name);
+            typeof(StepAHandler),
+            registration.HandlerType);
     }
 
     [Fact]
@@ -99,224 +97,107 @@ public sealed class ProcessorStepRegistryTests
     }
 
     [Fact]
-    public void Registration_MapsProcessStepMetadata()
+    public void Registration_ContainsOnlyClrExecutionHandles()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA));
+        var registration = CreateSut(typeof(StepA)).GetRegistration(typeof(StepA));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepA));
-
-        Assert.Equal(
-            nameof(StepA),
-            registration.Metadata.Name);
-
-        Assert.Equal(
-            "step-a description",
-            registration.Metadata.Description);
+        Assert.Equal(typeof(StepA), registration.StepType);
+        Assert.Equal(typeof(TestResponse), registration.StepResultType);
+        Assert.Equal(typeof(StepAHandler), registration.HandlerType);
+        Assert.NotNull(registration.GetResultFromTask);
+        Assert.NotNull(registration.InvokeHandlerAsync);
     }
 
     [Fact]
-    public void Registration_MapsDependencies()
+    public void Registration_WithDependency_StillRegistersTheStepHandle()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA),
-                typeof(StepB));
+        var registry = CreateSut(typeof(StepA), typeof(StepB));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepB));
-
-        var dependency =
-            Assert.Single(
-                registration.Dependencies);
-
-        Assert.Equal(
-            typeof(StepA),
-            dependency.StepType);
+        Assert.Equal(typeof(StepBHandler), registry.GetRegistration(typeof(StepB)).HandlerType);
     }
 
     [Fact]
-    public void Registration_MapsAvailableAfter()
+    public void Registration_WithAvailableAfter_StillRegistersTheStepHandle()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA),
-                typeof(StepAfter));
+        var registry = CreateSut(typeof(StepA), typeof(StepAfter));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepAfter));
-
-        var availableAfter =
-            Assert.Single(
-                registration.AvailableAfter);
-
-        Assert.Equal(
-            typeof(StepA),
-            availableAfter.StepType);
+        Assert.Equal(typeof(StepAfterHandler), registry.GetRegistration(typeof(StepAfter)).HandlerType);
     }
 
     [Fact]
-    public void Registration_MapsAvailableUntil()
+    public void Registration_WithAvailableUntil_StillRegistersTheStepHandle()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA),
-                typeof(StepUntil));
+        var registry = CreateSut(typeof(StepA), typeof(StepUntil));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepUntil));
-
-        var availableUntil =
-            Assert.Single(
-                registration.AvailableUntil);
-
-        Assert.Equal(
-            typeof(StepA),
-            availableUntil.StepType);
+        Assert.Equal(typeof(StepUntilHandler), registry.GetRegistration(typeof(StepUntil)).HandlerType);
     }
 
     [Fact]
-    public void Registration_MapsMultipleAvailabilityRules()
+    public void Registration_WithMultipleAvailabilityRules_StillRegistersTheStepHandle()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA),
-                typeof(StepB),
-                typeof(StepC),
-                typeof(StepD),
-                typeof(StepMultiAvailability));
+        var registry = CreateSut(typeof(StepA), typeof(StepB), typeof(StepC), typeof(StepD), typeof(StepMultiAvailability));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepMultiAvailability));
-
-        Assert.Equal(
-            2,
-            registration.AvailableAfter.Count);
-
-        Assert.Equal(
-            2,
-            registration.AvailableUntil.Count);
-
-        Assert.Contains(
-            registration.AvailableAfter,
-            x => x.StepType == typeof(StepA));
-
-        Assert.Contains(
-            registration.AvailableAfter,
-            x => x.StepType == typeof(StepB));
-
-        Assert.Contains(
-            registration.AvailableUntil,
-            x => x.StepType == typeof(StepC));
-
-        Assert.Contains(
-            registration.AvailableUntil,
-            x => x.StepType == typeof(StepD));
+        Assert.Equal(typeof(StepMultiAvailabilityHandler), registry.GetRegistration(typeof(StepMultiAvailability)).HandlerType);
     }
 
     [Fact]
-    public void Registration_MapsRepeatableAttribute()
+    public void Registration_RepeatableStep_ContainsClrExecutionHandles()
     {
-        var registry =
-            CreateSut(
-                typeof(RepeatableStep));
+        var registration = CreateSut(typeof(RepeatableStep)).GetRegistration(typeof(RepeatableStep));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(RepeatableStep));
-
-        Assert.True(
-            registration.Repeatable.Enabled);
+        Assert.Equal(typeof(RepeatableStepHandler), registration.HandlerType);
+        Assert.Equal(typeof(TestResponse), registration.StepResultType);
     }
 
     [Fact]
-    public void Registration_MapsKaleidoAuthorization()
+    public void Registration_SecuredStep_ContainsClrExecutionHandles()
     {
-        var registry =
-            CreateSut(
-                typeof(SecuredStep));
+        var registration = CreateSut(typeof(SecuredStep)).GetRegistration(typeof(SecuredStep));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(SecuredStep));
-
-        Assert.Equal(
-            "step-policy",
-            registration.Metadata.Authorization?.Policy);
-
-        Assert.Equal(
-            "internal",
-            Assert.Single(registration.Metadata.Authorization!.Roles));
+        Assert.Equal(typeof(SecuredStepHandler), registration.HandlerType);
+        Assert.NotNull(registration.InvokeHandlerAsync);
     }
 
     [Fact]
-    public void Registration_WithoutKaleidoAuthorization_HasUnspecifiedAuthorization()
+    public void Find_ByName_WhenMissing_ReturnsNull()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA));
+        var registry = CreateSut(typeof(StepA));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepA));
-
-        Assert.Same(
-            AuthorizationMetadata.Unspecified,
-            registration.Metadata.Authorization);
+        Assert.Null(registry.Find("missing"));
     }
 
     [Fact]
-    public void Registration_WithoutAttribute_InheritsServiceAuthorization()
+    public void Registration_WithDifferentStepDeclarations_UsesTheirOwnHandlerTypes()
     {
-        var rule = new AuthorizationMetadata(null, ["radiology"]);
-        var registry = CreateSut(rule, typeof(StepA));
+        var registry = CreateSut(typeof(StepA), typeof(SecuredStep));
 
-        Assert.Same(rule, registry.GetRegistration(typeof(StepA)).Metadata.Authorization);
+        Assert.Equal(typeof(StepAHandler), registry.GetRegistration(typeof(StepA)).HandlerType);
+        Assert.Equal(typeof(SecuredStepHandler), registry.GetRegistration(typeof(SecuredStep)).HandlerType);
     }
 
     [Fact]
-    public void Registration_Attribute_ReplacesServiceAuthorization()
+    public void Registrations_DuplicateStepTypes_AreRegisteredOnce()
     {
-        var rule = new AuthorizationMetadata(null, ["radiology"]);
-        var registry = CreateSut(rule, typeof(SecuredStep));
+        var registry = CreateSut(typeof(StepA), typeof(StepA));
 
-        Assert.Equal("step-policy", registry.GetRegistration(typeof(SecuredStep)).Metadata.Authorization.Policy);
-        Assert.DoesNotContain("radiology", registry.GetRegistration(typeof(SecuredStep)).Metadata.Authorization.Roles);
+        Assert.Equal(typeof(StepA), Assert.Single(registry.Registrations).StepType);
     }
 
     [Fact]
-    public void Registration_MapsNonRepeatableStep()
+    public void Find_ByType_WhenMissing_ReturnsNull()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA));
+        var registry = CreateSut(typeof(StepA));
 
-        var registration =
-            registry.GetRegistration(
-                typeof(StepA));
-
-        Assert.False(
-            registration.Repeatable.Enabled);
+        Assert.Null(registry.Find(typeof(MissingStep)));
     }
 
     [Fact]
-    public void InitialRegistrations_ExcludeInformationSteps()
+    public void Registrations_IncludeInformationStepHandle()
     {
-        var registry =
-            CreateSut(
-                typeof(StepA),
-                typeof(InformationStep));
+        var registry = CreateSut(typeof(StepA), typeof(InformationStep));
 
-        Assert.Equal(
-            [nameof(StepA)],
-            registry.InitialRegistrations.Select(x => x.Metadata.Name));
+        Assert.Equal(2, registry.Registrations.Count);
+        Assert.Equal(typeof(InformationStepHandler), registry.GetRegistration(typeof(InformationStep)).HandlerType);
     }
 
     // -- startup validation of relationships --------------------------------
@@ -390,23 +271,20 @@ public sealed class ProcessorStepRegistryTests
     }
 
     [Fact]
-    public void Registration_ByDefault_DeclaresAProcessOnlyStep()
+    public void Registration_DefaultStep_HasItsTypedResult()
     {
-        var metadata = CreateSut(typeof(StepA)).GetRegistration(typeof(StepA)).Metadata;
+        var registration = CreateSut(typeof(StepA)).GetRegistration(typeof(StepA));
 
-        Assert.False(metadata.Destructive);
-        Assert.False(metadata.External);
-        Assert.False(metadata.RequiresConfirmation);
+        Assert.Equal(typeof(TestResponse), registration.StepResultType);
     }
 
     [Fact]
-    public void Registration_MapsTheDeclaredBehavior_IntoTheMetadata()
+    public void Registration_DeclaredBehaviorStep_HasItsOwnTypedResult()
     {
         var registration = CreateSut(typeof(DeclaredStep)).GetRegistration(typeof(DeclaredStep));
 
-        Assert.True(registration.Metadata.Destructive);
-        Assert.True(registration.Metadata.External);
-        Assert.True(registration.Metadata.RequiresConfirmation);
+        Assert.Equal(typeof(DeclaredResponse), registration.StepResultType);
+        Assert.Equal(typeof(DeclaredStepHandler), registration.HandlerType);
     }
 
     [Theory]
@@ -425,9 +303,10 @@ public sealed class ProcessorStepRegistryTests
     {
         var registry = CreateSut(typeof(StepA), typeof(StepB), typeof(DiamondStep));
 
-        Assert.Equal(
-            [typeof(StepA), typeof(StepB)],
-            registry.GetRegistration(typeof(DiamondStep)).Dependencies.Select(x => x.StepType).OrderBy(x => x.Name));
+        Assert.Equal(3, registry.Registrations.Count);
+        Assert.Equal(typeof(DiamondStepHandler), registry.GetRegistration(typeof(DiamondStep)).HandlerType);
+        Assert.Contains(registry.Registrations, x => x.StepType == typeof(StepA));
+        Assert.Contains(registry.Registrations, x => x.StepType == typeof(StepB));
     }
 
     [Fact]
@@ -436,7 +315,7 @@ public sealed class ProcessorStepRegistryTests
         var registry = CreateSut([typeof(StepA)], new Dictionary<Type, Type> { [typeof(StepA)] = typeof(StepAHandler) });
 
         Assert.Equal(typeof(StepA), registry.GetRegistration(nameof(StepA).ToUpperInvariant()).StepType);
-        Assert.Equal(AuthorizationMetadata.Unspecified, registry.GetRegistration(typeof(StepA)).Metadata.Authorization);
+        Assert.Same(registry.GetRegistration(typeof(StepA)), registry.GetRegistration(nameof(StepA).ToUpperInvariant()));
     }
 
     [Fact]
@@ -507,11 +386,9 @@ public sealed class ProcessorStepRegistryTests
 
     private static ProcessorStepRegistry CreateSut(
         params Type[] stepTypes) =>
-        CreateSut(AuthorizationMetadata.Unspecified, stepTypes);
+        CreateSut(stepTypes, CreateHandlerTypes());
 
-    private static ProcessorStepRegistry CreateSut(
-        AuthorizationMetadata defaultAuthorization,
-        params Type[] stepTypes)
+    private static Dictionary<Type, Type> CreateHandlerTypes()
     {
         var handlerTypes = new Dictionary<Type, Type>
         {
@@ -543,10 +420,7 @@ public sealed class ProcessorStepRegistryTests
             { typeof(ValidLookupStep), typeof(ValidLookupStepHandler) },
         };
 
-        return new ProcessorStepRegistry(
-            stepTypes,
-            handlerTypes,
-            defaultAuthorization);
+        return handlerTypes;
     }
 
     [ProcessStep(DisplayName = nameof(StepA), Description = "step-a description")]
@@ -636,7 +510,7 @@ public sealed class ProcessorStepRegistryTests
     private sealed class UntilLoopStepBHandler : BaseHandler<UntilLoopStepB, TestResponse>;
 
     [ProcessStep(DisplayName = nameof(SecuredStep), Description = "secured-step description")]
-    [KaleidoAuthorization(Policy = "step-policy", Roles = "internal")]
+    [global::Kaleido.Registry.KaleidoAuthorization(Policy = "step-policy", Roles = "internal")]
     private sealed class SecuredStep : IProcessStep;
 
     [ProcessStep(DisplayName = nameof(InformationStep), Description = "information-step description")]

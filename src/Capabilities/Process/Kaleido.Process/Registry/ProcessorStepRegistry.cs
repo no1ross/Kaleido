@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using System.Reflection;
-using Kaleido.Registry;
 
 namespace Kaleido.Process.Registry;
 
@@ -12,8 +11,8 @@ namespace Kaleido.Process.Registry;
 /// implementing <see cref="IProcessStep"/> (each described by its required
 /// <see cref="ProcessStepAttribute"/>). The registry is immutable after the DI
 /// container is built.
-/// Inject this interface to inspect available steps, resolve step metadata by name
-/// (the step type's name) or CLR type, or drive dynamic process execution logic.
+/// Inject this interface to resolve private CLR execution handles by step name
+/// (the step type's name) or CLR type; published rules come only from Registry V1.
 /// </remarks>
 internal interface IProcessorStepRegistry
 {
@@ -21,14 +20,6 @@ internal interface IProcessorStepRegistry
     /// All registered process steps, in an unspecified order.
     /// </summary>
     IReadOnlyCollection<ProcessStepRegistration> Registrations { get; }
-
-    /// <summary>
-    /// The subset of registered steps that have no <c>DependsOn</c> or
-    /// <c>AvailableAfter</c> constraints — i.e., the steps that are valid
-    /// entry points for a new process execution. Information steps are never
-    /// initial (they need a pending information request).
-    /// </summary>
-    IReadOnlyCollection<ProcessStepRegistration> InitialRegistrations { get; }
 
     /// <summary>
     /// Returns the registration for the step with the given name, or
@@ -69,30 +60,19 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
 
     private readonly IReadOnlyCollection<ProcessStepRegistration> _registrations;
 
-    private readonly IReadOnlyCollection<ProcessStepRegistration> _initialRegistrations;
-
     public ProcessorStepRegistry(
         IEnumerable<Type> stepTypes,
         IReadOnlyDictionary<Type, Type> handlerTypes)
-        : this(stepTypes, handlerTypes, AuthorizationMetadata.Unspecified)
-    {
-    }
-
-    public ProcessorStepRegistry(
-        IEnumerable<Type> stepTypes,
-        IReadOnlyDictionary<Type, Type> handlerTypes,
-        AuthorizationMetadata defaultAuthorization)
     {
         ArgumentNullException.ThrowIfNull(stepTypes);
         ArgumentNullException.ThrowIfNull(handlerTypes);
-        ArgumentNullException.ThrowIfNull(defaultAuthorization);
 
         // Materialize one definition per step — relationship attributes are
         // collected as Type references (all steps may not exist yet).
         var definitions =
             stepTypes
                 .Distinct()
-                .Select(stepType => BuildDefinition(handlerTypes, stepType, defaultAuthorization))
+                .Select(stepType => BuildDefinition(handlerTypes, stepType))
                 .ToArray();
 
         var definitionsByType = definitions.ToDictionary(x => x.StepType);
@@ -109,25 +89,13 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
         var registrations = BuildRegistrations(definitions);
 
         _registrations = registrations;
-        _byName = registrations.ToFrozenDictionary(x => x.Metadata.Name, StringComparer.OrdinalIgnoreCase);
+        _byName = registrations.ToFrozenDictionary(x => x.StepType.Name, StringComparer.OrdinalIgnoreCase);
         _byType = registrations.ToFrozenDictionary(x => x.StepType);
 
-        // An information step can never start a process: it is only reachable
-        // as the required step, with a pending information request.
-        _initialRegistrations =
-            registrations
-                .Where(x =>
-                    !x.IsInformationStep &&
-                    x.Dependencies.Count == 0 &&
-                    x.AvailableAfter.Count == 0)
-                .ToArray();
     }
 
     public IReadOnlyCollection<ProcessStepRegistration> Registrations =>
         _registrations;
-
-    public IReadOnlyCollection<ProcessStepRegistration> InitialRegistrations =>
-        _initialRegistrations;
 
     public ProcessStepRegistration? Find(string name)
     {
@@ -169,8 +137,7 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
 
     private static ProcessStepDefinition BuildDefinition(
         IReadOnlyDictionary<Type, Type> handlerTypes,
-        Type stepType,
-        AuthorizationMetadata defaultAuthorization)
+        Type stepType)
     {
         if (!handlerTypes.TryGetValue(stepType, out var handlerType))
         {
@@ -191,10 +158,7 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
             GetProcessStepResultType(
                 handlerInterface);
 
-        var metadata =
-            BuildStepMetadata(
-                stepType,
-                defaultAuthorization);
+        ValidateStepType(stepType);
 
         var definition =
             new ProcessStepDefinition
@@ -202,7 +166,6 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
                 StepType = stepType,
                 StepResultType = resultType,
                 HandlerType = handlerType,
-                Metadata = metadata,
             };
 
         foreach (var dependency in
@@ -260,56 +223,17 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
             $"Type '{handlerInterface.FullName}' is not a valid process step handler.");
     }
 
-    // Create one registration slot per definition, then wire each slot's
-    // direct relationships by lookup. Two phases are required: a registration
-    // can only reference slots that already exist.
+    // Registration retains only CLR execution handles; availability and behavior live in V1.
     private static ProcessStepRegistration[] BuildRegistrations(
         IReadOnlyCollection<ProcessStepDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
-
-        var slots =
-            definitions.ToDictionary(
-                x => x.StepType,
-                x => new RegistrationSlot(
-                    x,
-                    GetRepeatableOptions(x.StepType),
-                    CreateGetResultFromTaskFunc(x.HandlerType),
-                    CreateInvokeHandlerAsyncFunc(x.HandlerType)));
-
-        foreach (var slot in slots.Values)
-        {
-            slot.AddDependencies(
-                slot.Definition.Dependencies
-                    .Select(x =>
-                        slots[x.StepType].Registration));
-
-            slot.AddAvailableAfter(
-                slot.Definition.AvailableAfter
-                    .Select(x =>
-                        slots[x.StepType].Registration));
-
-            slot.AddAvailableUntil(
-                slot.Definition.AvailableUntil
-                    .Select(x =>
-                        slots[x.StepType].Registration));
-        }
-
-        return definitions
-            .Select(x => slots[x.StepType].Registration)
-            .ToArray();
-    }
-
-    private static RepeatableOptions GetRepeatableOptions(
-        Type stepType)
-    {
-        return new RepeatableOptions
-        {
-            Enabled =
-                stepType.IsDefined(
-                    typeof(RepeatableAttribute),
-                    inherit: false),
-        };
+        return [.. definitions.Select(definition => new ProcessStepRegistration(
+            definition.StepType,
+            definition.StepResultType,
+            definition.HandlerType,
+            CreateGetResultFromTaskFunc(definition.HandlerType),
+            CreateInvokeHandlerAsyncFunc(definition.HandlerType)))];
     }
 
     private static void HydrateDefinition(
@@ -346,15 +270,13 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
                 $"Step '{definition.StepType.FullName}' declares [{relationship}<{target.Name}>], but '{target.FullName}' is not a registered process step of this processor. "
                 + "Register its assembly, or check that TypeFilter does not exclude it.");
 
-    private static ProcessStepMetadata BuildStepMetadata(
-        Type stepType,
-        AuthorizationMetadata defaultAuthorization)
+    private static void ValidateStepType(Type stepType)
     {
-        var attribute =
-            stepType.GetCustomAttribute<ProcessStepAttribute>()
-            ?? throw new KaleidoConfigurationException(
-                ProcessorErrorCodes.MissingAttribute,
+        if (!Attribute.IsDefined(stepType, typeof(ProcessStepAttribute)))
+        {
+            throw new KaleidoConfigurationException(ProcessorErrorCodes.MissingAttribute,
                 $"Process step '{stepType.Name}' is missing ProcessStepAttribute.");
+        }
 
         if (stepType.GetProperties().Select(property => property.GetCustomAttribute<LookupAttribute>()).OfType<LookupAttribute>()
             .Any(lookup => !KaleidoServiceOptions.IsValidServiceName(lookup.ServiceName)
@@ -363,16 +285,5 @@ internal sealed partial class ProcessorStepRegistry : IProcessorStepRegistry
             throw new KaleidoConfigurationException(ProcessorErrorCodes.InvalidRegistration,
                 $"Process step '{stepType.Name}' must declare a valid lookup target service name and version.");
         }
-
-        return new ProcessStepMetadata
-        {
-            Name = stepType.Name,
-            Description = attribute.Description,
-            DisplayName = attribute.DisplayName,
-            Authorization = AuthorizationMetadata.ForType(stepType, defaultAuthorization),
-            Destructive = attribute.Destructive,
-            External = attribute.External,
-            RequiresConfirmation = attribute.RequiresConfirmation,
-        };
     }
 }

@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Registry;
 
 using Kaleido.UnitTests;
@@ -7,6 +8,8 @@ namespace Kaleido.Process.Planning.UnitTests;
 public sealed class StepCandidatePlannerTests
     : SutFixture
 {
+    private readonly Dictionary<Type, StepDefinition> _steps = [];
+
     [Fact]
     public void Build_WhenNoCandidates_ReturnsEmptyCollection()
     {
@@ -299,47 +302,38 @@ public sealed class StepCandidatePlannerTests
         Assert.Contains("orphan", exception.Message);
     }
 
-    private static StepCandidatePlanner CreateSut()
+    private StepCandidatePlanner CreateSut()
     {
-        return new StepCandidatePlanner();
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Step(It.IsAny<Type>()))
+            .Returns((Type type) => _steps[type]);
+        return new StepCandidatePlanner(definitions.Object);
     }
 
-    private static StepCandidate CreateCandidate<TStep>(
+    private StepCandidate CreateCandidate<TStep>(
         StepCandidateStatus status,
         IReadOnlyCollection<ProcessStepRegistration>? dependencies = null)
     {
-        return new StepCandidate
-        {
-            StepName = typeof(TStep).Name,
-            Status = status,
-            Step = new object(),
-
-            Registration =
-                new ProcessStepRegistration(
-                    typeof(TStep),
-                    typeof(object),
-                    typeof(object),
-                    dependencies ?? [],
-                    [],
-                    [],
-                    new RepeatableOptions(),
-                    new ProcessStepMetadata { Name = typeof(TStep).Name, Description = $"{typeof(TStep).Name} description.", DisplayName = $"{typeof(TStep).Name} displayname" })
-        };
+        var registration = dependencies is null && _steps.ContainsKey(typeof(TStep))
+            ? new ProcessStepRegistration(typeof(TStep), typeof(object), typeof(object))
+            : CreateRegistration<TStep>(typeof(TStep).Name, dependencies);
+        return CreateCandidate(status, registration);
     }
 
-    private static ProcessStepRegistration CreateRegistration<TStep>(
+    private ProcessStepRegistration CreateRegistration<TStep>(
         string name,
         IReadOnlyCollection<ProcessStepRegistration>? dependencies = null)
     {
-        return new ProcessStepRegistration(
-            typeof(TStep),
-            typeof(object),
-            typeof(object),
-            dependencies ?? [],
-            [],
-            [],
-            new RepeatableOptions(),
-            new ProcessStepMetadata { Name = name, Description = $"{name} description.", DisplayName = $"{name} displayname" });
+        _steps[typeof(TStep)] = new StepDefinition
+        {
+            Id = name,
+            Availability = new StepAvailabilityDefinition
+            {
+                DependsOn = (dependencies ?? []).Select(x => _steps[x.StepType].Id).ToArray()
+            },
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" }
+        };
+        return new ProcessStepRegistration(typeof(TStep), typeof(object), typeof(object));
     }
 
     private static StepCandidate CreateCandidate(

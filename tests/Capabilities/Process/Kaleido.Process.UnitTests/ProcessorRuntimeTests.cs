@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Eventing;
 using Kaleido.Observability;
 using Kaleido.Process.Context;
@@ -30,7 +31,13 @@ public sealed class ProcessorRuntimeTests
         List<KaleidoOutboxEvent?>? transitionEvents = null,
         IProcessorRecoveryStore? recoveryStore = null,
         string serviceVersion = "1") =>
-        new(contextStore, Transition(contextStore, transitionEvents), stateUpdater, planner, processor,
+        new(contextStore, Transition(contextStore, transitionEvents), stateUpdater, planner,
+            Mock.Of<IProcessV1Definitions>(x => x.Step(It.IsAny<Type>()) == new StepDefinition
+            {
+                Id = "step",
+                Availability = new StepAvailabilityDefinition(),
+                Behavior = new StepBehaviorDefinition { Purpose = "information" }
+            }), processor,
             eventFactory, eventOutbox, observability,
             correlationAccessor, new KaleidoServiceOptions { ServiceName = Processor, ServiceVersion = serviceVersion },
             recoveryStore ?? Mock.Of<IProcessorRecoveryStore>());
@@ -987,12 +994,7 @@ public sealed class ProcessorRuntimeTests
             Registration = new ProcessStepRegistration(
                 typeof(InfoStep),
                 null,
-                typeof(object),
-                [],
-                [],
-                [],
-                new RepeatableOptions(),
-                new ProcessStepMetadata { Name = nameof(InfoStep), Description = "Info step.", DisplayName = "Info step" })
+                typeof(object))
         };
         informationCandidate.AddError(ProcessorErrorCodes.InformationResponseUnanswered, "Question 'q1' has no answer.");
         informationCandidate.AddError(ProcessorErrorCodes.Required, "The Items field is required.");

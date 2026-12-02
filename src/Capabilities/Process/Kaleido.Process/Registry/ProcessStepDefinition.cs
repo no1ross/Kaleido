@@ -8,8 +8,6 @@ internal sealed record ProcessStepDefinition
 
     public required Type HandlerType { get; init; }
 
-    public required ProcessStepMetadata Metadata { get; init; }
-
     // Relationship attributes are collected as Types first — the target
     // definitions don't exist until every step has been materialized.
     private readonly List<Type> _dependencyTypes = [];

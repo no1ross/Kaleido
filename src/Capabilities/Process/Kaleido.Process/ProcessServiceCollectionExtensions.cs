@@ -6,7 +6,6 @@ using Kaleido.Process.Registry;
 using Kaleido.Registry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Process;
 
@@ -60,7 +59,7 @@ public static class ProcessServiceCollectionExtensions
             builder.Services.AddScoped(handlerType);
         }
 
-        RegisterRegistries(builder, recordTypes, handlerTypes, processOptions);
+        RegisterRegistries(builder, recordTypes, handlerTypes);
         RegisterFrameworkServices(builder.Services);
 
         return builder;
@@ -87,24 +86,17 @@ public static class ProcessServiceCollectionExtensions
     private static void RegisterRegistries(
         IKaleidoBuilder builder,
         Type[] recordTypes,
-        Dictionary<Type, Type> handlerTypes,
-        KaleidoProcessOptions processOptions)
+        Dictionary<Type, Type> handlerTypes)
     {
         builder.Services.TryAddSingleton<IProcessorStepRegistry>(
             _ => new ProcessorStepRegistry(
                 recordTypes,
-                handlerTypes,
-                processOptions.DefaultAuthorization ?? AuthorizationMetadata.Unspecified));
+                handlerTypes));
 
-        builder.Services.TryAddSingleton<IProcessorRegistry>(
-            sp => new ProcessorRegistry(
-                sp.GetRequiredService<TypeDescriber>(),
-                sp.GetRequiredService<ConstraintMapper>(),
-                builder.ServiceOptions,
-                processOptions,
-                sp.GetRequiredService<IProcessorStepRegistry>(),
-                sp.GetRequiredService<ILogger<ProcessorRegistry>>()));
-        builder.Services.AddSingleton<IKaleidoLocalCapabilities>(sp => (IKaleidoLocalCapabilities)sp.GetRequiredService<IProcessorRegistry>());
+        builder.AddLocalRegistry();
+        builder.Services.TryAddSingleton<ProcessV1RegistryContributor>();
+        builder.Services.AddSingleton<IKaleidoV1LocalCapabilities>(sp => sp.GetRequiredService<ProcessV1RegistryContributor>());
+        builder.Services.TryAddSingleton<IProcessV1Definitions>(sp => sp.GetRequiredService<ProcessV1RegistryContributor>());
     }
 
     private static void RegisterFrameworkServices(IServiceCollection services)

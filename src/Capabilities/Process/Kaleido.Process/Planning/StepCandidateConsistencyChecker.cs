@@ -8,11 +8,8 @@ internal interface IStepCandidateConsistencyChecker
     void Validate(IReadOnlyCollection<StepCandidate> candidates, ProcessContext context);
 }
 
-internal sealed class StepCandidateConsistencyChecker : IStepCandidateConsistencyChecker
+internal sealed class StepCandidateConsistencyChecker(IProcessV1Definitions definitions) : IStepCandidateConsistencyChecker
 {
-    public StepCandidateConsistencyChecker()
-    {
-    }
 
     public void Validate(
         IReadOnlyCollection<StepCandidate> candidates, ProcessContext context)
@@ -45,7 +42,7 @@ internal sealed class StepCandidateConsistencyChecker : IStepCandidateConsistenc
         }
     }
 
-    private static void ValidateHistoricalConsistency(
+    private void ValidateHistoricalConsistency(
         StepCandidate candidate,
         ProcessContext context)
     {
@@ -55,19 +52,17 @@ internal sealed class StepCandidateConsistencyChecker : IStepCandidateConsistenc
                 FrameworkErrorCodes.MissingRegistration,
                 $"StepCandidate '{candidate.StepName}' has no Registration during consistency check.");
 
+        var rule = definitions.Step(registration.StepType);
         var historicalStep =
             context.Steps.FirstOrDefault(
-                x => string.Equals(
-                    x.StepName,
-                    registration.Metadata.Name,
-                    StringComparison.OrdinalIgnoreCase));
+                x => string.Equals(x.StepName, rule.Id, StringComparison.OrdinalIgnoreCase));
 
         if (historicalStep is null)
         {
             return;
         }
 
-        if (registration.Repeatable.Enabled)
+        if (rule.Behavior.Repeatable)
         {
             candidate.AddInformation(
                 ProcessorErrorCodes.RepeatableStep,
@@ -91,17 +86,16 @@ internal sealed class StepCandidateConsistencyChecker : IStepCandidateConsistenc
         }
     }
 
-    private static void ValidateDependencyConsistency(
+    private void ValidateDependencyConsistency(
         StepCandidate candidate,
         IReadOnlyCollection<StepCandidate> candidates,
         ProcessContext context)
     {
-        var dependencies =
-            (candidate.Registration
-            ?? throw new KaleidoFrameworkException(
-                FrameworkErrorCodes.MissingRegistration,
-                $"StepCandidate '{candidate.StepName}' has no Registration during dependency consistency check."))
-            .Dependencies;
+        var registration = candidate.Registration
+            ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.MissingRegistration,
+                $"StepCandidate '{candidate.StepName}' has no Registration during dependency consistency check.");
+        var rule = definitions.Step(registration.StepType);
+        var dependencies = rule.Availability.DependsOn;
 
         foreach (var dependency in dependencies)
         {
@@ -121,21 +115,21 @@ internal sealed class StepCandidateConsistencyChecker : IStepCandidateConsistenc
 
             candidate.MarkInvalid(
                 ProcessorErrorCodes.DependencyNotSatisfied,
-                $"Process step '{candidate.Registration.Metadata.Name}' " +
-                $"requires process step '{dependency.Metadata.Name}' " +
+                $"Process step '{rule.Id}' " +
+                $"requires process step '{dependency}' " +
                 "to be completed before it can execute.");
         }
     }
 
     private static bool DependencySatisfiedByHistory(
-        ProcessStepRegistration dependency,
+        string dependency,
         ProcessContext context)
     {
         var historicalStep =
             context.Steps.FirstOrDefault(
                 x => string.Equals(
                     x.StepName,
-                    dependency.Metadata.Name,
+                    dependency,
                     StringComparison.OrdinalIgnoreCase));
 
         if (historicalStep is null)
@@ -148,13 +142,12 @@ internal sealed class StepCandidateConsistencyChecker : IStepCandidateConsistenc
     }
 
     private static bool DependencySatisfiedByCandidate(
-        ProcessStepRegistration dependency,
+        string dependency,
         IReadOnlyCollection<StepCandidate> candidates)
     {
         var dependencyCandidate =
             candidates.FirstOrDefault(
-                x => x.Registration?.StepType ==
-                     dependency.StepType);
+                x => string.Equals(x.StepName, dependency, StringComparison.OrdinalIgnoreCase));
 
         if (dependencyCandidate is null)
         {
