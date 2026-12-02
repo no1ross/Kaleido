@@ -21,7 +21,7 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
         builder.Object.AddQueryableEventDispatch();
 
         Assert.Single(services, x => x.ServiceType == typeof(IOutboxEventDispatcher) && x.ImplementationType == typeof(QueryableOutboxEventDispatcher));
-        Assert.DoesNotContain(services, x => x.ServiceType == typeof(IQueryableRegistry));
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(IKaleidoV1LocalCapabilities));
     }
 
     [Fact]
@@ -90,9 +90,13 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
         Assert.Same(
             provider.GetRequiredService<QueryViewRegistry>(),
             views);
-        var local = Assert.Single(provider.GetServices<IKaleidoLocalCapabilities>());
-        Assert.Same(provider.GetRequiredService<IQueryableRegistry>(), local);
-        Assert.Equal("test-service", Assert.Single(local.Capabilities().Queryables).ServiceName);
+        var local = Assert.Single(provider.GetServices<IKaleidoV1LocalCapabilities>());
+        Assert.Same(provider.GetRequiredService<QueryableV1RegistryContributor>(), local);
+        var definition = provider.GetRequiredService<IRegistryV1DefinitionSource>().Service();
+        Assert.Same(definition, provider.GetRequiredService<IRegistryV1DefinitionSource>().Service());
+        Assert.Equal("test-service", definition.Id.Name);
+        Assert.Equal("FakeSource", Assert.Single(definition.Queryables).Id);
+        Assert.IsType<RegistryV1ValueProjector>(provider.GetRequiredService<IRegistryV1ValueProjector>());
     }
 
     [Fact]
