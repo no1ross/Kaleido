@@ -178,7 +178,7 @@
       "type": "object",
       "description": "A Registry value description, not arbitrary JSON Schema. This shape check does not reject type-inappropriate constraints or contradictory bounds; publication must check those semantics before claiming V1.",
       "properties": {
-        "type": { "enum": ["string", "boolean", "integer", "number", "array", "object"] },
+        "type": { "enum": ["string", "boolean", "integer", "number", "array", "object", "binary"] },
         "nullable": { "type": "boolean", "description": "Nullability of a nested array item or map value; a named property uses Presence.nullable." },
         "format": { "type": "string" },
         "minLength": { "type": "integer", "minimum": 0, "description": "Inclusive Unicode-character count for type string only." },

@@ -29,7 +29,7 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Hosting.Http.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting.Http` explicit fluent mapping and host conventions |
 | `Kaleido.Hosting.Http.FunctionalTests` | HTTP roles, caller hops, ZeroTrust, async scopes and guide flows |
 | `Kaleido.Hosting.FunctionalTests` | Non-web Process/Queryable jobs without Registry; explicit provider choice |
-| `Kaleido.Registry.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry` portable contracts and API |
+| `Kaleido.Registry.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry` local V1 composer, authoring projection, semantic validator and DI startup |
 | `Kaleido.Registry.Server.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Server` authority, store, leases, status and cache |
 | `Kaleido.Registry.Client.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Client` neutral publication and hydration |
 | `Kaleido.Registry.Http.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Http` fixed URL contract |

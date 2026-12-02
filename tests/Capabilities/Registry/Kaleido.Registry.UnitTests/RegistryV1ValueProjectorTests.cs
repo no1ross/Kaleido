@@ -1,0 +1,173 @@
+using System.ComponentModel.DataAnnotations;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Exceptions;
+using Microsoft.Extensions.Logging;
+
+namespace Kaleido.Registry.UnitTests;
+
+public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
+{
+    private static RegistryV1ValueProjector CreateSut(ILogger<RegistryV1ValueProjector>? logger = null) =>
+        new(logger ?? Mock.Of<ILogger<RegistryV1ValueProjector>>());
+
+    [Fact]
+    public void Describe_ListOfComplexValues_PublishesNamedPropertiesAndItemNullability()
+    {
+        var field = CreateSut().Describe(typeof(ComplexStep).GetProperty(nameof(ComplexStep.LineItems))
+            ?? throw new InvalidOperationException("LineItems was not found."));
+
+        Assert.Equal("lineItems", field.Id);
+        Assert.True(field.Presence.Required);
+        Assert.False(field.Presence.Nullable);
+        Assert.Equal("array", field.Schema.Type);
+        var item = Assert.IsType<ValueSchema>(field.Schema.Items);
+        Assert.Equal("object", item.Type);
+        Assert.True(item.Nullable);
+        var properties = Assert.IsAssignableFrom<IReadOnlyDictionary<string, ValueDefinition>>(item.Properties);
+        var code = properties["code"];
+        Assert.Equal("code", code.Id);
+        Assert.True(code.Presence.Required);
+        Assert.False(code.Presence.Nullable);
+        Assert.Equal("string", code.Schema.Type);
+        Assert.Equal(2, code.Schema.MinLength);
+        Assert.Equal(10, code.Schema.MaxLength);
+        Assert.Equal("integer", properties["quantity"].Schema.Type);
+    }
+
+    [Fact]
+    public void Describe_StringKeyedMapOfNullableComplexValues_PublishesValueShape()
+    {
+        var field = CreateSut().Describe(typeof(ComplexStep).GetProperty(nameof(ComplexStep.ByCode))
+            ?? throw new InvalidOperationException("ByCode was not found."));
+
+        Assert.Equal("byCode", field.Id);
+        Assert.False(field.Presence.Required);
+        Assert.True(field.Presence.Nullable);
+        Assert.Equal("object", field.Schema.Type);
+        var mapValue = Assert.IsType<ValueSchema>(field.Schema.AdditionalProperties);
+        Assert.True(mapValue.Nullable);
+        Assert.Contains("code", Assert.IsAssignableFrom<IReadOnlyDictionary<string, ValueDefinition>>(mapValue.Properties).Keys);
+    }
+
+    [Fact]
+    public void Describe_Bytes_PublishesLogicalBinaryRatherThanArrayOfIntegers()
+    {
+        var field = CreateSut().Describe(typeof(ComplexStep).GetProperty(nameof(ComplexStep.Content))
+            ?? throw new InvalidOperationException("Content was not found."));
+
+        Assert.Equal("binary", field.Schema.Type);
+        Assert.Null(field.Schema.Items);
+    }
+
+    [Fact]
+    public void DescribeType_TechnicalResult_DescribesNestedFields()
+    {
+        var result = CreateSut().DescribeType(typeof(LineItem), "result");
+
+        Assert.Equal("result", result.Id);
+        Assert.False(result.Presence.Required);
+        Assert.True(result.Presence.Nullable);
+        Assert.Equal("object", result.Schema.Type);
+        Assert.Contains("code", Assert.IsAssignableFrom<IReadOnlyDictionary<string, ValueDefinition>>(result.Schema.Properties).Keys);
+    }
+
+    [Fact]
+    public void Describe_RecursiveBusinessType_RefusesAnIncompleteObjectDescription()
+    {
+        var property = typeof(ComplexStep).GetProperty(nameof(ComplexStep.Root))
+            ?? throw new InvalidOperationException("Root was not found.");
+
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut().Describe(property));
+    }
+
+    [Fact]
+    public void Describe_SupportedLengthAndNumericBounds_AreTypeAppropriate()
+    {
+        var projector = CreateSut();
+        var name = projector.Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.Name))
+            ?? throw new InvalidOperationException("Name was not found."));
+        var tags = projector.Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.Tags))
+            ?? throw new InvalidOperationException("Tags was not found."));
+        var count = projector.Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.Count))
+            ?? throw new InvalidOperationException("Count was not found."));
+
+        Assert.Equal(2, name.Schema.MinLength);
+        Assert.Equal(4, tags.Schema.MaxItems);
+        Assert.Equal(1m, count.Schema.Minimum);
+        Assert.Equal(10m, count.Schema.Maximum);
+    }
+
+    [Fact]
+    public void Describe_UnsupportedRegexAnnotation_WarnsWithoutAdvertisingAnUnprovenPattern()
+    {
+        var logger = new Mock<ILogger<RegistryV1ValueProjector>>();
+        logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
+        var field = CreateSut(logger.Object).Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.Pattern))
+            ?? throw new InvalidOperationException("Pattern was not found."));
+
+        Assert.Null(field.Schema.Pattern);
+        var warning = Assert.Single(logger.Invocations, invocation => invocation.Method.Name == nameof(ILogger.Log));
+        Assert.Equal(LogLevel.Warning, warning.Arguments[0]);
+    }
+
+    [Fact]
+    public void Describe_RangeOnDifferentClrOperandType_WarnsWithoutAdvertisingDifferentBounds()
+    {
+        var logger = new Mock<ILogger<RegistryV1ValueProjector>>();
+        logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
+        var field = CreateSut(logger.Object).Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.Fraction))
+            ?? throw new InvalidOperationException("Fraction was not found."));
+
+        Assert.Null(field.Schema.Minimum);
+        Assert.Single(logger.Invocations, invocation => invocation.Method.Name == nameof(ILogger.Log));
+    }
+
+    [Theory]
+    [InlineData("MemberId", "memberId")]
+    [InlineData("URLValue", "urlValue")]
+    [InlineData("ID", "id")]
+    public void Name_PreservesCanonicalAcronymBoundaries(string source, string expected) =>
+        Assert.Equal(expected, RegistryV1ValueProjector.Name(source));
+
+    private sealed record BoundedStep
+    {
+        [MinLength(2)]
+        public string Name { get; init; } = string.Empty;
+
+        [MaxLength(4)]
+        public string[] Tags { get; init; } = [];
+
+        [Range(1, 10)]
+        public int Count { get; init; }
+
+        [RegularExpression("^[a-z]+$")]
+        public string Pattern { get; init; } = string.Empty;
+
+        [Range(1, 10)]
+        public double Fraction { get; init; }
+    }
+
+    private sealed record ComplexStep
+    {
+        public required List<LineItem?> LineItems { get; init; }
+
+        public Dictionary<string, LineItem?>? ByCode { get; init; }
+
+        public byte[]? Content { get; init; }
+
+        public Node? Root { get; init; }
+    }
+
+    private sealed record LineItem
+    {
+        [StringLength(10, MinimumLength = 2)]
+        public required string Code { get; init; }
+
+        public int Quantity { get; init; }
+    }
+
+    private sealed record Node
+    {
+        public Node? Next { get; init; }
+    }
+}

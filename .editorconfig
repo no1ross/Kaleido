@@ -317,8 +317,8 @@ dotnet_diagnostic.MA0182.severity = none
 [src/Core/Kaleido/{AssemblyTypeExtensions.cs,TypeFilterExtensions.cs,TypeExtensions.cs,DataClassificationExtensions.cs,Observability/ActivityExceptionExtensions.cs}]
 dotnet_diagnostic.MA0182.severity = none
 
-; Registry source and publication contracts are consumed by friend assemblies, not inside the contract assembly
-[src/Capabilities/Registry/Kaleido.Registry/{IKaleidoLocalCapabilities,IKaleidoRegistrySource,KaleidoLocalRegistry}.cs]
+; The Registry source interface is consumed by friend assemblies, not within its own assembly
+[src/Capabilities/Registry/Kaleido.Registry/IKaleidoRegistrySource.cs]
 dotnet_diagnostic.MA0182.severity = none
 
 ; Shared HTTP failure mapping is consumed by the capability clients through InternalsVisibleTo

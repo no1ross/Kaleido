@@ -60,8 +60,8 @@ public sealed record PresenceDefinition
 /// <remarks>Nested arrays, structured objects and string-keyed maps use further schemas. Only restrictions applicable to <see cref="Type"/> have meaning; an absent restriction makes no claim.</remarks>
 public sealed record ValueSchema
 {
-    /// <summary>The value kind: "string", <c>boolean</c>, <c>integer</c>, <c>number</c>, <c>array</c> or "object".</summary>
-    /// <remarks><c>integer</c> has no fractional part; <c>number</c> may. An object may have named fields or be a map with string keys.</remarks>
+    /// <summary>The value kind: <see langword="string"/>, <c>boolean</c>, <c>integer</c>, <c>number</c>, <c>array</c>, <see langword="object"/> or <c>binary</c>.</summary>
+    /// <remarks><c>integer</c> has no fractional part; <c>number</c> may. An object may have named fields or be a map with string keys. Binary means bytes; a transport chooses their encoding.</remarks>
     public required string Type { get; init; }
 
     /// <summary>Whether a nested item, map value or query-result element of this kind may be null.</summary>

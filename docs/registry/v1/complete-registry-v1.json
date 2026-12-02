@@ -64,6 +64,11 @@
                     "deniedValues": []
                   },
                   "classifications": []
+                },
+                {
+                  "id": "Content", "presence": { "required": false, "nullable": true },
+                  "schema": { "type": "binary", "allowedValues": [], "deniedValues": [] },
+                  "classifications": []
                 }
               ],
               "result": {
