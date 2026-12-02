@@ -15,6 +15,7 @@ public sealed class ProcessHttpRegistryBindingServiceCollectionExtensionsTests :
 
         var registration = Assert.Single(services, x => x.ImplementationType == typeof(ProcessHttpRegistryBindingContributor));
         Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
+        Assert.Equal("IProcessV1BindingContributor", registration.ServiceType.Name);
     }
 
     [Fact]

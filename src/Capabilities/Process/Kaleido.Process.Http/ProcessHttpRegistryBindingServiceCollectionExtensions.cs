@@ -12,7 +12,7 @@ public static class ProcessHttpRegistryBindingServiceCollectionExtensions
     public static IKaleidoBuilder AddProcessHttpBindings(this IKaleidoBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IProcessRegistryBindingContributor, ProcessHttpRegistryBindingContributor>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IProcessV1BindingContributor, ProcessHttpRegistryBindingContributor>());
         return builder;
     }
 }
