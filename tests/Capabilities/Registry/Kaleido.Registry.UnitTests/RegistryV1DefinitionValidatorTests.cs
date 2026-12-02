@@ -147,6 +147,15 @@ public sealed class RegistryV1DefinitionValidatorTests : Kaleido.UnitTests.SutFi
     }
 
     [Fact]
+    public void Validate_PatternWithoutPortableRuntimeEvaluator_RejectsTheCatalog()
+    {
+        var value = Value("code", new ValueSchema { Type = "string", Pattern = "^[A-Z]+$" });
+        var service = Service(queryables: [new QueryableDefinition { Id = "orders", Parameters = [value] }]);
+
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut().Validate(service));
+    }
+
+    [Fact]
     public void Validate_UnknownAccessMode_RejectsTheCatalog()
     {
         var service = Service(queryables: [new QueryableDefinition

@@ -288,6 +288,11 @@ internal sealed class RegistryV1DefinitionValidator : IRegistryV1DefinitionValid
             throw Invalid("Value constraints must have valid bounds and choice collections.");
         }
 
+        if (schema.Pattern is not null)
+        {
+            throw Invalid("A Registry V1 pattern needs an equivalent typed runtime evaluator before publication.");
+        }
+
         if (schema.Minimum is not null || schema.Maximum is not null ||
             schema.ExclusiveMinimum is not null || schema.ExclusiveMaximum is not null)
         {

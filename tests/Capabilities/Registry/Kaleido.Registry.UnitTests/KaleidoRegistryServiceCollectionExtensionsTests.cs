@@ -24,6 +24,7 @@ public sealed class KaleidoRegistryServiceCollectionExtensionsTests : Kaleido.Un
         builder.Object.AddLocalRegistry();
 
         Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1DefinitionValidator) && x.ImplementationType == typeof(RegistryV1DefinitionValidator));
+        Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1ValueEvaluator) && x.ImplementationType == typeof(RegistryV1ValueEvaluator));
         Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1ValueProjector) && x.ImplementationType == typeof(RegistryV1ValueProjector));
         Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1DefinitionSource) && x.ImplementationType == typeof(KaleidoLocalRegistry));
         Assert.Single(services, x => x.ServiceType == typeof(IHostedService) && x.ImplementationType == typeof(KaleidoLocalRegistryStartup));

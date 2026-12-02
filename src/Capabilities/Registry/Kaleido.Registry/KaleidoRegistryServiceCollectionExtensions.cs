@@ -18,6 +18,7 @@ public static class KaleidoRegistryServiceCollectionExtensions
         var services = builder.Services;
         services.TryAddSingleton<IRegistryV1ValueProjector, RegistryV1ValueProjector>();
         services.TryAddSingleton<IRegistryV1DefinitionValidator, RegistryV1DefinitionValidator>();
+        services.TryAddSingleton<IRegistryV1ValueEvaluator, RegistryV1ValueEvaluator>();
         services.TryAddSingleton<IRegistryV1DefinitionSource, KaleidoLocalRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoLocalRegistryStartup>());
         return builder;
