@@ -82,6 +82,7 @@ public static class QueryableServiceCollectionExtensions
         builder.AddLocalRegistry();
         builder.Services.TryAddSingleton<QueryableV1RegistryContributor>();
         builder.Services.AddSingleton<IKaleidoV1LocalCapabilities>(sp => sp.GetRequiredService<QueryableV1RegistryContributor>());
+        builder.Services.TryAddSingleton<IQueryableV1Definitions>(sp => sp.GetRequiredService<QueryableV1RegistryContributor>());
 
         RegisterFrameworkServices(builder.Services);
 

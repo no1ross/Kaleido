@@ -48,7 +48,8 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         views.SetupGet(x => x.Registrations).Returns([view]);
         var projector = Projector();
 
-        var query = Assert.Single(CreateSut(sources.Object, views.Object, projector.Object).Queryables());
+        var catalog = CreateSut(sources.Object, views.Object, projector.Object);
+        var query = Assert.Single(catalog.Queryables());
 
         Assert.Equal("members", query.Id);
         var field = Assert.Single(query.Fields);
@@ -58,11 +59,15 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         Assert.Equal((1, "startsWith"), (capabilities.Search?.Priority, capabilities.Search?.Match));
         Assert.Equal(["ascending", "descending"], capabilities.Sort?.Directions);
         Assert.Equal("term", Assert.Single(query.Parameters).Id);
+        Assert.Equal(nameof(TestParameters.Term), catalog.Parameter(typeof(TestParameters), "term").Name);
+        Assert.Equal(new global::Kaleido.Registry.RegistryV1Value("A", Supplied: true),
+            catalog.Read(new TestParameters { Term = "A" }, "term"));
         Assert.Null(query.Paging);
         Assert.Equal("source-policy", Assert.Single(query.Access!.Requirements, x => x.Type == "policy-reference").Values.Single());
         Assert.Contains("id", Assert.IsAssignableFrom<IReadOnlyDictionary<string, ValueDefinition>>(query.Result?.ItemSchema.Properties).Keys);
         var publishedView = Assert.Single(query.Views);
         Assert.Equal("recent", publishedView.Id);
+        Assert.Same(publishedView, catalog.View(typeof(TestView)));
         Assert.Equal("view-policy", Assert.Single(publishedView.Access!.Requirements, x => x.Type == "policy-reference").Values.Single());
         Assert.Equal("term", Assert.Single(publishedView.Parameters).Id);
         var paging = Assert.IsType<PagingDefinition>(publishedView.Paging);
@@ -79,7 +84,9 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         ]);
         var views = new Mock<IQueryViewRegistry>();
         views.SetupGet(x => x.Registrations).Returns([
-            View(typeof(OtherSource), "other"), View(typeof(TestSource), "second"), View(typeof(TestSource), "first")
+            View(typeof(OtherSource), "other", viewType: typeof(OtherView)),
+            View(typeof(TestSource), "second", viewType: typeof(SecondView)),
+            View(typeof(TestSource), "first")
         ]);
         var projector = Projector();
 
@@ -91,6 +98,80 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         Assert.Equal(["first", "second"], published[0].Views.Select(x => x.Id));
         Assert.Equal("other", Assert.Single(published[1].Views).Id);
         sources.VerifyGet(x => x.Registrations, Times.Once);
+    }
+
+    [Fact]
+    public void ExecutionBinding_ResolvesTheSameV1DefinitionAndCanonicalClrMember()
+    {
+        var sources = new Mock<IQuerySourceRegistry>();
+        sources.SetupGet(x => x.Registrations).Returns([Source(typeof(TestSource), "members") with
+        {
+            Metadata = SourceMetadata("members", global::Kaleido.Registry.AuthorizationMetadata.Unspecified) with
+            {
+                Fields = [new FieldMetadata
+                {
+                    Name = nameof(TestContext.Name), FieldType = typeof(string), DataType = new DataTypeDescriptor("string"),
+                }],
+            },
+        }]);
+        var views = new Mock<IQueryViewRegistry>();
+        views.SetupGet(x => x.Registrations).Returns([]);
+
+        var catalog = CreateSut(sources.Object, views.Object, Projector().Object);
+        var definition = Assert.Single(catalog.Queryables());
+
+        Assert.Same(definition, catalog.Source(typeof(TestSource)));
+        Assert.Equal(nameof(TestContext.Name), catalog.Field(typeof(TestContext), "name").Name);
+        Assert.Throws<KaleidoFrameworkException>(() => catalog.Field(typeof(TestContext), "Name"));
+    }
+
+    [Fact]
+    public void ExecutionBinding_ResolvesNestedMembersInDeclaredSequenceAndMapTypes()
+    {
+        var array = new ValueDefinition
+        {
+            Id = "items",
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = new ValueSchema { Type = "array", Items = NestedSchema() },
+        };
+        var map = new ValueDefinition
+        {
+            Id = "byCode",
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = new ValueSchema { Type = "object", AdditionalProperties = NestedSchema() },
+        };
+        var projector = Projector();
+        projector.Setup(x => x.Describe(It.Is<PropertyInfo>(p => p.Name == nameof(NestedParameters.Items)))).Returns(array);
+        projector.Setup(x => x.Describe(It.Is<PropertyInfo>(p => p.Name == nameof(NestedParameters.ByCode)))).Returns(map);
+        var source = Source(typeof(TestSource), "members") with
+        {
+            ParametersType = typeof(NestedParameters),
+            Metadata = SourceMetadata("members", global::Kaleido.Registry.AuthorizationMetadata.Unspecified) with
+            {
+                Parameters =
+                [
+                    new QueryParameterMetadata { Name = nameof(NestedParameters.Items), Type = typeof(IEnumerable<NestedValue>), DataType = new DataTypeDescriptor("array") },
+                    new QueryParameterMetadata { Name = nameof(NestedParameters.ByCode), Type = typeof(IReadOnlyDictionary<string, NestedValue>), DataType = new DataTypeDescriptor("object") },
+                ],
+            },
+        };
+        var sources = new Mock<IQuerySourceRegistry>();
+        sources.SetupGet(x => x.Registrations).Returns([source]);
+        var views = new Mock<IQueryViewRegistry>();
+        views.SetupGet(x => x.Registrations).Returns([]);
+
+        var catalog = CreateSut(sources.Object, views.Object, projector.Object);
+        var nested = new NestedValue { Code = "A" };
+        var parameters = new NestedParameters
+        {
+            Items = [nested],
+            ByCode = new Dictionary<string, NestedValue> { ["a"] = nested },
+        };
+
+        Assert.Equal(nameof(NestedParameters.Items), catalog.Parameter(typeof(NestedParameters), "items").Name);
+        Assert.Equal(nameof(NestedParameters.ByCode), catalog.Parameter(typeof(NestedParameters), "byCode").Name);
+        Assert.Equal(new global::Kaleido.Registry.RegistryV1Value("A", Supplied: true), catalog.Read(nested, "code"));
+        Assert.Same(parameters.Items, catalog.Read(parameters, "items").Value);
     }
 
     [Fact]
@@ -127,8 +208,12 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
     private static QuerySourceMetadata SourceMetadata(string name, global::Kaleido.Registry.AuthorizationMetadata authorization) =>
         new(name, "desc", "display", null, QuerySourceKind.Local, null, [], [], [], authorization);
 
-    private static QueryViewRegistration View(Type source, string name, global::Kaleido.Registry.AuthorizationMetadata? authorization = null) =>
-        new(typeof(TestView), typeof(TestResult), typeof(TestParameters), source, typeof(TestContext), ViewMetadata(name, authorization));
+    private static QueryViewRegistration View(
+        Type source,
+        string name,
+        global::Kaleido.Registry.AuthorizationMetadata? authorization = null,
+        Type? viewType = null) =>
+        new(viewType ?? typeof(TestView), typeof(TestResult), typeof(TestParameters), source, typeof(TestContext), ViewMetadata(name, authorization));
 
     private static QueryViewMetadata ViewMetadata(string name, global::Kaleido.Registry.AuthorizationMetadata? authorization) =>
         new(name, "display", "desc", null, null, null, authorization);
@@ -163,11 +248,40 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         return projector;
     }
 
+    private static ValueSchema NestedSchema() => new()
+    {
+        Type = "object",
+        Properties = new Dictionary<string, ValueDefinition>
+        {
+            ["code"] = new ValueDefinition
+            {
+                Id = "code",
+                Presence = new PresenceDefinition { Required = true, Nullable = false },
+                Schema = new ValueSchema { Type = "string" },
+            },
+        },
+    };
+
+    private sealed record NestedValue
+    {
+        public string Code { get; init; } = string.Empty;
+    }
+
+    private sealed record NestedParameters
+    {
+        public IEnumerable<NestedValue> Items { get; init; } = [];
+        public IReadOnlyDictionary<string, NestedValue> ByCode { get; init; } = new Dictionary<string, NestedValue>();
+    }
+
     private sealed class TestSource;
 
     private sealed class OtherSource;
 
     private sealed class TestView;
+
+    private sealed class SecondView;
+
+    private sealed class OtherView;
 
     private sealed record TestContext
     {

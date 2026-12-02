@@ -92,6 +92,8 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
             views);
         var local = Assert.Single(provider.GetServices<IKaleidoV1LocalCapabilities>());
         Assert.Same(provider.GetRequiredService<QueryableV1RegistryContributor>(), local);
+        Assert.Same(local, provider.GetRequiredService<IQueryableV1Definitions>());
+        Assert.NotNull(provider.GetRequiredService<IRegistryV1ValueEvaluator>());
         var definition = provider.GetRequiredService<IRegistryV1DefinitionSource>().Service();
         Assert.Same(definition, provider.GetRequiredService<IRegistryV1DefinitionSource>().Service());
         Assert.Equal("test-service", definition.Id.Name);

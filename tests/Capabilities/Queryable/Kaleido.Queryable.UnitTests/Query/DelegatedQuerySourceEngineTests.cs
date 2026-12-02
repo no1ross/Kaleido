@@ -1,8 +1,10 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Eventing;
 using Kaleido.Exceptions;
 using Kaleido.Observability;
 using Kaleido.Queryable.Eventing;
 using Kaleido.Queryable.Observability;
+using Kaleido.Queryable.Registry;
 using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Query.UnitTests;
@@ -39,15 +41,19 @@ public sealed class DelegatedQuerySourceEngineTests
         IQueryRequestValidator validator,
         IServiceProvider serviceProvider,
         Mock<IQueryExecutionObservation>? observation = null,
-        Mock<IKaleidoEventWriter>? outbox = null)
+        Mock<IKaleidoEventWriter>? outbox = null,
+        IQueryableV1Definitions? definitions = null)
     {
         var observability = new Mock<IQueryableObservability>();
         observability
             .Setup(x => x.BeginExecution(It.IsAny<QueryObservationDetails>()))
             .Returns(observation?.Object ?? Mock.Of<IQueryExecutionObservation>());
+        var catalog = new Mock<IQueryableV1Definitions>();
+        catalog.Setup(x => x.Source(typeof(FakeDelegatedSource))).Returns(new QueryableDefinition { Id = "delegated" });
 
         return new(
             validator,
+            definitions ?? catalog.Object,
             Mock.Of<IQueryEventFactory>(),
             outbox?.Object ?? Mock.Of<IKaleidoEventWriter>(),
             Mock.Of<IKaleidoCorrelationContextAccessor>(),
@@ -61,12 +67,15 @@ public sealed class DelegatedQuerySourceEngineTests
         var source = new FakeDelegatedSource();
         var registration = CreateRegistration();
         var validator = new Mock<IQueryRequestValidator>();
+        var definition = new QueryableDefinition { Id = "delegated-v1" };
+        var catalog = new Mock<IQueryableV1Definitions>();
+        catalog.Setup(x => x.Source(typeof(FakeDelegatedSource))).Returns(definition);
         var request = new QueryRequest<FakeParameters>(new FakeParameters(Guid.NewGuid()));
 
-        var result = await CreateSut(validator.Object, ServiceProviderFor(source))
+        var result = await CreateSut(validator.Object, ServiceProviderFor(source), definitions: catalog.Object)
             .ExecuteAsync(request, registration, TestContext.Current.CancellationToken);
 
-        validator.Verify(x => x.Validate(request, registration.Metadata, registration.Metadata.Pageable), Times.Once);
+        validator.Verify(x => x.Validate(request, definition, null), Times.Once);
         Assert.Same(request, source.ReceivedRequest);
         Assert.Equal(120, result.TotalCount);
         Assert.Equal(25, result.Offset);
@@ -79,7 +88,7 @@ public sealed class DelegatedQuerySourceEngineTests
         var source = new FakeDelegatedSource();
         var validator = new Mock<IQueryRequestValidator>();
         validator
-            .Setup(x => x.Validate(It.IsAny<IQueryRequest>(), It.IsAny<QuerySourceMetadata>(), It.IsAny<PageableMetadata?>()))
+            .Setup(x => x.Validate(It.IsAny<IQueryRequest>(), It.IsAny<QueryableDefinition>(), It.IsAny<QueryableViewDefinition?>()))
             .Throws(new KaleidoValidationException(QueryableErrorCodes.FieldNotFilterable, "Not filterable."));
 
         await Assert.ThrowsAsync<KaleidoValidationException>(() =>
@@ -120,7 +129,7 @@ public sealed class DelegatedQuerySourceEngineTests
         var failure = new KaleidoValidationException(QueryableErrorCodes.FieldNotFilterable, "Not filterable.");
         var validator = new Mock<IQueryRequestValidator>();
         validator
-            .Setup(x => x.Validate(It.IsAny<IQueryRequest>(), It.IsAny<QuerySourceMetadata>(), It.IsAny<PageableMetadata?>()))
+            .Setup(x => x.Validate(It.IsAny<IQueryRequest>(), It.IsAny<QueryableDefinition>(), It.IsAny<QueryableViewDefinition?>()))
             .Throws(failure);
         var observation = new Mock<IQueryExecutionObservation>();
 

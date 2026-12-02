@@ -1,4 +1,6 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Queryable.Metadata;
+using Kaleido.Queryable.Registry;
 
 namespace Kaleido.Queryable.Query;
 
@@ -21,42 +23,33 @@ namespace Kaleido.Queryable.Query;
 internal interface IQueryRequestCompiler
 {
     /// <summary>
-    /// Compiles a validated request against a source's query context fields and the paging that
-    /// applies (the view's for a view query, the source's for a direct query).
+    /// Compiles a validated request against a source's V1 context fields and the paging of the
+    /// selected direct source or independently declared view.
     /// </summary>
-    CompiledQuery Compile(IQueryRequest request, QuerySourceMetadata metadata, PageableMetadata? pageable);
+    CompiledQuery Compile(IQueryRequest request, QueryableDefinition source, QueryableViewDefinition? view, Type contextType);
 }
 
-internal sealed class QueryRequestCompiler : IQueryRequestCompiler
+internal sealed class QueryRequestCompiler(IQueryableV1Definitions definitions) : IQueryRequestCompiler
 {
-    public CompiledQuery Compile(
-        IQueryRequest request,
-        QuerySourceMetadata metadata,
-        PageableMetadata? pageable)
+    public CompiledQuery Compile(IQueryRequest request, QueryableDefinition source, QueryableViewDefinition? view, Type contextType)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(contextType);
 
-        var size = request.Query?.Page?.Size
-                   ?? pageable?.DefaultSize
-                   ?? 50;
-
-        var maxSize = pageable?.MaxSize ?? int.MaxValue;
-
-        size = Math.Min(size, maxSize);
-
+        var paging = view is null ? source.Paging : view.Paging;
+        var size = request.Query?.Page?.Size ?? paging?.DefaultPageSize ?? 50;
+        size = Math.Min(size, paging?.MaximumPageSize ?? int.MaxValue);
         var offset = request.Query?.Page?.Offset ?? 0;
 
         return new CompiledQuery(
-            CompileFilter(request.Query?.Filter, metadata),
-            CompileSearch(request.Query?.SearchText, metadata),
-            CompileSort(request.Query?.Sort, metadata, pageable?.DefaultSortField),
+            CompileFilter(request.Query?.Filter, source, contextType),
+            CompileSearch(request.Query?.SearchText, source, contextType),
+            CompileSort(request.Query?.Sort, source, paging, contextType),
             new CompiledPage(size, offset));
     }
 
-    private static CompiledFilterExpression? CompileFilter(
-        QueryFilterNode? node,
-        QuerySourceMetadata metadata)
+    private CompiledFilterExpression? CompileFilter(QueryFilterNode? node, QueryableDefinition source, Type contextType)
     {
         if (node is null)
         {
@@ -65,107 +58,86 @@ internal sealed class QueryRequestCompiler : IQueryRequestCompiler
 
         if (node.Condition is not null && node.Group is not null)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.InvalidFilterNode,
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidFilterNode,
                 "Filter node cannot specify both Condition and Group.");
         }
 
-        if (node.Condition is not null)
+        if (node.Condition is { } condition)
         {
-            return CompileFilterCondition(
-                node.Condition,
-                metadata);
+            return new CompiledFilterCondition(Bind(source, contextType, condition.Field), condition.Operator, condition.Values);
         }
 
-        if (node.Group is not null)
+        if (node.Group is { } group)
         {
-            return CompileFilterGroup(
-                node.Group,
-                metadata);
+            return new CompiledFilterGroup(group.Operator,
+                [.. group.Filters.Select(child => CompileFilter(child, source, contextType)).OfType<CompiledFilterExpression>()]);
         }
 
-        throw new KaleidoValidationException(
-            QueryableErrorCodes.InvalidFilterNode,
+        throw new KaleidoValidationException(QueryableErrorCodes.InvalidFilterNode,
             "Filter node must specify either Condition or Group.");
     }
 
-    private static CompiledFilterCondition CompileFilterCondition(
-        QueryFilterCondition condition,
-        QuerySourceMetadata metadata)
-    {
-        return new CompiledFilterCondition(
-            metadata.GetField(condition.Field),
-            condition.Operator,
-            condition.Values);
-    }
-
-    private static CompiledFilterGroup CompileFilterGroup(
-        QueryFilterGroup group,
-        QuerySourceMetadata metadata)
-    {
-        var compiledFilters = group.Filters
-            .Select(x => CompileFilter(x, metadata))
-            .OfType<CompiledFilterExpression>()
-            .ToArray();
-
-        return new CompiledFilterGroup(
-            group.Operator,
-            compiledFilters);
-    }
-
-    private static CompiledSearch? CompileSearch(
-        string? searchText,
-        QuerySourceMetadata metadata)
+    private CompiledSearch? CompileSearch(string? searchText, QueryableDefinition source, Type contextType)
     {
         if (string.IsNullOrWhiteSpace(searchText))
         {
             return null;
         }
 
-        var searchableFields = metadata.Fields
-            .Where(x => x.IsSearchable)
-            .OrderBy(x => x.SearchPriority ?? int.MaxValue)
-            .Select(x =>
+        var fields = new List<CompiledSearchField>();
+        foreach (var field in source.Fields)
+        {
+            if (field.Capabilities?.Search is { } search)
             {
-                if (x.MatchMode is null)
-                {
-                    throw new KaleidoFrameworkException(
-                        FrameworkErrorCodes.TypeMismatch,
-                        $"Field '{x.Name}' is marked as searchable but has no MatchMode configured.");
-                }
+                fields.Add(new CompiledSearchField(Bind(source, contextType, field.Id),
+                    Match(search.Match), search.Priority));
+            }
+        }
 
-                return new CompiledSearchField(
-                    x,
-                    x.MatchMode.Value,
-                    x.SearchPriority ?? int.MaxValue);
-            })
-            .ToArray();
-
-        return new CompiledSearch(
-            searchText,
-            searchableFields);
+        return new CompiledSearch(searchText, [.. fields.OrderBy(field => field.Priority)]);
     }
 
     // The request's sort; without one, a pageable capability's default sort, so pages are stable.
-    private static CompiledSort[] CompileSort(
+    private CompiledSort[] CompileSort(
         IReadOnlyList<QuerySort>? sorts,
-        QuerySourceMetadata metadata,
-        string? defaultSortField)
+        QueryableDefinition source,
+        PagingDefinition? paging,
+        Type contextType)
     {
         if (sorts is null || sorts.Count == 0)
         {
-            return defaultSortField is null
-                ? []
-                : [new CompiledSort(metadata.GetField(defaultSortField), SortDirection.Ascending, 0)];
+            return paging?.DefaultSort.Select((sort, index) => new CompiledSort(
+                Bind(source, contextType, sort.Field), Direction(sort.Direction), index)).ToArray() ?? [];
         }
 
         return sorts
-            .OrderBy(x => x.Sequence ?? int.MaxValue)
-            .Select((x, index) =>
-                new CompiledSort(
-                    metadata.GetField(x.Field),
-                    x.Direction,
-                    index))
+            .OrderBy(sort => sort.Sequence ?? int.MaxValue)
+            .Select((sort, index) => new CompiledSort(
+                Bind(source, contextType, sort.Field), sort.Direction, index))
             .ToArray();
     }
+
+    private CompiledField Bind(QueryableDefinition source, Type contextType, string id)
+    {
+        var field = source.GetField(id);
+        return new CompiledField(field, definitions.Field(contextType, field.Id));
+    }
+
+    private static MatchMode Match(string match) => match switch
+    {
+        "exact" => MatchMode.Exact,
+        "startsWith" => MatchMode.StartsWith,
+        "endsWith" => MatchMode.EndsWith,
+        "contains" => MatchMode.Contains,
+        _ => throw new KaleidoFrameworkException(FrameworkErrorCodes.TypeMismatch,
+            $"Search match mode '{match}' has no Queryable execution mapping."),
+    };
+
+    private static SortDirection Direction(string direction) => direction switch
+    {
+        "ascending" => SortDirection.Ascending,
+        "descending" => SortDirection.Descending,
+        _ => throw new KaleidoFrameworkException(FrameworkErrorCodes.TypeMismatch,
+            $"Sort direction '{direction}' has no Queryable execution mapping."),
+    };
 }

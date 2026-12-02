@@ -1,4 +1,5 @@
-using Kaleido.Queryable.Metadata;
+using System.Reflection;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Queryable.Query;
 
@@ -14,7 +15,10 @@ internal abstract record CompiledFilterExpression;
 [ExcludeFromCodeCoverage]
 internal sealed record CompiledFilterGroup(LogicalOperator Operator, IReadOnlyList<CompiledFilterExpression> Filters) : CompiledFilterExpression;
 [ExcludeFromCodeCoverage]
-internal sealed record CompiledFilterCondition(FieldMetadata Field, FilterOperator Operator, IReadOnlyList<object?> Values) : CompiledFilterExpression;
+internal sealed record CompiledFilterCondition(CompiledField Field, FilterOperator Operator, IReadOnlyList<object?> Values) : CompiledFilterExpression;
+
+[ExcludeFromCodeCoverage]
+internal sealed record CompiledField(ValueDefinition Definition, PropertyInfo Property);
 
 [ExcludeFromCodeCoverage]
 internal sealed record CompiledSearch
@@ -25,12 +29,12 @@ internal sealed record CompiledSearch
 [ExcludeFromCodeCoverage]
 internal sealed record CompiledSearchField
 (
-    FieldMetadata Field,
+    CompiledField Field,
     MatchMode MatchMode,
     int Priority
 );
 
 [ExcludeFromCodeCoverage]
-internal sealed record CompiledSort(FieldMetadata Field, SortDirection Direction, int Sequence);
+internal sealed record CompiledSort(CompiledField Field, SortDirection Direction, int Sequence);
 [ExcludeFromCodeCoverage]
 internal sealed record CompiledPage(int Size, int Offset);

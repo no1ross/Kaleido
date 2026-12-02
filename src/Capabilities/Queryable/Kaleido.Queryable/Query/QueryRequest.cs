@@ -40,15 +40,15 @@ public interface IQueryRequest
 
     /// <summary>
     /// The parameters record as an <see cref="object"/>, or <see langword="null"/> when none was
-    /// supplied. Its DataAnnotations are validated before the query runs.
+    /// supplied. Its values are validated against the selected Registry V1 parameter definitions.
     /// </summary>
     object? ViewParameters { get; }
 
     /// <summary>
     /// The declared parameters type of the request (the <c>TParameters</c> of
     /// <see cref="IQueryRequest{TParameters}"/>), available even when
-    /// <see cref="ViewParameters"/> is <see langword="null"/>. Parameter validation is skipped when
-    /// it is <see cref="EmptyQueryViewParameters"/>.
+    /// <see cref="ViewParameters"/> is <see langword="null"/>. A source or view with no published
+    /// parameters has no value rules to evaluate.
     /// </summary>
     Type ViewParametersType { get; }
 }

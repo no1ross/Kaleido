@@ -1,14 +1,15 @@
-using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Queryable.Metadata;
+using Kaleido.Queryable.Registry;
+using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Query;
 
 /// <summary>
 /// <para>
 /// Validates incoming QueryRequest instances against
-/// record metadata.
+/// the effective Registry V1 source and view definitions.
 /// </para>
 /// <para>Validation occurs before query compilation and execution.</para>
 /// <para>
@@ -17,8 +18,7 @@ namespace Kaleido.Queryable.Query;
 ///   - Operator support validation
 ///   - Search mode validation
 ///   - Sort validation
-///   - Query parameter validation (the parameters record's DataAnnotations; a missing record is
-///     rejected when it has a required member)
+///   - Query parameter validation against V1 presence and value schemas
 ///   - Paging validation
 /// </para>
 /// <para>
@@ -29,101 +29,51 @@ namespace Kaleido.Queryable.Query;
 internal interface IQueryRequestValidator
 {
     /// <summary>
-    /// Validates a request against a source's query context fields and the paging that applies
-    /// (the view's for a view query, the source's for a direct or delegated query).
+    /// Validates a request against the source's query-context fields and the paging and parameters
+    /// independently declared by the selected source or view.
     /// </summary>
-    void Validate(IQueryRequest request, QuerySourceMetadata metadata, PageableMetadata? pageable);
+    void Validate(IQueryRequest request, QueryableDefinition source, QueryableViewDefinition? view);
 }
 
-internal sealed class QueryRequestValidator : IQueryRequestValidator
+internal sealed class QueryRequestValidator(
+    IRegistryV1ValueEvaluator evaluator,
+    IQueryableV1Definitions definitions) : IQueryRequestValidator
 {
-    public void Validate(
-        IQueryRequest request,
-        QuerySourceMetadata metadata,
-        PageableMetadata? pageable)
+    public void Validate(IQueryRequest request, QueryableDefinition source, QueryableViewDefinition? view)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(source);
 
-        ValidateParameters(request);
-
-        ValidateFilter(
-            request.Query?.Filter,
-            metadata);
-
-        ValidateSearch(
-            request.Query?.SearchText,
-            metadata);
-
-        ValidateSort(
-            request.Query?.Sort,
-            metadata);
-
-        ValidatePage(
-            request.Query?.Page,
-            pageable);
+        ValidateParameters(request, view is null ? source.Parameters : view.Parameters);
+        ValidateFilter(request.Query?.Filter, source);
+        ValidateSearch(request.Query?.SearchText, source);
+        ValidateSort(request.Query?.Sort, source);
+        ValidatePage(request.Query?.Page, view is null ? source.Paging : view.Paging);
     }
 
-    // The parameters record is validated like a step's input: [Required] first, then the other
-    // DataAnnotations. A missing record fails only when a member is required.
-    private static void ValidateParameters(IQueryRequest request)
+    // The parameters record follows V1 presence and schema rules; an absent record is evaluated
+    // as unsupplied against the selected source or view's definitions.
+    private void ValidateParameters(IQueryRequest request, IReadOnlyList<ValueDefinition> parameters)
     {
-        if (request.ViewParametersType == typeof(EmptyQueryViewParameters))
+        var values = request.ViewParameters;
+        if (values is not null && !request.ViewParametersType.IsInstanceOfType(values))
         {
-            return;
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidParameterValue,
+                "The query parameters do not match their declared CLR type.");
         }
 
-        var properties = TypeDescriptor.GetProperties(request.ViewParametersType).Cast<PropertyDescriptor>().ToArray();
-
-        if (request.ViewParameters is not { } parameters)
+        foreach (var definition in parameters)
         {
-            if (properties.FirstOrDefault(x => x.Attributes.OfType<RequiredAttribute>().Any()) is { } required)
+            var value = values is null ? null : definitions.Parameter(request.ViewParametersType, definition.Id).GetValue(values);
+            var violations = evaluator.Validate(definition, value, supplied: values is not null, definitions);
+            if (violations.Count > 0)
             {
+                var violation = violations[0];
                 throw new KaleidoValidationException(
-                    QueryableErrorCodes.MissingParameter,
-                    $"Parameter '{required.Name}' is required.");
-            }
-
-            return;
-        }
-
-        foreach (var property in properties)
-        {
-            ValidateParameter(property, parameters);
-        }
-    }
-
-    private static void ValidateParameter(PropertyDescriptor property, object parameters)
-    {
-        var attributes = property.Attributes.OfType<ValidationAttribute>().ToArray();
-
-        if (attributes.Length == 0)
-        {
-            return;
-        }
-
-        var context = new ValidationContext(parameters) { MemberName = property.Name, DisplayName = property.Name };
-        var value = property.GetValue(parameters);
-
-        var requiredAttribute = attributes.OfType<RequiredAttribute>().FirstOrDefault();
-
-        if (requiredAttribute?.GetValidationResult(value, context) is { } missing)
-        {
-            // The attribute's own message only when the implementer wrote one.
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.MissingParameter,
-                requiredAttribute.ErrorMessage is null
-                    ? $"Parameter '{property.Name}' is required."
-                    : missing.ErrorMessage ?? $"Parameter '{property.Name}' is required.");
-        }
-
-        foreach (var attribute in attributes.Where(x => x is not RequiredAttribute))
-        {
-            if (attribute.GetValidationResult(value, context) is { } failure)
-            {
-                throw new KaleidoValidationException(
-                    QueryableErrorCodes.InvalidParameterValue,
-                    failure.ErrorMessage ?? $"Parameter '{property.Name}' is not valid.");
+                    violation.Kind is RegistryV1ViolationKind.Required
+                        ? QueryableErrorCodes.MissingParameter
+                        : QueryableErrorCodes.InvalidParameterValue,
+                    $"Parameter '{violation.Path}' is not valid ({violation.Kind}).");
             }
         }
     }
@@ -132,43 +82,29 @@ internal sealed class QueryRequestValidator : IQueryRequestValidator
     {
         foreach (var value in condition.Values)
         {
-            if (value is null)
+            if (value is not null)
             {
-                continue;
+                ValidateSupportedRuntimeType(condition.Field, value);
             }
-
-            ValidateSupportedRuntimeType(
-                condition.Field,
-                value);
         }
     }
 
-    private static void ValidateSupportedRuntimeType(
-        string name,
-        object value)
+    private static void ValidateSupportedRuntimeType(string name, object value)
     {
-        var actualType =
-            Nullable.GetUnderlyingType(
-                value.GetType())
-            ?? value.GetType();
-
+        var actualType = Nullable.GetUnderlyingType(value.GetType()) ?? value.GetType();
         if (TypeDescriber.IsSupportedType(actualType))
         {
             return;
         }
 
-        throw new KaleidoValidationException(
-            QueryableErrorCodes.UnsupportedRuntimeType,
+        throw new KaleidoValidationException(QueryableErrorCodes.UnsupportedRuntimeType,
             $"A value for field '{name}' has unsupported runtime type '{actualType.FullName}'. " +
             "Transport layers must normalize values before invoking Queryable.");
     }
 
     private const int MaxFilterDepth = 10;
 
-    private static void ValidateFilter(
-        QueryFilterNode? node,
-        QuerySourceMetadata metadata,
-        int depth = 0)
+    private static void ValidateFilter(QueryFilterNode? node, QueryableDefinition source, int depth = 0)
     {
         if (node is null)
         {
@@ -177,147 +113,105 @@ internal sealed class QueryRequestValidator : IQueryRequestValidator
 
         if (depth > MaxFilterDepth)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.FilterDepthExceeded,
+            throw new KaleidoValidationException(QueryableErrorCodes.FilterDepthExceeded,
                 $"Filter expression exceeds the maximum nesting depth of {MaxFilterDepth}.");
         }
 
-        if (node.Condition is not null &&
-            node.Group is not null)
+        if (node.Condition is not null && node.Group is not null)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.InvalidFilterNode,
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidFilterNode,
                 "Filter node cannot specify both Condition and Group.");
         }
 
-        if (node.Condition is not null)
+        if (node.Condition is { } condition)
         {
-            ValidateFilterCondition(
-                node.Condition,
-                metadata);
-
+            ValidateFilterCondition(condition, source);
             return;
         }
 
-        if (node.Group is not null)
+        if (node.Group is { } group)
         {
-            ValidateFilterGroup(
-                node.Group,
-                metadata,
-                depth);
-
+            ValidateFilterGroup(group, source, depth);
             return;
         }
 
-        throw new KaleidoValidationException(
-            QueryableErrorCodes.InvalidFilterNode,
+        throw new KaleidoValidationException(QueryableErrorCodes.InvalidFilterNode,
             "Filter node must specify either Condition or Group.");
     }
 
-    private static void ValidateFilterGroup(
-        QueryFilterGroup group,
-        QuerySourceMetadata metadata,
-        int depth)
+    private static void ValidateFilterGroup(QueryFilterGroup group, QueryableDefinition source, int depth)
     {
         // A cast or a transport that skips the names can carry any number (#519); the runtime would
         // read it as Or.
         if (!Enum.IsDefined(group.Operator))
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.InvalidLogicalOperator,
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidLogicalOperator,
                 "The logical operator of a filter group is not valid. Expected 'and' or 'or'.");
         }
 
         if (group.Filters.Count == 0)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.EmptyFilterGroup,
+            throw new KaleidoValidationException(QueryableErrorCodes.EmptyFilterGroup,
                 "Filter group must contain at least one expression.");
         }
 
         foreach (var child in group.Filters)
         {
-            ValidateFilter(
-                child,
-                metadata,
-                depth + 1);
+            ValidateFilter(child, source, depth + 1);
         }
     }
 
-    private static void ValidateFilterCondition(
-        QueryFilterCondition condition,
-        QuerySourceMetadata metadata)
+    private static void ValidateFilterCondition(QueryFilterCondition condition, QueryableDefinition source)
     {
         if (string.IsNullOrWhiteSpace(condition.Field))
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.MissingFilterField,
-                "Filter field is required.");
+            throw new KaleidoValidationException(QueryableErrorCodes.MissingFilterField, "Filter field is required.");
         }
 
-        var field =
-            metadata.GetField(
-                condition.Field);
-
-        if (!field.IsFilterable)
+        var field = source.GetField(condition.Field);
+        if (field.Capabilities?.Filter is not { } filter)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.FieldNotFilterable,
+            throw new KaleidoValidationException(QueryableErrorCodes.FieldNotFilterable,
                 $"Field '{condition.Field}' is not filterable.");
         }
 
-        if (!field.FilterOperators.Contains(condition.Operator))
+        if (!Enum.IsDefined(condition.Operator) ||
+            !filter.Operators.Contains(QueryableV1RegistryContributor.OperatorToken(condition.Operator), StringComparer.Ordinal))
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.UnsupportedOperator,
+            throw new KaleidoValidationException(QueryableErrorCodes.UnsupportedOperator,
                 $"Field '{condition.Field}' does not support operator '{condition.Operator}'.");
         }
 
         ValidateFilterValueTypes(condition);
     }
 
-    private static void ValidateSearch(
-        string? searchText,
-        QuerySourceMetadata metadata)
+    private static void ValidateSearch(string? searchText, QueryableDefinition source)
     {
-        if (string.IsNullOrWhiteSpace(
-                searchText))
+        if (string.IsNullOrWhiteSpace(searchText))
         {
             return;
         }
 
-        if (!metadata.Fields.Any(
-                x => x.IsSearchable))
+        if (!source.Fields.Any(field => field.Capabilities?.Search is not null))
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.FieldNotSearchable,
+            throw new KaleidoValidationException(QueryableErrorCodes.FieldNotSearchable,
                 "No searchable fields are defined.");
         }
     }
 
-    private static void ValidateSort(
-        IReadOnlyList<QuerySort>? sorts,
-        QuerySourceMetadata metadata)
+    private static void ValidateSort(IReadOnlyList<QuerySort>? sorts, QueryableDefinition source)
     {
         if (sorts is null)
         {
             return;
         }
 
-        var duplicateFields =
-            sorts
-                .GroupBy(
-                    x => x.Field,
-                    StringComparer.OrdinalIgnoreCase)
-                .Where(x => x.Skip(1).Any())
-                .Select(x => x.Key)
-                .ToArray();
-
-        if (duplicateFields.Length > 0)
+        var duplicates = sorts.GroupBy(sort => sort.Field, StringComparer.Ordinal)
+            .Where(group => group.Skip(1).Any()).Select(group => group.Key).ToArray();
+        if (duplicates.Length > 0)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.DuplicateSortField,
-                $"Duplicate sort fields are not allowed: {string.Join(", ", duplicateFields)}.");
+            throw new KaleidoValidationException(QueryableErrorCodes.DuplicateSortField,
+                $"Duplicate sort fields are not allowed: {string.Join(", ", duplicates)}.");
         }
 
         foreach (var sort in sorts)
@@ -325,58 +219,48 @@ internal sealed class QueryRequestValidator : IQueryRequestValidator
             // As for a group's operator (#519): an undefined direction would fail the sort with a 500.
             if (!Enum.IsDefined(sort.Direction))
             {
-                throw new KaleidoValidationException(
-                    QueryableErrorCodes.InvalidSortDirection,
+                throw new KaleidoValidationException(QueryableErrorCodes.InvalidSortDirection,
                     "The sort direction is not valid. Expected 'ascending' or 'descending'.");
             }
 
-            var field =
-                metadata.GetField(
-                    sort.Field);
-
-            if (!field.IsSortable)
+            var field = source.GetField(sort.Field);
+            var token = sort.Direction is SortDirection.Ascending ? "ascending" : "descending";
+            if (field.Capabilities?.Sort?.Directions.Contains(token, StringComparer.Ordinal) != true)
             {
-                throw new KaleidoValidationException(
-                    QueryableErrorCodes.FieldNotSortable,
-                    $"Field '{sort.Field}' is not sortable.");
+                throw new KaleidoValidationException(QueryableErrorCodes.FieldNotSortable,
+                    $"Field '{sort.Field}' is not sortable in direction '{token}'.");
             }
         }
     }
 
-    private static void ValidatePage(
-        QueryPage? page,
-        PageableMetadata? pageable)
+    private static void ValidatePage(QueryPage? page, PagingDefinition? paging)
     {
         if (page is null)
         {
             return;
         }
 
-        if (pageable is null)
+        if (paging is null)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.PagingNotSupported,
+            throw new KaleidoValidationException(QueryableErrorCodes.PagingNotSupported,
                 "Paging is not supported for this query.");
         }
 
         if (page.Size is <= 0)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.InvalidPageSize,
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidPageSize,
                 string.Create(CultureInfo.InvariantCulture, $"Page size '{page.Size.Value}' must be greater than zero."));
         }
 
-        if (page.Size > pageable.MaxSize)
+        if (page.Size > paging.MaximumPageSize)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.InvalidPageSize,
-                string.Create(CultureInfo.InvariantCulture, $"Page size '{page.Size.Value}' exceeds maximum page size '{pageable.MaxSize}'."));
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidPageSize,
+                string.Create(CultureInfo.InvariantCulture, $"Page size '{page.Size.Value}' exceeds maximum page size '{paging.MaximumPageSize}'."));
         }
 
         if (page.Offset is < 0)
         {
-            throw new KaleidoValidationException(
-                QueryableErrorCodes.InvalidPageOffset,
+            throw new KaleidoValidationException(QueryableErrorCodes.InvalidPageOffset,
                 string.Create(CultureInfo.InvariantCulture, $"Page offset '{page.Offset.Value}' must not be negative."));
         }
     }

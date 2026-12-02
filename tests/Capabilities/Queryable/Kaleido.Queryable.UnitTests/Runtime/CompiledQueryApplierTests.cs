@@ -8,9 +8,6 @@ namespace Kaleido.Queryable.Runtime.UnitTests;
 public sealed class CompiledQueryApplierTests
     : Kaleido.UnitTests.SutFixture
 {
-    private static readonly DataTypeDescriptor TestDataType =
-        new("string");
-
     public enum FakeStatus
     {
         Active,
@@ -475,7 +472,7 @@ public sealed class CompiledQueryApplierTests
     {
         Assert.Single(CreateSut<FlagsRecord>().ApplyFilter(
             new[] { new FlagsRecord { Flags = FakeFlags.Read | FakeFlags.Write } }.AsQueryable(),
-            new CompiledFilterCondition(new() { Name = nameof(FlagsRecord.Flags), FieldType = typeof(object), DataType = TestDataType }, FilterOperator.Equals, [FakeFlags.Read | FakeFlags.Write])));
+            new CompiledFilterCondition(Field(nameof(FlagsRecord.Flags), typeof(FlagsRecord)), FilterOperator.Equals, [FakeFlags.Read | FakeFlags.Write])));
     }
 
     // #519: a number the field's type cannot hold (300 for a byte) is the caller's mistake, not a 500.
@@ -570,6 +567,16 @@ public sealed class CompiledQueryApplierTests
     private static CompiledFilterCondition Condition(string field, FilterOperator op, params object?[] values) =>
         new(Field(field), op, values);
 
-    private static FieldMetadata Field(string name) =>
-        new() { Name = name, FieldType = typeof(object), DataType = TestDataType };
+    private static CompiledField Field(string name, Type? contextType = null)
+    {
+        var property = (contextType ?? typeof(FakeRecord)).GetProperty(name)
+            ?? throw new InvalidOperationException($"Field '{name}' was not found.");
+        var definition = new global::Kaleido.Contracts.Registry.V1.ValueDefinition
+        {
+            Id = global::Kaleido.Registry.RegistryV1ValueProjector.Name(name),
+            Presence = new global::Kaleido.Contracts.Registry.V1.PresenceDefinition { Required = false, Nullable = false },
+            Schema = new global::Kaleido.Contracts.Registry.V1.ValueSchema { Type = "string" },
+        };
+        return new CompiledField(definition, property);
+    }
 }
