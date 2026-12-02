@@ -3,7 +3,7 @@ using Kaleido.Exceptions;
 
 namespace Kaleido.Queryable.Metadata.UnitTests;
 
-public sealed class QueryMetadataExtensionsTests
+public sealed class QueryableV1AuthoringExtensionsTests
     : Kaleido.UnitTests.SutFixture
 {
     private static readonly QuerySourceAttribute SourceAttribute = new() { DisplayName = "Paged", Description = "Paged.", DefaultSortField = nameof(PagedContext.Id) };
@@ -17,10 +17,10 @@ public sealed class QueryMetadataExtensionsTests
     [InlineData(typeof(ZeroMaxPaged), 10, 0)]
     [InlineData(typeof(NegativeDefaultPaged), -1, 10)]
     [InlineData(typeof(DefaultAboveMaxPaged), 20, 10)]
-    public void ToSourceAndViewPageable_LimitsThatAreNotPositiveAndOrdered_FailStartup_NamingTheCapabilityAndBothLimits(Type capability, int defaultSize, int maxSize)
+    public void ToSourceAndViewPaging_LimitsThatAreNotPositiveAndOrdered_FailStartup_NamingTheCapabilityAndBothLimits(Type capability, int defaultSize, int maxSize)
     {
-        var source = Assert.Throws<KaleidoConfigurationException>(() => capability.ToSourcePageable(typeof(PagedContext), SourceAttribute, QuerySourceKind.Local));
-        var view = Assert.Throws<KaleidoConfigurationException>(() => capability.ToViewPageable(typeof(PagedContext), ViewAttribute));
+        var source = Assert.Throws<KaleidoConfigurationException>(() => capability.ToSourcePaging(typeof(PagedContext), SourceAttribute, QuerySourceKind.Local));
+        var view = Assert.Throws<KaleidoConfigurationException>(() => capability.ToViewPaging(typeof(PagedContext), ViewAttribute));
 
         foreach (var (exception, kind) in new[] { (source, "Query source"), (view, "Query view") })
         {
@@ -30,12 +30,12 @@ public sealed class QueryMetadataExtensionsTests
     }
 
     [Fact]
-    public void ToSourcePageable_ValidLimits_AreKept_AndAnEqualDefaultAndMaximumIsValid()
+    public void ToSourcePaging_ValidLimits_AreKept_AndAnEqualDefaultAndMaximumIsValid()
     {
-        var pageable = typeof(EqualLimitsPaged).ToSourcePageable(typeof(PagedContext), SourceAttribute, QuerySourceKind.Local);
+        var pageable = typeof(EqualLimitsPaged).ToSourcePaging(typeof(PagedContext), SourceAttribute, QuerySourceKind.Local);
 
-        Assert.Equal(new PageableMetadata(10, 10, nameof(PagedContext.Id)), pageable);
-        Assert.Null(typeof(PagedContext).ToSourcePageable(typeof(PagedContext), SourceAttribute, QuerySourceKind.Local));
+        Assert.Equal((10, 10, "id"), (pageable?.DefaultPageSize, pageable?.MaximumPageSize, Assert.Single(pageable?.DefaultSort ?? []).Field));
+        Assert.Null(typeof(PagedContext).ToSourcePaging(typeof(PagedContext), SourceAttribute, QuerySourceKind.Local));
     }
 
     private sealed class PagedContext
@@ -71,7 +71,7 @@ public sealed class QueryMetadataExtensionsTests
     [InlineData(nameof(OperatorFitContext.IsNullOnInt), nameof(FilterOperator.IsNull))]
     [InlineData(nameof(OperatorFitContext.IsTrueOnString), nameof(FilterOperator.IsTrue))]
     [InlineData(nameof(OperatorFitContext.EqualsOnStructWithoutEquality), nameof(FilterOperator.Equals))]
-    public void ToFieldMetadata_AnOperatorThatDoesNotFitTheFieldsType_FailsStartup(string property, string @operator)
+    public void ValidateFilterOperators_AnOperatorThatDoesNotFitTheFieldsType_FailsStartup(string property, string @operator)
     {
         var exception = Assert.Throws<KaleidoConfigurationException>(() => Field(property));
 
@@ -89,18 +89,22 @@ public sealed class QueryMetadataExtensionsTests
     [InlineData(nameof(OperatorFitContext.Status))]
     [InlineData(nameof(OperatorFitContext.Flag))]
     [InlineData(nameof(OperatorFitContext.Owner))]
-    public void ToFieldMetadata_OperatorsThatFitTheFieldsType_AreKept(string property)
+    public void ValidateFilterOperators_OperatorsThatFitTheFieldsType_AreKept(string property)
     {
         var field = Field(property);
 
         Assert.Equal(
-            typeof(OperatorFitContext).GetProperty(property)!.GetCustomAttribute<FilterableAttribute>()!.Operators,
-            field.FilterOperators);
+            Assert.IsType<FilterableAttribute>(typeof(OperatorFitContext).GetProperty(property)?.GetCustomAttribute<FilterableAttribute>()).Operators,
+            field);
     }
 
-    private static FieldMetadata Field(string property)
+    private static IReadOnlyList<FilterOperator> Field(string name)
     {
-        return typeof(OperatorFitContext).GetProperty(property)!.ToFieldMetadata(new TypeDescriber());
+        var property = typeof(OperatorFitContext).GetProperty(name)
+            ?? throw new InvalidOperationException($"No test property '{name}'.");
+        var filter = property.GetCustomAttribute<FilterableAttribute>()
+            ?? throw new InvalidOperationException($"No filter operators for '{name}'.");
+        return property.ValidateFilterOperators(filter.Operators);
     }
 
     private enum FitStatus

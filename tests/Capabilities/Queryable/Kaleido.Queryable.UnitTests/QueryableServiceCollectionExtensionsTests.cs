@@ -97,7 +97,14 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
         var definition = provider.GetRequiredService<IRegistryV1DefinitionSource>().Service();
         Assert.Same(definition, provider.GetRequiredService<IRegistryV1DefinitionSource>().Service());
         Assert.Equal("test-service", definition.Id.Name);
-        Assert.Equal("FakeSource", Assert.Single(definition.Queryables).Id);
+        var publishedSource = Assert.Single(definition.Queryables);
+        Assert.Equal("FakeSource", publishedSource.Id);
+        Assert.Contains("code", Assert.IsAssignableFrom<IReadOnlyDictionary<string, Kaleido.Contracts.Registry.V1.ValueDefinition>>(
+            publishedSource.Result?.ItemSchema.Properties).Keys);
+        var publishedView = Assert.Single(publishedSource.Views);
+        Assert.Equal(nameof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeLabelView), publishedView.Id);
+        Assert.Contains("label", Assert.IsAssignableFrom<IReadOnlyDictionary<string, Kaleido.Contracts.Registry.V1.ValueDefinition>>(
+            publishedView.Result.ItemSchema.Properties).Keys);
         Assert.IsType<RegistryV1ValueProjector>(provider.GetRequiredService<IRegistryV1ValueProjector>());
     }
 
@@ -107,10 +114,10 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
         var services = NewSourceBuilder().AddQueryable().Services;
         using var provider = services.BuildServiceProvider();
 
-        var registration = provider.GetRequiredService<IQuerySourceRegistry>()
-            .GetRegistration(typeof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeSource));
+        var definition = provider.GetRequiredService<IQueryableV1Definitions>()
+            .Source(typeof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeSource));
 
-        Assert.Same(AuthorizationMetadata.Unspecified, registration.Metadata.Authorization);
+        Assert.Equal("unspecified", definition.Access?.Mode);
         Assert.Null(provider.GetRequiredService<KaleidoQueryableOptions>().DefaultAuthorization);
     }
 
@@ -131,13 +138,15 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
         using var provider = services.BuildServiceProvider();
 
         var effective = provider.GetRequiredService<KaleidoQueryableOptions>();
-        var sources = provider.GetRequiredService<IQuerySourceRegistry>();
+        var catalog = provider.GetRequiredService<IQueryableV1Definitions>();
         Assert.Equal("configured-policy", effective.DefaultAuthorization?.Policy);
         Assert.Equal(["radiology"], effective.DefaultAuthorization?.Roles);
         Assert.Equal("code-policy", code.DefaultAuthorization.Policy);
         Assert.Equal(["code-role", "later"], code.DefaultAuthorization.Roles);
-        Assert.Equal("configured-policy", sources.GetRegistration(typeof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeSource)).Metadata.Authorization.Policy);
-        Assert.Equal("explicit-policy", sources.GetRegistration(typeof(SecuredSource)).Metadata.Authorization.Policy);
+        var source = catalog.Source(typeof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeSource));
+        var secured = catalog.Source(typeof(SecuredSource));
+        Assert.Equal("configured-policy", Assert.Single(source.Access?.Requirements ?? [], requirement => requirement.Type == "policy-reference").Values.Single());
+        Assert.Equal("explicit-policy", Assert.Single(secured.Access?.Requirements ?? [], requirement => requirement.Type == "policy-reference").Values.Single());
     }
 
     [Fact]
@@ -150,10 +159,10 @@ public sealed class QueryableServiceCollectionExtensionsTests : Kaleido.UnitTest
         using var provider = services.BuildServiceProvider();
 
         var effective = provider.GetRequiredService<KaleidoQueryableOptions>();
-        var registration = provider.GetRequiredService<IQuerySourceRegistry>()
-            .GetRegistration(typeof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeSource));
+        var definition = provider.GetRequiredService<IQueryableV1Definitions>()
+            .Source(typeof(Kaleido.Queryable.Query.UnitTests.QueryContextEngineTests.FakeSource));
         Assert.Equal(["reader"], effective.DefaultAuthorization?.Roles);
-        Assert.Equal(["reader"], registration.Metadata.Authorization.Roles);
+        Assert.Equal(["reader"], Assert.Single(definition.Access?.Requirements ?? [], requirement => requirement.Type == "role").Values);
         Assert.Equal(["reader", "later"], code.DefaultAuthorization?.Roles);
     }
 

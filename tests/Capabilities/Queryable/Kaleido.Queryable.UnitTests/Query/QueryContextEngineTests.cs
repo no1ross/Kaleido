@@ -7,7 +7,6 @@ using Kaleido.Queryable.Eventing;
 using Kaleido.Queryable.Observability;
 using Kaleido.Queryable.Registry;
 using Kaleido.Queryable.Runtime;
-using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Query.UnitTests;
 
@@ -140,7 +139,7 @@ public sealed class QueryContextEngineTests
         var observation = new Mock<IQueryExecutionObservation>();
         var sut = CreateSut<FakeContext>(Mock.Of<IQueryRequestValidator>(), Mock.Of<IServiceProvider>(), observation: observation);
         IQueryRequest request = missing == "request" ? null! : new QueryRequest();
-        var source = missing == "source" ? null! : CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var source = missing == "source" ? null! : CreateSourceRegistration(typeof(FakeSource));
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             sut.ExecuteAsync(request, source, TestContext.Current.CancellationToken));
@@ -153,7 +152,7 @@ public sealed class QueryContextEngineTests
     public async Task ExecuteAsync_Direct_ResolvesConcreteSourceAndValidatesWithSourcePaging()
     {
         var source = new FakeSource();
-        var registration = CreateSourceRegistration(typeof(FakeSource), new PageableMetadata(25, 100));
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var validator = new Mock<IQueryRequestValidator>();
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(source);
@@ -170,7 +169,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_RejectsWrongParametersTypeBeforeValidationOrExecution()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var validator = new Mock<IQueryRequestValidator>();
         var provider = new Mock<IServiceProvider>();
         var outbox = new Mock<IKaleidoEventWriter>();
@@ -189,7 +188,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_UsesAsyncSource()
     {
-        var registration = CreateSourceRegistration(typeof(FakeAsyncSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeAsyncSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeAsyncSource))).Returns(new FakeAsyncSource());
 
@@ -208,8 +207,8 @@ public sealed class QueryContextEngineTests
         var observation = new Mock<IQueryExecutionObservation>();
         var sut = CreateSut<FakeView>(Mock.Of<IQueryRequestValidator>(), Mock.Of<IServiceProvider>(), observation: observation);
         IQueryRequest request = missing == "request" ? null! : new QueryRequest();
-        var source = missing == "source" ? null! : CreateSourceRegistration(typeof(FakeSource), pageable: null);
-        var view = missing == "viewRegistration" ? null! : CreateViewRegistration(pageable: null);
+        var source = missing == "source" ? null! : CreateSourceRegistration(typeof(FakeSource));
+        var view = missing == "viewRegistration" ? null! : CreateViewRegistration();
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             sut.ExecuteAsync(request, source, view, TestContext.Current.CancellationToken));
@@ -221,16 +220,8 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_View_ProjectsSourceAndValidatesWithViewPaging()
     {
-        var sourceRegistration = CreateSourceRegistration(typeof(FakeSource), new PageableMetadata(25, 100));
-        var viewPageable = new PageableMetadata(10, 20);
-        var viewRegistration =
-            new QueryViewRegistration(
-                typeof(FakeLabelView),
-                typeof(FakeView),
-                typeof(EmptyQueryViewParameters),
-                typeof(FakeSource),
-                typeof(FakeContext),
-                new QueryViewMetadata(nameof(FakeLabelView), "Labels", "Labels.", viewPageable, [], []));
+        var sourceRegistration = CreateSourceRegistration(typeof(FakeSource));
+        var viewRegistration = CreateViewRegistration();
 
         var validator = new Mock<IQueryRequestValidator>();
         var serviceProvider = new Mock<IServiceProvider>();
@@ -250,8 +241,8 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_View_ValidationAndCompilationUseTheSamePublishedDefinitions()
     {
-        var source = CreateSourceRegistration(typeof(FakeSource), pageable: null);
-        var view = CreateViewRegistration(pageable: null);
+        var source = CreateSourceRegistration(typeof(FakeSource));
+        var view = CreateViewRegistration();
         var sourceDefinition = new QueryableDefinition { Id = "source-v1" };
         var viewDefinition = new QueryableViewDefinition
         {
@@ -278,11 +269,10 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_View_RejectsWrongParametersTypeBeforeValidationOrExecution()
     {
-        var source = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var source = CreateSourceRegistration(typeof(FakeSource));
         var view = new QueryViewRegistration(
             typeof(FakeParameterizedView), typeof(FakeView), typeof(RequiredParameters),
-            typeof(FakeSource), typeof(FakeContext),
-            new QueryViewMetadata(nameof(FakeParameterizedView), "Labels", "Labels.", null, [], []));
+            typeof(FakeSource), typeof(FakeContext));
         var validator = new Mock<IQueryRequestValidator>();
         var provider = new Mock<IServiceProvider>();
         var outbox = new Mock<IKaleidoEventWriter>();
@@ -302,7 +292,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_PageableWithoutAPageInTheRequest_AFullDefaultPage_ReportsTheTrueTotal()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), new PageableMetadata(2, 100));
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -318,7 +308,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_PageableWithAPartialPage_ReportsTheReturnedCount_WithoutCounting()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), new PageableMetadata(25, 100));
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -334,7 +324,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_PageableWithAPartialPageAfterTheStart_ReportsOffsetPlusReturned_WithoutCounting()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), new PageableMetadata(25, 100));
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -350,7 +340,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_PageableWithAnEmptyPagePastTheEnd_ReportsTheTrueTotal()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), new PageableMetadata(25, 100));
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -366,7 +356,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_NotPageable_ReportsTheReturnedCount_WithoutCounting()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -381,7 +371,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_OnSuccess_EnqueuesTheExecutedEventAndRecordsMaterialization()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var observation = new Mock<IQueryExecutionObservation>();
@@ -399,7 +389,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_AwaitsAnAsyncSourceThatCompletesLater()
     {
-        var registration = CreateSourceRegistration(typeof(FakeAsyncSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeAsyncSource));
         var source = new Mock<IQuerySourceAsync<FakeContext>>();
         source
             .Setup(x => x.CreateQueryAsync(It.IsAny<QueryExecutionContext>(), It.IsAny<CancellationToken>()))
@@ -420,7 +410,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_WhenValidationFails_RecordsAValidationFailureOnly()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var validator = new Mock<IQueryRequestValidator>();
         var failure = new KaleidoValidationException("qry_bad", "bad");
         validator.Setup(x => x.Validate(It.IsAny<IQueryRequest>(), It.IsAny<QueryableDefinition>(), It.IsAny<QueryableViewDefinition?>())).Throws(failure);
@@ -439,7 +429,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_WhenCanceled_RecordsACancellationNotAFailure()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -458,7 +448,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_WhenTheQueryTimesOut_RecordsAFailureNotACancellation()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var executor = new Mock<IQueryContextExecutor<FakeContext>>();
@@ -475,7 +465,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_WhenTheSourceHasNoSourceShape_FailsWithTypeMismatch()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new object());
         var observation = new Mock<IQueryExecutionObservation>();
@@ -491,7 +481,7 @@ public sealed class QueryContextEngineTests
     [Fact]
     public async Task ExecuteAsync_Direct_WhenTheResultTypeIsNotTheQueryContext_FailsWithTypeMismatch()
     {
-        var registration = CreateSourceRegistration(typeof(FakeSource), pageable: null);
+        var registration = CreateSourceRegistration(typeof(FakeSource));
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(x => x.GetService(typeof(FakeSource))).Returns(new FakeSource());
         var observation = new Mock<IQueryExecutionObservation>();
@@ -518,7 +508,7 @@ public sealed class QueryContextEngineTests
         var observation = new Mock<IQueryExecutionObservation>();
 
         var result = await CreateSut<FakeView>(Mock.Of<IQueryRequestValidator>(), serviceProvider.Object, observation: observation)
-            .ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource), pageable: null), CreateViewRegistration(pageable: null), TestContext.Current.CancellationToken);
+            .ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource)), CreateViewRegistration(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["async-A", "async-B"], result.Results.Select(x => x.Label));
         observation.Verify(x => x.BeginView(), Times.Once);
@@ -534,7 +524,7 @@ public sealed class QueryContextEngineTests
 
         var exception = await Assert.ThrowsAsync<KaleidoFrameworkException>(
             () => CreateSut<FakeView>(Mock.Of<IQueryRequestValidator>(), serviceProvider.Object, observation: observation)
-                .ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource), pageable: null), CreateViewRegistration(pageable: null), TestContext.Current.CancellationToken));
+                .ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource)), CreateViewRegistration(), TestContext.Current.CancellationToken));
 
         Assert.Equal(FrameworkErrorCodes.TypeMismatch, exception.Code);
         Assert.Contains(typeof(FakeLabelView).FullName!, exception.Message, StringComparison.Ordinal);
@@ -552,7 +542,7 @@ public sealed class QueryContextEngineTests
 
         await Assert.ThrowsAsync<KaleidoValidationException>(
             () => CreateSut<FakeView>(validator.Object, Mock.Of<IServiceProvider>(), observation: observation)
-                .ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource), pageable: null), CreateViewRegistration(pageable: null), TestContext.Current.CancellationToken));
+                .ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource)), CreateViewRegistration(), TestContext.Current.CancellationToken));
 
         observation.Verify(x => x.ValidationFailed(failure), Times.Once);
         observation.Verify(x => x.ExecutionFailed(It.IsAny<Exception>()), Times.Never);
@@ -571,38 +561,16 @@ public sealed class QueryContextEngineTests
         executor.Setup(x => x.ToListAsync(It.IsAny<IQueryable<FakeView>>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException(canceled));
 
         await Assert.ThrowsAsync<OperationCanceledException>(
-            () => sut.ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource), pageable: null), CreateViewRegistration(pageable: null), canceled));
+            () => sut.ExecuteAsync(new QueryRequest(), CreateSourceRegistration(typeof(FakeSource)), CreateViewRegistration(), canceled));
 
         observation.Verify(x => x.Canceled(), Times.Once);
         observation.Verify(x => x.ExecutionFailed(It.IsAny<Exception>()), Times.Never);
     }
 
-    private static QueryViewRegistration CreateViewRegistration(PageableMetadata? pageable) =>
-        new(
-            typeof(FakeLabelView),
-            typeof(FakeView),
-            typeof(EmptyQueryViewParameters),
-            typeof(FakeSource),
-            typeof(FakeContext),
-            new QueryViewMetadata(nameof(FakeLabelView), "Labels", "Labels.", pageable, [], []));
+    private static QueryViewRegistration CreateViewRegistration() =>
+        new(typeof(FakeLabelView), typeof(FakeView), typeof(EmptyQueryViewParameters),
+            typeof(FakeSource), typeof(FakeContext));
 
-    private static QuerySourceRegistration CreateSourceRegistration(
-        Type sourceType,
-        PageableMetadata? pageable) =>
-        new(
-            sourceType,
-            typeof(FakeContext),
-            typeof(FakeContext),
-            typeof(EmptyQueryViewParameters),
-            new QuerySourceMetadata(
-                sourceType.Name,
-                "Fake source.",
-                "Fake",
-                null,
-                QuerySourceKind.Local,
-                pageable,
-                [],
-                [],
-                [],
-                AuthorizationMetadata.Unspecified));
+    private static QuerySourceRegistration CreateSourceRegistration(Type sourceType) =>
+        new(sourceType, typeof(FakeContext), typeof(FakeContext), typeof(EmptyQueryViewParameters), QuerySourceKind.Local);
 }

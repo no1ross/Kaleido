@@ -28,23 +28,25 @@ internal sealed class QueryableV1RegistryContributor : IKaleidoV1LocalCapabiliti
         IQuerySourceRegistry sources,
         IQueryViewRegistry views,
         KaleidoServiceOptions service,
-        IRegistryV1ValueProjector projector)
+        IRegistryV1ValueProjector projector,
+        AuthorizationMetadata defaultAuthorization)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(projector);
+        ArgumentNullException.ThrowIfNull(defaultAuthorization);
 
         var registeredSources = sources.Registrations.ToArray();
         var registeredViews = views.Registrations.ToArray();
         if (registeredViews.Any(view => !registeredSources.Any(source =>
-                source.SourceType == view.SourceType && source.Metadata.Kind == QuerySourceKind.Local)))
+                source.SourceType == view.SourceType && source.Kind == QuerySourceKind.Local)))
         {
             throw new KaleidoConfigurationException(QueryableErrorCodes.InvalidRegistration,
                 "Every query view must refer to a registered local source.");
         }
 
-        _definitions = Build(registeredSources, registeredViews, service, projector);
+        _definitions = Build(registeredSources, registeredViews, service, projector, defaultAuthorization);
     }
 
     public IReadOnlyList<QueryableDefinition> Queryables() => _definitions;
@@ -53,20 +55,21 @@ internal sealed class QueryableV1RegistryContributor : IKaleidoV1LocalCapabiliti
         QuerySourceRegistration[] sources,
         QueryViewRegistration[] views,
         KaleidoServiceOptions service,
-        IRegistryV1ValueProjector projector)
+        IRegistryV1ValueProjector projector,
+        AuthorizationMetadata defaultAuthorization)
     {
         var definitions = new List<QueryableDefinition>(sources.Length);
-        foreach (var source in sources.OrderBy(x => x.Metadata.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var source in sources.OrderBy(x => x.SourceType.Name, StringComparer.OrdinalIgnoreCase))
         {
             var matchingViews = views.Where(view => view.SourceType == source.SourceType).ToArray();
-            var definition = ToV1(source, matchingViews, service, projector);
+            var definition = ToV1(source, matchingViews, service, projector, defaultAuthorization);
             definitions.Add(definition);
             _sources.Add(source.SourceType, definition);
             Bind(source.QueryContextType, definition.Fields);
             Bind(source.ParametersType, definition.Parameters);
             foreach (var view in matchingViews)
             {
-                var published = definition.Views.Single(x => string.Equals(x.Id, view.Metadata.Name, StringComparison.OrdinalIgnoreCase));
+                var published = definition.Views.Single(x => string.Equals(x.Id, view.QueryViewType.Name, StringComparison.OrdinalIgnoreCase));
                 _views.Add(view.QueryViewType, published);
                 Bind(view.ViewParametersType, published.Parameters);
             }
@@ -161,22 +164,27 @@ internal sealed class QueryableV1RegistryContributor : IKaleidoV1LocalCapabiliti
         QuerySourceRegistration source,
         IEnumerable<QueryViewRegistration> views,
         KaleidoServiceOptions service,
-        IRegistryV1ValueProjector projector)
+        IRegistryV1ValueProjector projector,
+        AuthorizationMetadata defaultAuthorization)
     {
-        var metadata = source.Metadata;
+        var attribute = source.SourceType.GetCustomAttribute<QuerySourceAttribute>()
+            ?? throw new KaleidoConfigurationException(QueryableErrorCodes.MissingAttribute,
+                $"Query source '{source.SourceType.FullName}' must be decorated with [QuerySource].");
+        var authorization = AuthorizationMetadata.ForType(source.SourceType, defaultAuthorization);
         return new QueryableDefinition
         {
-            Id = metadata.Name,
-            DisplayName = metadata.DisplayName,
-            Description = metadata.Description,
-            DataSourceDescription = metadata.Source,
-            Access = Access(metadata.Authorization, service),
-            Fields = [.. metadata.Fields.Select(field => ToV1Field(field, source.QueryContextType, projector))],
-            Parameters = Parameters(source.ParametersType, metadata.Parameters, projector),
+            Id = source.SourceType.Name,
+            DisplayName = attribute.DisplayName,
+            Description = attribute.Description,
+            DataSourceDescription = attribute.Source,
+            Access = Access(authorization, service),
+            Fields = [.. source.QueryContextType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Select(property => ToV1Field(property, projector))],
+            Parameters = Parameters(source.ParametersType, projector),
             Result = new QueryResultDefinition { Kind = "collection", ItemSchema = projector.DescribeType(source.ResultType, "item").Schema },
-            Paging = Paging(metadata.Pageable),
-            Views = [.. views.OrderBy(view => view.Metadata.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(view => ToV1View(view, metadata.Authorization, service, projector))],
+            Paging = source.SourceType.ToSourcePaging(source.QueryContextType, attribute, source.Kind),
+            Views = [.. views.OrderBy(view => view.QueryViewType.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(view => ToV1View(view, authorization, service, projector))],
         };
     }
 
@@ -186,67 +194,53 @@ internal sealed class QueryableV1RegistryContributor : IKaleidoV1LocalCapabiliti
         KaleidoServiceOptions service,
         IRegistryV1ValueProjector projector)
     {
-        var metadata = view.Metadata;
+        var attribute = view.QueryViewType.GetCustomAttribute<QueryViewAttribute>()
+            ?? throw new KaleidoConfigurationException(QueryableErrorCodes.MissingAttribute,
+                $"Query view '{view.QueryViewType.FullName}' must be decorated with [QueryView].");
         return new QueryableViewDefinition
         {
-            Id = metadata.Name,
-            DisplayName = metadata.DisplayName,
-            Description = metadata.Description,
-            Access = Access(metadata.Authorization ?? sourceAuthorization, service),
-            Parameters = Parameters(view.ViewParametersType, metadata.Parameters ?? [], projector),
+            Id = view.QueryViewType.Name,
+            DisplayName = attribute.DisplayName,
+            Description = attribute.Description,
+            Access = Access(AuthorizationMetadata.ForType(view.QueryViewType, sourceAuthorization), service),
+            Parameters = Parameters(view.ViewParametersType, projector),
             Result = new QueryResultDefinition { Kind = "collection", ItemSchema = projector.DescribeType(view.ViewType, "item").Schema },
-            Paging = Paging(metadata.Pageable),
+            Paging = view.QueryViewType.ToViewPaging(view.QueryContextType, attribute),
         };
     }
 
-    private static IReadOnlyList<ValueDefinition> Parameters(
-        Type type,
-        IReadOnlyList<QueryParameterMetadata> parameters,
-        IRegistryV1ValueProjector projector) =>
-        [.. parameters.Select(parameter => projector.Describe(Property(type, parameter.Name)))];
+    private static IReadOnlyList<ValueDefinition> Parameters(Type type, IRegistryV1ValueProjector projector) =>
+        type == typeof(EmptyQueryViewParameters) ? [] :
+            [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(projector.Describe)];
 
-    private static ValueDefinition ToV1Field(FieldMetadata field, Type contextType, IRegistryV1ValueProjector projector)
+    private static ValueDefinition ToV1Field(PropertyInfo property, IRegistryV1ValueProjector projector)
     {
-        var value = projector.Describe(Property(contextType, field.Name));
-        if (!field.IsFilterable && !field.IsSearchable && !field.IsSortable)
+        var value = projector.Describe(property);
+        var filter = property.GetCustomAttribute<FilterableAttribute>();
+        var search = property.GetCustomAttribute<SearchableAttribute>();
+        var sort = property.GetCustomAttribute<SortableAttribute>();
+        if (filter is null && search is null && sort is null)
         {
             return value;
-        }
-
-        if (field.IsSearchable && (field.SearchPriority is null || field.MatchMode is null))
-        {
-            throw new KaleidoConfigurationException(QueryableErrorCodes.InvalidRegistration,
-                $"Searchable field '{field.Name}' must declare a priority and match mode.");
         }
 
         return value with
         {
             Capabilities = new FieldCapabilities
             {
-                Filter = field.IsFilterable ? new FilterCapability { Operators = [.. field.FilterOperators.Select(OperatorToken)] } : null,
-                Search = field.IsSearchable ? new SearchCapability
+                Filter = filter is null ? null : new FilterCapability
                 {
-                    Priority = field.SearchPriority.GetValueOrDefault(),
-                    Match = MatchToken(field.MatchMode.GetValueOrDefault()),
-                } : null,
-                Sort = field.IsSortable ? new SortCapability { Directions = ["ascending", "descending"] } : null,
+                    Operators = [.. property.ValidateFilterOperators(filter.Operators).Select(OperatorToken)],
+                },
+                Search = search is null ? null : new SearchCapability
+                {
+                    Priority = search.Priority,
+                    Match = MatchToken(search.MatchMode),
+                },
+                Sort = sort is null ? null : new SortCapability { Directions = ["ascending", "descending"] },
             },
         };
     }
-
-    private static PropertyInfo Property(Type type, string name) =>
-        type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance)
-        ?? throw new KaleidoConfigurationException(QueryableErrorCodes.InvalidRegistration,
-            $"Queryable field '{name}' is not a property of '{type}'.");
-
-    private static PagingDefinition? Paging(PageableMetadata? paging) => paging is null ? null : new PagingDefinition
-    {
-        DefaultPageSize = paging.DefaultSize,
-        MaximumPageSize = paging.MaxSize,
-        DefaultSort = paging.DefaultSortField is { } name
-            ? [new SortDefinition { Field = RegistryV1ValueProjector.Name(name), Direction = "ascending" }]
-            : [],
-    };
 
     private static AccessDefinition Access(AuthorizationMetadata authorization, KaleidoServiceOptions service)
     {

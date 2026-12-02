@@ -1,40 +1,28 @@
-using Kaleido.Registry;
 using Kaleido.UnitTests;
 
 namespace Kaleido.Queryable.Metadata.UnitTests;
 
-public sealed class QuerySourceRegistrationTests
-    : SutFixture
+public sealed class QuerySourceRegistrationTests : SutFixture
 {
-    private static readonly DataTypeDescriptor TestDataType =
-        new("string");
+    private static QuerySourceRegistration CreateSut(QuerySourceKind kind) =>
+        new(typeof(TestSource), typeof(TestContext), typeof(TestContext), typeof(EmptyQueryViewParameters), kind);
 
-    private static QuerySourceRegistration CreateSut(
-        QuerySourceMetadata metadata) =>
-        new(typeof(TestSource), typeof(TestContext), typeof(TestContext), typeof(EmptyQueryViewParameters), metadata);
-
-    [Fact]
-    public void QuerySourceRegistration_PreservesMetadataShape()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void QuerySourceRegistration_CarriesOnlyClrExecutionHandlesAndDispatchKind(int kind)
     {
-        var field = new FieldMetadata { Name = "Code", Description = "Code description", FieldType = typeof(string), DataType = TestDataType, IsFilterable = true, FilterOperators = [FilterOperator.Equals], IsSearchable = true, SearchPriority = 1, MatchMode = MatchMode.Contains, IsSortable = true };
-        var pageable = new PageableMetadata(25, 100);
-        var metadata = new QuerySourceMetadata("TestSource", "Source description", "Source", "Unit Test", QuerySourceKind.Local, pageable, [field], [], [], AuthorizationMetadata.Unspecified);
-        var registration = CreateSut(metadata);
+        var registration = CreateSut((QuerySourceKind)kind);
 
         Assert.Equal(typeof(TestSource), registration.SourceType);
         Assert.Equal(typeof(TestContext), registration.QueryContextType);
         Assert.Equal(typeof(TestContext), registration.ResultType);
         Assert.Equal(typeof(EmptyQueryViewParameters), registration.ParametersType);
-        Assert.Equal(QuerySourceKind.Local, registration.Metadata.Kind);
-        Assert.Equal(25, registration.Metadata.Pageable!.DefaultSize);
-        Assert.Same(field, registration.Metadata.Fields.Single());
+        Assert.Equal((QuerySourceKind)kind, registration.Kind);
+        Assert.DoesNotContain(typeof(QuerySourceRegistration).GetProperties(), property => property.Name == "Metadata");
     }
 
-    private sealed class TestContext
-    {
-    }
+    private sealed class TestContext;
 
-    private sealed class TestSource
-    {
-    }
+    private sealed class TestSource;
 }

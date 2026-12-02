@@ -124,7 +124,7 @@ internal sealed class QueryableService(
         }
 
         return await InvokeAsync<TResult>(
-            source.Metadata.Kind == QuerySourceKind.Delegated
+            source.Kind == QuerySourceKind.Delegated
                 ? ExecuteDelegatedTypedAsyncMethod
                 : ExecuteDirectTypedAsyncMethod,
             source.QueryContextType,

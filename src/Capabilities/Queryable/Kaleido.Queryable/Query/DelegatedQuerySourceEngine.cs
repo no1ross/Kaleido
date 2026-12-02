@@ -54,7 +54,7 @@ internal sealed class DelegatedQuerySourceEngine<TQueryContext, TResult>(
     {
         var details =
             new QueryObservationDetails(
-                source.Metadata.Name,
+                source.SourceType.Name,
                 QueryViewName: null,
                 IsDirectQuery: true,
                 QueryExecutionMode.DelegatedSource);

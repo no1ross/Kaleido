@@ -5,7 +5,6 @@ using Kaleido.Observability;
 using Kaleido.Queryable.Eventing;
 using Kaleido.Queryable.Observability;
 using Kaleido.Queryable.Registry;
-using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Query.UnitTests;
 
@@ -252,20 +251,5 @@ public sealed class DelegatedQuerySourceEngineTests
     }
 
     private static QuerySourceRegistration CreateRegistration() =>
-        new(
-            typeof(FakeDelegatedSource),
-            typeof(FakeContext),
-            typeof(FakeResult),
-            typeof(FakeParameters),
-            new QuerySourceMetadata(
-                nameof(FakeDelegatedSource),
-                "Delegated source.",
-                "Delegated",
-                null,
-                QuerySourceKind.Delegated,
-                new PageableMetadata(25, 250),
-                [],
-                [],
-                [],
-                AuthorizationMetadata.Unspecified));
+        new(typeof(FakeDelegatedSource), typeof(FakeContext), typeof(FakeResult), typeof(FakeParameters), QuerySourceKind.Delegated);
 }

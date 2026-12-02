@@ -63,24 +63,19 @@ public static class QueryableServiceCollectionExtensions
         }
 
         builder.Services.TryAddSingleton<QuerySourceRegistry>(
-            sp => new QuerySourceRegistry(
-                sp.GetRequiredService<TypeDescriber>(),
-                sp.GetRequiredService<ConstraintMapper>(),
-                localSourceTypes,
-                delegatedSourceTypes,
-                queryOptions.DefaultAuthorization ?? AuthorizationMetadata.Unspecified));
-
-        builder.Services.TryAddSingleton<QueryViewRegistry>(
-            sp => new QueryViewRegistry(
-                sp.GetRequiredService<TypeDescriber>(),
-                sp.GetRequiredService<ConstraintMapper>(),
-                viewTypes));
+            _ => new QuerySourceRegistry(localSourceTypes, delegatedSourceTypes));
+        builder.Services.TryAddSingleton<QueryViewRegistry>(_ => new QueryViewRegistry(viewTypes));
 
         builder.Services.TryAddSingleton<IQuerySourceRegistry>(sp => sp.GetRequiredService<QuerySourceRegistry>());
         builder.Services.TryAddSingleton<IQueryViewRegistry>(sp => sp.GetRequiredService<QueryViewRegistry>());
 
         builder.AddLocalRegistry();
-        builder.Services.TryAddSingleton<QueryableV1RegistryContributor>();
+        builder.Services.TryAddSingleton<QueryableV1RegistryContributor>(sp => new QueryableV1RegistryContributor(
+            sp.GetRequiredService<IQuerySourceRegistry>(),
+            sp.GetRequiredService<IQueryViewRegistry>(),
+            builder.ServiceOptions,
+            sp.GetRequiredService<IRegistryV1ValueProjector>(),
+            queryOptions.DefaultAuthorization ?? AuthorizationMetadata.Unspecified));
         builder.Services.AddSingleton<IKaleidoV1LocalCapabilities>(sp => sp.GetRequiredService<QueryableV1RegistryContributor>());
         builder.Services.TryAddSingleton<IQueryableV1Definitions>(sp => sp.GetRequiredService<QueryableV1RegistryContributor>());
 

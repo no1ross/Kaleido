@@ -54,8 +54,8 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
 
         var details =
             new QueryObservationDetails(
-                source.Metadata.Name,
-                viewRegistration.Metadata.Name,
+                source.SourceType.Name,
+                viewRegistration.QueryViewType.Name,
                 IsDirectQuery: false,
                 QueryExecutionMode.LocalView);
 
@@ -114,7 +114,7 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
 
         var details =
             new QueryObservationDetails(
-                source.Metadata.Name,
+                source.SourceType.Name,
                 QueryViewName: null,
                 IsDirectQuery: true,
                 QueryExecutionMode.DirectSource);

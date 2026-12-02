@@ -1,245 +1,153 @@
-using System.ComponentModel;
 using Kaleido.Exceptions;
-using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Registry.UnitTests;
 
-public sealed class QuerySourceRegistryTests
-    : Kaleido.UnitTests.SutFixture
+public sealed class QuerySourceRegistryTests : Kaleido.UnitTests.SutFixture
 {
-    private static QuerySourceRegistry CreateSut(params Type[] localSourceTypes) =>
-        CreateSut(AuthorizationMetadata.Unspecified, localSourceTypes, []);
-
-    private static QuerySourceRegistry CreateSut(
-        AuthorizationMetadata defaultAuthorization,
-        Type[] localSourceTypes,
-        Type[] delegatedSourceTypes)
-    {
-        return new QuerySourceRegistry(
-            new TypeDescriber(),
-            new ConstraintMapper(),
-            localSourceTypes,
-            delegatedSourceTypes,
-            defaultAuthorization);
-    }
+    private static QuerySourceRegistry CreateSut(Type[]? local = null, Type[]? delegated = null) =>
+        new(local ?? [], delegated ?? []);
 
     [Fact]
-    public void Constructor_BuildsLocalSourceMetadataFromSourceType()
+    public void Constructor_BuildsLocalSourceExecutionHandlesFromItsInterface()
     {
-        var registry = CreateSut(typeof(TestSource));
-
-        var registration = Assert.Single(registry.Registrations);
+        var registration = Assert.Single(CreateSut([typeof(TestSource)]).Registrations);
 
         Assert.Equal(typeof(TestSource), registration.SourceType);
         Assert.Equal(typeof(TestContext), registration.QueryContextType);
         Assert.Equal(typeof(TestContext), registration.ResultType);
         Assert.Equal(typeof(EmptyQueryViewParameters), registration.ParametersType);
-        Assert.Equal(nameof(TestSource), registration.Metadata.Name);
-        Assert.Equal("Test Source", registration.Metadata.DisplayName);
-        Assert.Equal("Test source description", registration.Metadata.Description);
-        Assert.Equal("Unit Test", registration.Metadata.Source);
-        Assert.Equal(QuerySourceKind.Local, registration.Metadata.Kind);
-        Assert.Equal(25, registration.Metadata.Pageable?.DefaultSize);
-        Assert.Empty(registration.Metadata.Parameters);
+        Assert.Equal(QuerySourceKind.Local, registration.Kind);
     }
 
     [Fact]
-    public void Constructor_APageableLocalSource_CarriesItsDefaultSortField()
+    public void Constructor_BuildsDelegatedSourceExecutionHandlesFromItsInterface()
     {
-        Assert.Equal(nameof(TestContext.Code), CreateSut(typeof(TestSource)).GetRegistration(typeof(TestSource)).Metadata.Pageable?.DefaultSortField);
-    }
+        var registration = Assert.Single(CreateSut(delegated: [typeof(TestDelegatedSource)]).Registrations);
 
-    [Theory]
-    [InlineData(typeof(UnsortedPageableSource), "must define a DefaultSortField")]
-    [InlineData(typeof(MissingSortFieldSource), "does not exist")]
-    [InlineData(typeof(NotSortableSortFieldSource), "not marked as sortable")]
-    public void Constructor_APageableLocalSource_WithoutAValidDefaultSort_FailsStartup(Type sourceType, string message)
-    {
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(sourceType));
-
-        Assert.Equal(QueryableErrorCodes.InvalidRegistration, exception.Code);
-        Assert.Contains(message, exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Constructor_APageableDelegatedSource_NeedsNoDefaultSort()
-    {
-        var registry = CreateSut(AuthorizationMetadata.Unspecified, [], [typeof(PageableDelegatedSource)]);
-
-        var pageable = registry.GetRegistration(typeof(PageableDelegatedSource)).Metadata.Pageable;
-
-        Assert.Equal(5, pageable?.DefaultSize);
-        Assert.Null(pageable?.DefaultSortField);
-    }
-
-    [Fact]
-    public void Constructor_BuildsFieldMetadataFromQueryContext()
-    {
-        var registry = CreateSut(typeof(TestSource));
-
-        var registration = registry.GetRegistration(typeof(TestSource));
-        var codeField = Assert.Single(registration.Metadata.Fields, x => x.Name == nameof(TestContext.Code));
-        var regionField = Assert.Single(registration.Metadata.Fields, x => x.Name == nameof(TestContext.Region));
-
-        Assert.True(codeField.IsFilterable);
-        Assert.True(codeField.IsSortable);
-        Assert.False(codeField.IsSearchable);
-
-        Assert.False(regionField.IsFilterable);
-        Assert.True(regionField.IsSearchable);
-        Assert.Equal(1, regionField.SearchPriority);
-        Assert.Equal(MatchMode.Contains, regionField.MatchMode);
-        Assert.Equal("Region description", regionField.Description);
+        Assert.Equal(typeof(TestDelegatedSource), registration.SourceType);
+        Assert.Equal(typeof(TestContext), registration.QueryContextType);
+        Assert.Equal(typeof(TestResult), registration.ResultType);
+        Assert.Equal(typeof(TestParameters), registration.ParametersType);
+        Assert.Equal(QuerySourceKind.Delegated, registration.Kind);
     }
 
     [Fact]
     public void Constructor_AllowsSeveralSourcesForOneQueryContext()
     {
-        var registry = CreateSut(typeof(TestSource), typeof(ArchivedTestSource));
+        var registry = CreateSut([typeof(TestSource), typeof(ArchivedTestSource)]);
 
         Assert.Equal(2, registry.Registrations.Count);
-        Assert.All(registry.Registrations, x => Assert.Equal(typeof(TestContext), x.QueryContextType));
-        Assert.Null(registry.GetRegistration(typeof(ArchivedTestSource)).Metadata.Pageable);
+        Assert.All(registry.Registrations, source => Assert.Equal(typeof(TestContext), source.QueryContextType));
+        Assert.Same(registry.GetRegistration(typeof(ArchivedTestSource)), registry.Find(nameof(ArchivedTestSource)));
     }
 
     [Fact]
-    public void Constructor_BuildsDelegatedSourceMetadata()
+    public void Constructor_MixesLocalAndDelegatedExecutionWithoutPublishingTheKind()
     {
-        var registry = CreateSut(AuthorizationMetadata.Unspecified, [], [typeof(TestDelegatedSource)]);
+        var registry = CreateSut([typeof(TestSource)], [typeof(TestDelegatedSource)]);
 
-        var registration = registry.GetRegistration(typeof(TestDelegatedSource));
+        Assert.Equal(QuerySourceKind.Local, registry.GetRegistration(typeof(TestSource)).Kind);
+        Assert.Equal(QuerySourceKind.Delegated, registry.GetRegistration(typeof(TestDelegatedSource)).Kind);
+        Assert.DoesNotContain(typeof(QuerySourceRegistration).GetProperties(), property => property.Name == "Metadata");
+    }
 
-        Assert.Equal(QuerySourceKind.Delegated, registration.Metadata.Kind);
-        Assert.Equal(typeof(TestContext), registration.QueryContextType);
-        Assert.Equal(typeof(TestResult), registration.ResultType);
-        Assert.Equal(typeof(TestParameters), registration.ParametersType);
-        Assert.Equal(nameof(TestParameters.ProcessId), Assert.Single(registration.Metadata.Parameters).Name);
-        Assert.Equal(nameof(TestResult.ProviderName), Assert.Single(registration.Metadata.OutputFields).Name);
-        Assert.Equal(nameof(TestContext.Code), registration.Metadata.Fields[0].Name);
+    [Fact]
+    public void Constructor_WithoutSources_HasAnEmptyCatalog()
+    {
+        var registry = CreateSut();
+
+        Assert.Empty(registry.Registrations);
+        Assert.Null(registry.Find("missing"));
+    }
+
+    [Fact]
+    public void Constructor_RegistersAsyncLocalSource()
+    {
+        var source = Assert.Single(CreateSut([typeof(AsyncSource)]).Registrations);
+
+        Assert.Equal(QuerySourceKind.Local, source.Kind);
+        Assert.Equal(typeof(TestContext), source.QueryContextType);
     }
 
     [Fact]
     public void FindAndGetRegistration_AreCaseInsensitiveByName()
     {
-        var registry = CreateSut(typeof(TestSource));
+        var registry = CreateSut([typeof(TestSource)]);
 
         Assert.NotNull(registry.Find("TESTSOURCE"));
         Assert.Equal(typeof(TestSource), registry.GetRegistration("testsource").SourceType);
     }
 
     [Fact]
+    public void Find_WhenTypeIsMissing_ReturnsNull()
+    {
+        Assert.Null(CreateSut([typeof(TestSource)]).Find(typeof(ArchivedTestSource)));
+    }
+
+    [Fact]
     public void GetRegistration_WhenNameIsMissing_Throws()
     {
-        var registry = CreateSut(typeof(TestSource));
-
-        var exception = Assert.Throws<KaleidoFrameworkException>(() => registry.GetRegistration("missing"));
+        var exception = Assert.Throws<KaleidoFrameworkException>(() => CreateSut([typeof(TestSource)]).GetRegistration("missing"));
 
         Assert.Equal(FrameworkErrorCodes.MissingRegistration, exception.Code);
-        Assert.Contains("missing", exception.Message);
+        Assert.Contains("missing", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void GetRegistration_WhenTypeIsMissing_Throws()
     {
-        var registry = CreateSut(typeof(TestSource));
-
-        var exception = Assert.Throws<KaleidoFrameworkException>(() => registry.GetRegistration(typeof(ArchivedTestSource)));
+        var exception = Assert.Throws<KaleidoFrameworkException>(() => CreateSut([typeof(TestSource)]).GetRegistration(typeof(ArchivedTestSource)));
 
         Assert.Equal(FrameworkErrorCodes.MissingRegistration, exception.Code);
-        Assert.Contains(nameof(ArchivedTestSource), exception.Message);
+        Assert.Contains(nameof(ArchivedTestSource), exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Constructor_ASourceWithoutQuerySourceAttribute_FailsStartup()
     {
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(typeof(UndescribedSource)));
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => CreateSut([typeof(UndescribedSource)]));
 
         Assert.Equal(QueryableErrorCodes.MissingAttribute, exception.Code);
-        Assert.Contains(nameof(UndescribedSource), exception.Message);
-    }
-
-    private sealed class UndescribedSource : IQuerySource<TestContext>
-    {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
+        Assert.Contains(nameof(UndescribedSource), exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Constructor_MapsKaleidoAuthorizationFromSource()
+    public void Constructor_ADelegatedSourceWithoutAttribute_FailsStartup()
     {
-        var registry = CreateSut(typeof(SecuredSource));
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(delegated: [typeof(UndescribedDelegatedSource)]));
 
-        var authorization = registry.GetRegistration(typeof(SecuredSource)).Metadata.Authorization;
-
-        Assert.Equal("internal", authorization.Policy);
-        Assert.Equal("svc", Assert.Single(authorization.Roles));
+        Assert.Equal(QueryableErrorCodes.MissingAttribute, exception.Code);
     }
 
     [Fact]
-    public void Constructor_WithoutKaleidoAuthorization_HasUnspecifiedAuthorization()
+    public void FindByType_ReturnsTheSameRegisteredExecutionHandle()
     {
-        var registry = CreateSut(typeof(TestSource));
+        var registry = CreateSut([typeof(TestSource)]);
+        var source = Assert.Single(registry.Registrations);
 
-        Assert.Same(AuthorizationMetadata.Unspecified, registry.GetRegistration(typeof(TestSource)).Metadata.Authorization);
+        Assert.Same(source, registry.Find(typeof(TestSource)));
+        Assert.Same(source, registry.GetRegistration(typeof(TestSource)));
     }
 
-    [Fact]
-    public void Constructor_SourceWithoutAttribute_InheritsServiceAuthorization()
-    {
-        var rule = new AuthorizationMetadata(null, ["radiology"]);
-        var registry = CreateSut(rule, [typeof(TestSource)], []);
+    private sealed class TestContext : IQueryContext;
 
-        Assert.Same(rule, registry.GetRegistration(typeof(TestSource)).Metadata.Authorization);
-    }
-
-    [Fact]
-    public void Constructor_SourceAttribute_ReplacesServiceAuthorization()
-    {
-        var rule = new AuthorizationMetadata(null, ["radiology"]);
-        var registry = CreateSut(rule, [typeof(SecuredSource)], []);
-
-        var authorization = registry.GetRegistration(typeof(SecuredSource)).Metadata.Authorization;
-
-        Assert.Equal("internal", authorization.Policy);
-        Assert.DoesNotContain("radiology", authorization.Roles);
-    }
-
-    private sealed class TestContext : IQueryContext
-    {
-        [Filterable(FilterOperator.Equals)]
-        [Sortable]
-        public string Code { get; init; } = string.Empty;
-
-        [Searchable(Priority = 1, MatchMode = MatchMode.Contains)]
-        [Description("Region description")]
-        public string Region { get; init; } = string.Empty;
-    }
-
-    [QuerySource(
-        DisplayName = "Test Source",
-        Description = "Test source description",
-        Source = "Unit Test",
-        DefaultSortField = nameof(TestContext.Code))]
-    [Pageable(DefaultSize = 25, MaxSize = 100)]
+    [QuerySource(DisplayName = "Test", Description = "Local source")]
     private sealed class TestSource : IQuerySource<TestContext>
     {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
+        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) => Array.Empty<TestContext>().AsQueryable();
     }
 
-    [QuerySource(DisplayName = "Archived", Description = "Archived test records.")]
+    [QuerySource(DisplayName = "Archive", Description = "Archived records")]
     private sealed class ArchivedTestSource : IQuerySource<TestContext>
     {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
+        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) => Array.Empty<TestContext>().AsQueryable();
     }
 
-    [QuerySource(DisplayName = "Secured", Description = "Secured source.")]
-    [KaleidoAuthorization(Policy = "internal", Roles = "svc")]
-    private sealed class SecuredSource : IQuerySource<TestContext>
+    [QuerySource(DisplayName = "Async", Description = "Asynchronous source")]
+    private sealed class AsyncSource : IQuerySourceAsync<TestContext>
     {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
+        public Task<IQueryable<TestContext>> CreateQueryAsync(QueryExecutionContext executionContext, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Array.Empty<TestContext>().AsQueryable());
     }
 
     private sealed record TestParameters(Guid ProcessId) : IQueryParameters;
@@ -249,46 +157,21 @@ public sealed class QuerySourceRegistryTests
         public string ProviderName { get; init; } = string.Empty;
     }
 
-    [QuerySource(DisplayName = "Delegated", Description = "Delegated test source.")]
+    [QuerySource(DisplayName = "Delegated", Description = "Delegated source")]
     private sealed class TestDelegatedSource : IDelegatedQuerySource<TestContext, TestResult, TestParameters>
     {
-        public Task<QueryResult<TestResult>> ExecuteAsync(
-            IQueryRequest<TestParameters> request,
-            CancellationToken cancellationToken = default) =>
+        public Task<QueryResult<TestResult>> ExecuteAsync(IQueryRequest<TestParameters> request, CancellationToken cancellationToken = default) =>
             Task.FromResult(new QueryResult<TestResult>(0, 0, 0, []));
     }
 
-    [QuerySource(DisplayName = "Pageable delegated", Description = "Pages in its downstream.")]
-    [Pageable(DefaultSize = 5, MaxSize = 10)]
-    private sealed class PageableDelegatedSource : IDelegatedQuerySource<TestContext, TestResult, TestParameters>
+    private sealed class UndescribedSource : IQuerySource<TestContext>
     {
-        public Task<QueryResult<TestResult>> ExecuteAsync(
-            IQueryRequest<TestParameters> request,
-            CancellationToken cancellationToken = default) =>
+        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) => Array.Empty<TestContext>().AsQueryable();
+    }
+
+    private sealed class UndescribedDelegatedSource : IDelegatedQuerySource<TestContext, TestResult, TestParameters>
+    {
+        public Task<QueryResult<TestResult>> ExecuteAsync(IQueryRequest<TestParameters> request, CancellationToken cancellationToken = default) =>
             Task.FromResult(new QueryResult<TestResult>(0, 0, 0, []));
-    }
-
-    [QuerySource(DisplayName = "Unsorted", Description = "Pageable without a default sort.")]
-    [Pageable(DefaultSize = 5, MaxSize = 10)]
-    private sealed class UnsortedPageableSource : IQuerySource<TestContext>
-    {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
-    }
-
-    [QuerySource(DisplayName = "Missing", Description = "Default sort on a missing field.", DefaultSortField = "Nope")]
-    [Pageable(DefaultSize = 5, MaxSize = 10)]
-    private sealed class MissingSortFieldSource : IQuerySource<TestContext>
-    {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
-    }
-
-    [QuerySource(DisplayName = "Not sortable", Description = "Default sort on a field that is not sortable.", DefaultSortField = nameof(TestContext.Region))]
-    [Pageable(DefaultSize = 5, MaxSize = 10)]
-    private sealed class NotSortableSortFieldSource : IQuerySource<TestContext>
-    {
-        public IQueryable<TestContext> CreateQuery(QueryExecutionContext executionContext) =>
-            Array.Empty<TestContext>().AsQueryable();
     }
 }
