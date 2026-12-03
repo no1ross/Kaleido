@@ -1,11 +1,12 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Queryable.Http.Client.UnitTests;
 
 public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, IDisposable
 {
-    private static readonly RegistryTransportRoute HttpRoute = new() { Transport = "http", GatewayRoute = "/" };
+    private static readonly TransportRouteDefinition HttpRoute = new() { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
     private readonly Mock<IKaleidoRegistryTargetResolver> targets = new();
     private readonly Mock<IHttpClientFactory> clients = new();
     private readonly Mock<IKaleidoInboundCallerAccessor> inboundCaller = new();
@@ -35,24 +36,43 @@ public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, 
         Target(Source());
     }
 
-    private static QueryableRegistryItem Source(RegistryTransportBindings? bindings = null) => new()
+    private static QueryableDefinition Source(IReadOnlyList<BindingDefinition>? bindings = null) => new()
     {
-        ServiceName = "member",
-        ServiceVersion = "1",
-        Name = "My-Context",
-        Bindings = bindings ?? Query("/queryable/my-context/query"),
-        Views = [new QueryableRegistryViewItem { Name = "Grid", Bindings = Query("/queryable/my-context/published-view/query") }],
+        Id = "My-Context",
+        Bindings = bindings ?? [Query("/queryable/my-context/query")],
+        Views = [new QueryableViewDefinition
+        {
+            Id = "Grid",
+            Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "object" } },
+            Bindings = [Query("/queryable/my-context/grid/query")],
+        }],
     };
 
-    private static RegistryTransportBindings Query(string path) => new()
+    private static BindingDefinition Query(string path) => new()
     {
-        Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = path }],
+        Transport = "http",
+        Operation = "query",
+        Http = new HttpBindingDefinition { Method = "POST", Path = path },
     };
 
-    private void Target(QueryableRegistryItem source, Uri? origin = null) =>
+    private void Target(QueryableDefinition source, Uri? origin = null, string version = "1", TransportRouteDefinition? route = null) =>
         targets.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new KaleidoRegistryTarget(new KaleidoRegistry { Queryables = [source] },
-                new RegistryServiceAvailability { ServiceName = "member", ServiceVersion = "1", IsCurrent = true, Transports = [HttpRoute] }, HttpRoute, origin));
+            .ReturnsAsync(new KaleidoRegistryTarget(new RegistryDocument
+            {
+                Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
+                Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.UtcNow },
+                Diagnostics = new RegistryDiagnostics(),
+                Services = [new ServiceDefinition
+                {
+                    Id = new ServiceReference { Name = "member", Version = version },
+                    Availability = new AvailabilityDefinition { Status = "available" }, Queryables = [source],
+                }],
+            }, new RegistryServiceAvailability
+            {
+                Service = new ServiceReference { Name = "member", Version = "1" },
+                Availability = new AvailabilityDefinition { Status = "available" },
+                IsCurrent = true,
+            }, route ?? HttpRoute, origin));
 
     private KaleidoQueryableClient CreateSut(string? version = null) =>
         new("member", version, targets.Object, clients.Object, inboundCaller.Object, correlation.Object, new KaleidoServiceOptions { ServiceName = "reader-service" });
@@ -90,7 +110,7 @@ public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, 
         Assert.Equal(42, Assert.Single(result.Results).Id);
         var request = Assert.Single(sent);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("/queryable/my-context/published-view/query", request.Path);
+        Assert.Equal("/queryable/my-context/grid/query", request.Path);
         Assert.Equal(("member", "1"), (request.TargetName, request.TargetVersion));
         using var json = JsonDocument.Parse(request.Body);
         Assert.Equal("p-1", json.RootElement.GetProperty("parameters").GetProperty("processId").GetString());
@@ -101,7 +121,7 @@ public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, 
     [Fact]
     public async Task QuerySourceAsync_UsesThePublishedSourceBinding()
     {
-        var result = await CreateSut("1").QuerySourceAsync<FakeView>("my-context", new QueryRequest(), Cancel);
+        var result = await CreateSut("1").QuerySourceAsync<FakeView>("My-Context", new QueryRequest(), Cancel);
 
         Assert.Equal(42, Assert.Single(result.Results).Id);
         Assert.Equal("/queryable/my-context/query", Assert.Single(sent).Path);
@@ -113,7 +133,7 @@ public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, 
     {
         Target(Source(), new Uri("https://direct.test/base/"));
 
-        await CreateSut("1").QuerySourceAsync<FakeView>("my-context", new QueryRequest(), Cancel);
+        await CreateSut("1").QuerySourceAsync<FakeView>("My-Context", new QueryRequest(), Cancel);
 
         var call = Assert.Single(sent);
         Assert.Equal(new Uri("https://direct.test/base/queryable/my-context/query"), call.Uri);
@@ -147,9 +167,9 @@ public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, 
     public async Task QuerySourceAsync_WithoutExactlyOnePublishedPostQueryBinding_IsRefused(int count)
     {
         var operations = Enumerable.Range(0, count)
-            .Select(_ => new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/my-context/query" })
+            .Select(_ => Query("/queryable/my-context/query"))
             .ToArray();
-        Target(Source(new RegistryTransportBindings { Http = operations }));
+        Target(Source(operations));
 
         var exception = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().QuerySourceAsync<FakeView>("My-Context", new QueryRequest(), Cancel));
 
@@ -163,9 +183,56 @@ public sealed class KaleidoQueryableClientTests : Kaleido.UnitTests.SutFixture, 
     [InlineData("/member/1/../query")]
     public async Task QuerySourceAsync_AnUnsafePublishedBinding_IsRefusedBeforeSending(string path)
     {
-        Target(Source(Query(path)));
+        Target(Source([Query(path)]));
 
         var exception = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().QuerySourceAsync<FakeView>("My-Context", new QueryRequest(), Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, exception.Code);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task QuerySourceAsync_OtherServiceVersion_IsRefusedBeforeSending()
+    {
+        Target(Source(), version: "2");
+
+        var exception = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut()
+            .QuerySourceAsync<FakeView>("My-Context", new QueryRequest(), Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, exception.Code);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task QuerySourceAsync_IdIsCaseSensitive()
+    {
+        var exception = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut()
+            .QuerySourceAsync<FakeView>("my-context", new QueryRequest(), Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, exception.Code);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task QueryViewAsync_DuplicateId_IsRefusedBeforeSending()
+    {
+        var source = Source();
+        Target(source with { Views = [.. source.Views, source.Views[0]] });
+
+        var exception = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut()
+            .QueryViewAsync<FakeParams, FakeView>("My-Context", "Grid", new QueryRequest<FakeParams>(new FakeParams()), Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, exception.Code);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task QuerySourceAsync_WrongTransportBinding_IsRefusedBeforeSending()
+    {
+        Target(Source([Query("/queryable/my-context/query") with { Transport = "grpc" }]));
+
+        var exception = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut()
+            .QuerySourceAsync<FakeView>("My-Context", new QueryRequest(), Cancel));
 
         Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, exception.Code);
         Assert.Empty(sent);

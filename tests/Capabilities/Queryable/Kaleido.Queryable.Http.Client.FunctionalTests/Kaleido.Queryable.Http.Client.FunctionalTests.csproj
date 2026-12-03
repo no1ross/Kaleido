@@ -32,4 +32,7 @@
 		<Using Include="Kaleido.Server" />
 		<Using Include="Kaleido.Storage" />
 	</ItemGroup>
+	<ItemGroup>
+	  <ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Control.Http.Server\Kaleido.Registry.Control.Http.Server.csproj" />
+	</ItemGroup>
 </Project>
