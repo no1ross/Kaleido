@@ -1,19 +1,21 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Client;
 
 internal interface IKaleidoTransportSelector
 {
-    RegistryTransportRoute? Select(IReadOnlyCollection<RegistryTransportRoute> routes, IReadOnlyCollection<string> available);
+    TransportRouteDefinition? Select(IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> available);
 
     bool CanFallback(bool wasSent, bool isRead, bool hasIdempotencyKey);
 
-    RegistryTransportRoute? Fallback(IReadOnlyCollection<RegistryTransportRoute> routes, IReadOnlyCollection<string> available,
+    TransportRouteDefinition? Fallback(IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> available,
         string attemptedTransport, bool wasSent, bool isRead, bool hasIdempotencyKey);
 }
 
 internal sealed class KaleidoTransportSelector : IKaleidoTransportSelector
 {
-    public RegistryTransportRoute? Select(
-        IReadOnlyCollection<RegistryTransportRoute> routes,
+    public TransportRouteDefinition? Select(
+        IReadOnlyCollection<TransportRouteDefinition> routes,
         IReadOnlyCollection<string> available)
     {
         ArgumentNullException.ThrowIfNull(routes);
@@ -34,7 +36,7 @@ internal sealed class KaleidoTransportSelector : IKaleidoTransportSelector
     public bool CanFallback(bool wasSent, bool isRead, bool hasIdempotencyKey) =>
         !wasSent || isRead || hasIdempotencyKey;
 
-    public RegistryTransportRoute? Fallback(IReadOnlyCollection<RegistryTransportRoute> routes, IReadOnlyCollection<string> available,
+    public TransportRouteDefinition? Fallback(IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> available,
         string attemptedTransport, bool wasSent, bool isRead, bool hasIdempotencyKey) =>
         CanFallback(wasSent, isRead, hasIdempotencyKey)
             ? Select([.. routes.Where(x => !string.Equals(x.Transport, attemptedTransport, StringComparison.OrdinalIgnoreCase))], available)

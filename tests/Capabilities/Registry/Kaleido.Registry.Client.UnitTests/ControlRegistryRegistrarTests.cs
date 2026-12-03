@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -18,43 +19,40 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
 
     private readonly TimerObservingClock time = new(Start);
     private readonly Mock<IKaleidoRegistryClient> client = new();
-    private readonly ConcurrentQueue<(RegistryOperation Operation, RegistryInstanceRegistration? Registration, RegistryHeartbeat? Heartbeat)> calls = new();
+    private readonly ConcurrentQueue<(RegistryOperation Operation, RegistryRegistration? Registration, RegistryHeartbeat? Heartbeat)> calls = new();
     private readonly Mock<ICentralRegistrySource> registry = new();
-    private readonly Mock<IKaleidoLocalCapabilities> local = new();
+    private readonly Mock<IRegistryV1DefinitionSource> local = new();
+    private static readonly RegistryContractDescriptor V1 = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+    private static readonly ServiceReference Service = new() { Name = "code-sets", Version = "3" };
+    private static readonly BindingDefinition QueryBinding = new() { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/codesetsource/query" } };
     private Func<RegistryOperation, RegistryReply> answer = _ => RegistryReply.Ok;
     private TaskCompletionSource<int> reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int expected = 1;
-    private TimeSpan leaseInterval = Interval;
+    private long leaseIntervalMilliseconds = (long)Interval.TotalMilliseconds;
+    private RegistryContractDescriptor leaseContract = V1;
+    private Guid leaseInstance = InstanceId;
 
     public ControlRegistryRegistrarTests()
     {
-        local.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
+        local.Setup(x => x.Service()).Returns(new ServiceDefinition
         {
-            Queryables =
-            [
-                new QueryableRegistryItem
-                {
-                    ServiceName = "code-sets",
-                    ServiceVersion = "3",
-                    Name = "CodeSetSource",
-                    Bindings = new RegistryTransportBindings
-                    {
-                        Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/code-sets/3/queryable/codesetsource/query" }],
-                    },
-                },
-            ],
+            Id = Service,
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Queryables = [new QueryableDefinition { Id = "CodeSetSource", Bindings = [QueryBinding] }],
         });
-        client.Setup(x => x.RegisterAsync(It.IsAny<RegistryInstanceRegistration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((RegistryInstanceRegistration registration, CancellationToken _) =>
+        client.Setup(x => x.RegisterAsync(It.IsAny<RegistryRegistration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RegistryRegistration registration, CancellationToken _) =>
             {
+                var lease = Lease();
                 var status = Record(RegistryOperation.Register, registration: registration);
-                return status == RegistryReply.Ok ? Lease() : throw Failure(status);
+                return status == RegistryReply.Ok ? lease : throw Failure(status);
             });
         client.Setup(x => x.HeartbeatAsync(It.IsAny<Guid>(), It.IsAny<RegistryHeartbeat>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, RegistryHeartbeat heartbeat, CancellationToken _) =>
             {
+                var lease = Lease();
                 var status = Record(RegistryOperation.Heartbeat, heartbeat: heartbeat);
-                return status == RegistryReply.Unknown ? null : status == RegistryReply.Ok ? Lease() : throw Failure(status);
+                return status == RegistryReply.Unknown ? null : status == RegistryReply.Ok ? lease : throw Failure(status);
             });
         client.Setup(x => x.DeregisterAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .Returns((Guid _, CancellationToken _) =>
@@ -64,12 +62,12 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
             });
     }
 
-    private RegistryLease Lease() => new() { InstanceId = InstanceId, HeartbeatInterval = leaseInterval, LeaseUntilUtc = Start };
+    private RegistryLease Lease() => new() { Contract = leaseContract, InstanceId = leaseInstance, HeartbeatIntervalMilliseconds = leaseIntervalMilliseconds, LeaseUntilUtc = Start };
 
     private static KaleidoRegistryClientException Failure(RegistryReply status) =>
         new(RegistryClientErrorCodes.RequestFailed, "The registry refused the call.", status == RegistryReply.Forbidden ? "403" : "503");
 
-    private RegistryReply Record(RegistryOperation operation, RegistryInstanceRegistration? registration = null, RegistryHeartbeat? heartbeat = null)
+    private RegistryReply Record(RegistryOperation operation, RegistryRegistration? registration = null, RegistryHeartbeat? heartbeat = null)
     {
         calls.Enqueue((operation, registration, heartbeat));
         var status = answer(operation);
@@ -84,9 +82,8 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     private ControlRegistryRegistrar CreateSut(
         HealthCheckService? health = null,
         double jitter = 0,
-        IReadOnlyCollection<IKaleidoLocalCapabilities>? contributions = null,
-        IReadOnlyCollection<IProcessRegistryBindingContributor>? processBindings = null,
-        IReadOnlyCollection<IQueryableRegistryBindingContributor>? queryableBindings = null,
+        IRegistryV1DefinitionSource? definitions = null,
+        IReadOnlyCollection<TransportRouteDefinition>? transports = null,
         ILogger<ControlRegistryRegistrar>? logger = null)
     {
         var provider = new Mock<IServiceProvider>();
@@ -99,8 +96,8 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         return new ControlRegistryRegistrar(
             factory.Object,
             new KaleidoServiceOptions { ServiceName = "code-sets", ServiceVersion = "3", InstanceId = InstanceId },
-            contributions ?? [local.Object], processBindings ?? [], queryableBindings ?? [],
-            [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/code-sets/3" }], registry.Object, health is null ? [] : [health], time,
+            definitions ?? local.Object,
+            transports ?? [], registry.Object, health is null ? [] : [health], time,
             logger ?? NullLogger<ControlRegistryRegistrar>.Instance)
         {
             Jitter = () => jitter,
@@ -135,66 +132,101 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         }
     }
 
-    private (RegistryOperation Operation, RegistryInstanceRegistration? Registration, RegistryHeartbeat? Heartbeat)[] Calls => [.. calls];
+    private (RegistryOperation Operation, RegistryRegistration? Registration, RegistryHeartbeat? Heartbeat)[] Calls => [.. calls];
 
     [Fact]
     public async Task ConsumerOnlyHost_NeverRegistersAnEmptyPublication()
     {
-        var sut = CreateSut(contributions: []);
+        var source = new Mock<IRegistryV1DefinitionSource>();
+        source.Setup(x => x.Service()).Returns(new ServiceDefinition { Id = Service, Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported } });
+        var sut = CreateSut(definitions: source.Object);
 
         await sut.StartAsync(Cancel);
         await sut.StopAsync(Cancel);
 
         Assert.False(sut.Publishes);
         Assert.False(sut.HasRegistered);
-        client.Verify(x => x.RegisterAsync(It.IsAny<RegistryInstanceRegistration>(), It.IsAny<CancellationToken>()), Times.Never);
+        client.Verify(x => x.RegisterAsync(It.IsAny<RegistryRegistration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task ALocalCatalogWithoutAnInstalledTransport_DoesNotPublish()
     {
-        var metadata = new Mock<IKaleidoLocalCapabilities>();
-        metadata.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
+        var definitions = new Mock<IRegistryV1DefinitionSource>();
+        definitions.Setup(x => x.Service()).Returns(new ServiceDefinition
         {
-            Queryables = [new QueryableRegistryItem { Name = "CodeSetSource", ServiceName = "code-sets", ServiceVersion = "3" }],
+            Id = Service,
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Queryables = [new QueryableDefinition { Id = "CodeSetSource" }],
         });
-        var sut = CreateSut(contributions: [metadata.Object]);
+        var sut = CreateSut(definitions: definitions.Object);
 
         await sut.StartAsync(Cancel);
         await sut.StopAsync(Cancel);
 
         Assert.False(sut.Publishes);
-        client.Verify(x => x.RegisterAsync(It.IsAny<RegistryInstanceRegistration>(), It.IsAny<CancellationToken>()), Times.Never);
+        client.Verify(x => x.RegisterAsync(It.IsAny<RegistryRegistration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task InstalledTransportContributesOnlyItsOwnBindingsToTheCatalog()
     {
-        var metadata = new Mock<IKaleidoLocalCapabilities>();
-        metadata.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
+        var definitions = new Mock<IRegistryV1DefinitionSource>();
+        var published = new ServiceDefinition
         {
-            Queryables = [new QueryableRegistryItem { Name = "CodeSetSource", ServiceName = "code-sets", ServiceVersion = "3" }],
-        });
-        var transport = new Mock<IQueryableRegistryBindingContributor>();
-        transport.Setup(x => x.Bind(It.IsAny<QueryableRegistryItem>(), It.IsAny<KaleidoServiceOptions>()))
-            .Returns((QueryableRegistryItem item, KaleidoServiceOptions _) => item with
-            {
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/code-sets/3/queryable/codesetsource/query" }],
-                },
-            });
-        var sut = CreateSut(contributions: [metadata.Object], queryableBindings: [transport.Object]);
+            Id = Service,
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Queryables = [new QueryableDefinition { Id = "CodeSetSource", Bindings = [QueryBinding] }],
+        };
+        definitions.Setup(x => x.Service()).Returns(published);
+        var sut = CreateSut(definitions: definitions.Object);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
         await sut.StopAsync(Cancel);
 
         Assert.True(sut.Publishes);
-        var item = Assert.Single(Assert.IsType<RegistryInstanceRegistration>(Calls[0].Registration).Queryables);
-        Assert.Equal("CodeSetSource", item.Name);
-        Assert.Equal("/code-sets/3/queryable/codesetsource/query", Assert.Single(item.Bindings.Http).Path);
-        transport.Verify(x => x.Bind(It.IsAny<QueryableRegistryItem>(), It.IsAny<KaleidoServiceOptions>()), Times.Once);
+        var item = Assert.Single(Assert.IsType<RegistryRegistration>(Calls[0].Registration).Queryables);
+        Assert.Same(published.Queryables[0], item);
+        Assert.Equal("CodeSetSource", item.Id);
+        Assert.Equal("/queryable/codesetsource/query", Assert.Single(item.Bindings).Http?.Path);
+        definitions.Verify(x => x.Service(), Times.Once);
+    }
+
+    [Fact]
+    public async Task OnlyStepAndViewBindings_StillPublishTheEffectiveDefinitions()
+    {
+        var step = new StepDefinition
+        {
+            Id = "start",
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = StepPurposeNames.Operation },
+            Bindings = [new BindingDefinition { Transport = "http", Operation = "execute", Http = new HttpBindingDefinition { Method = "POST", Path = "/process/start" } }],
+        };
+        var view = new QueryableViewDefinition
+        {
+            Id = "recent",
+            Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "string" } },
+            Bindings = [QueryBinding],
+        };
+        var source = new Mock<IRegistryV1DefinitionSource>();
+        source.Setup(x => x.Service()).Returns(new ServiceDefinition
+        {
+            Id = Service,
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Processes = [new ProcessDefinition { Id = "codes", Steps = [step] }],
+            Queryables = [new QueryableDefinition { Id = "CodeSetSource", Views = [view] }],
+        });
+        var sut = CreateSut(definitions: source.Object);
+
+        await sut.StartAsync(Cancel);
+        await CalledAsync(1);
+        await sut.StopAsync(Cancel);
+
+        Assert.True(sut.Publishes);
+        var registration = Assert.IsType<RegistryRegistration>(Calls[0].Registration);
+        Assert.Same(step, Assert.Single(Assert.Single(registration.Processes).Steps));
+        Assert.Same(view, Assert.Single(Assert.Single(registration.Queryables).Views));
     }
 
     [Fact]
@@ -208,32 +240,44 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
 
         var (operation, registration, _) = Calls[0];
         Assert.Equal(RegistryOperation.Register, operation);
-        Assert.Equal(("code-sets", "3", InstanceId), (registration?.ServiceName, registration?.ServiceVersion, registration?.InstanceId));
+        Assert.Equal(V1, registration?.Contract);
+        Assert.Equal(Service, registration?.Service);
+        Assert.Equal(InstanceId, registration?.InstanceId);
         Assert.Equal(ControlRegistryRegistrar.ReadBuildVersion(Assembly.GetEntryAssembly()), registration?.BuildVersion);
         Assert.DoesNotContain('+', registration!.BuildVersion);
-        Assert.Equal("CodeSetSource", Assert.Single(registration.Queryables).Name);
-        Assert.Equal(new RegistryTransportRoute { Transport = "http", GatewayRoute = "/code-sets/3" }, Assert.Single(registration.Transports));
+        Assert.Same(local.Object.Service().Queryables[0], Assert.Single(registration.Queryables));
+        Assert.Empty(registration.Routing);
         Assert.True(sut.HasRegistered);
         registry.Verify(x => x.RefreshAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task AtStartup_CombinesTheCapabilityCatalogsWithoutAReverseDependency()
+    public async Task AtStartup_PublishesTheCachedEffectiveDefinitionsAndOptionalLogicalRoutes()
     {
-        var processes = new Mock<IKaleidoLocalCapabilities>();
-        processes.Setup(x => x.Capabilities()).Returns(new KaleidoRegistry
+        var process = new ProcessDefinition { Id = "code-sets", Bindings = [new BindingDefinition { Transport = "http", Operation = "execute", Http = new HttpBindingDefinition { Method = "POST", Path = "/process/code-sets" } }] };
+        var published = new ServiceDefinition
         {
-            Processes = [new ProcessRegistryItem { ServiceName = "code-sets", ServiceVersion = "3", Name = "code-sets" }],
-        });
-        var sut = CreateSut(contributions: [local.Object, processes.Object]);
+            Id = Service,
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Processes = [process],
+            Queryables = [new QueryableDefinition { Id = "CodeSetSource", Bindings = [QueryBinding] }],
+        };
+        var definitions = new Mock<IRegistryV1DefinitionSource>();
+        definitions.Setup(x => x.Service()).Returns(published);
+        var route = new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
+        var sut = CreateSut(definitions: definitions.Object, transports: [route]);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
         await sut.StopAsync(Cancel);
 
-        var registration = Assert.IsType<RegistryInstanceRegistration>(Calls[0].Registration);
-        Assert.Equal("code-sets", Assert.Single(registration.Processes).Name);
-        Assert.Equal("CodeSetSource", Assert.Single(registration.Queryables).Name);
+        var registration = Assert.IsType<RegistryRegistration>(Calls[0].Registration);
+        Assert.Same(process, Assert.Single(registration.Processes));
+        Assert.Same(published.Queryables[0], Assert.Single(registration.Queryables));
+        var routing = Assert.Single(registration.Routing);
+        Assert.Equal(Service, routing.Service);
+        Assert.Same(route, Assert.Single(routing.Transports));
+        definitions.Verify(x => x.Service(), Times.Once);
     }
 
     [Fact]
@@ -269,8 +313,8 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     [Fact]
     public async Task AnUnreachableRegistry_IsReportedAndRetried()
     {
-        client.Setup(x => x.RegisterAsync(It.IsAny<RegistryInstanceRegistration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((RegistryInstanceRegistration registration, CancellationToken _) =>
+        client.Setup(x => x.RegisterAsync(It.IsAny<RegistryRegistration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RegistryRegistration registration, CancellationToken _) =>
             {
                 Record(RegistryOperation.Register, registration: registration);
                 return calls.Count == 1
@@ -310,6 +354,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         await sut.StopAsync(Cancel);
 
         Assert.Equal(RegistryOperation.Heartbeat, Calls[1].Operation);
+        Assert.Equal(V1, Calls[1].Heartbeat?.Contract);
         Assert.False(Calls[1].Heartbeat!.Healthy);
     }
 
@@ -441,14 +486,14 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     [Fact]
     public async Task ARegistrationWhoseLeaseNamesNoInterval_IsRetried()
     {
-        leaseInterval = TimeSpan.Zero;
+        leaseIntervalMilliseconds = 0;
         var sut = CreateSut();
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
         Assert.False(sut.HasRegistered);
         await time.WaitForTimer(RegistryRetry.First).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
-        leaseInterval = TimeSpan.FromSeconds(20);
+        leaseIntervalMilliseconds = 20_000;
         time.Advance(RegistryRetry.First);
         await CalledAsync(2);
         await time.WaitForTimer(TimeSpan.FromSeconds(20)).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
@@ -459,6 +504,84 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         await sut.StopAsync(Cancel);
 
         Assert.Equal([RegistryOperation.Register, RegistryOperation.Register, RegistryOperation.Heartbeat], Calls.Take(3).Select(x => x.Operation));
+    }
+
+    [Theory]
+    [InlineData("contract", 10_000L)]
+    [InlineData("instance", 10_000L)]
+    [InlineData("negative", -1L)]
+    [InlineData("overflow", long.MaxValue)]
+    public async Task ARegistrationWithAnInvalidV1Lease_IsRetried(string invalid, long milliseconds)
+    {
+        SetInvalidLease(invalid, milliseconds);
+        var sut = CreateSut();
+
+        await sut.StartAsync(Cancel);
+        await CalledAsync(1);
+        Assert.False(sut.HasRegistered);
+        await time.WaitForTimer(RegistryRetry.First).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        SetValidLease();
+        time.Advance(RegistryRetry.First);
+        await CalledAsync(2);
+        await sut.StopAsync(Cancel);
+
+        Assert.Equal([RegistryOperation.Register, RegistryOperation.Register], Calls.Take(2).Select(x => x.Operation));
+        Assert.True(sut.HasRegistered);
+    }
+
+    [Theory]
+    [InlineData("contract")]
+    [InlineData("instance")]
+    [InlineData("zero")]
+    [InlineData("overflow")]
+    public async Task AHeartbeatWithAnInvalidV1Lease_RegistersAgain(string invalid)
+    {
+        var sut = CreateSut();
+        await sut.StartAsync(Cancel);
+        await CalledAsync(1);
+        await time.WaitForTimer(Interval).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        var milliseconds = invalid switch
+        {
+            "overflow" => long.MaxValue,
+            "zero" => 0,
+            _ => (long)Interval.TotalMilliseconds,
+        };
+        SetInvalidLease(invalid, milliseconds);
+        var invalidLease = Lease();
+        client.Setup(x => x.HeartbeatAsync(It.IsAny<Guid>(), It.IsAny<RegistryHeartbeat>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, RegistryHeartbeat heartbeat, CancellationToken _) =>
+            {
+                Record(RegistryOperation.Heartbeat, heartbeat: heartbeat);
+                return invalidLease;
+            });
+        time.Advance(Interval);
+        await CalledAsync(2);
+        SetValidLease();
+        await CalledAsync(3);
+        await sut.StopAsync(Cancel);
+
+        Assert.Equal([RegistryOperation.Register, RegistryOperation.Heartbeat, RegistryOperation.Register], Calls.Take(3).Select(x => x.Operation));
+        Assert.True(sut.HasRegistered);
+    }
+
+    private void SetInvalidLease(string invalid, long milliseconds)
+    {
+        leaseIntervalMilliseconds = milliseconds;
+        if (invalid == "contract")
+        {
+            leaseContract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = "2.0" };
+        }
+        else if (invalid == "instance")
+        {
+            leaseInstance = Guid.NewGuid();
+        }
+    }
+
+    private void SetValidLease()
+    {
+        leaseContract = V1;
+        leaseInstance = InstanceId;
+        leaseIntervalMilliseconds = (long)Interval.TotalMilliseconds;
     }
 
     private sealed class TimerObservingClock(DateTimeOffset start) : FakeTimeProvider(start)

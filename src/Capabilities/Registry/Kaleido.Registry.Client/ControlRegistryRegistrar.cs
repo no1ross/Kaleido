@@ -1,4 +1,5 @@
 using System.Reflection;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -23,16 +24,14 @@ internal interface IControlRegistryRegistrar
 // - then it heartbeats every interval the lease hands out, +-10% so a fleet's heartbeats spread,
 //   reporting its health from local checks only (never a check calling another service, tagged "remote",
 //   nor the registration check);
-// - a heartbeat whose instance is unknown (the registry lost it) registers again at
-//   once; any other failure is a Warning, and it goes on;
+// - a heartbeat whose instance is unknown (the registry lost it), or whose lease is invalid,
+//   registers again at once; a failed call is a Warning, and it goes on;
 // - at shutdown it deregisters (DELETE), best effort.
 internal sealed partial class ControlRegistryRegistrar(
     IServiceScopeFactory scopeFactory,
     KaleidoServiceOptions serviceOptions,
-    IEnumerable<IKaleidoLocalCapabilities> capabilities,
-    IEnumerable<IProcessRegistryBindingContributor> processBindings,
-    IEnumerable<IQueryableRegistryBindingContributor> queryableBindings,
-    IEnumerable<RegistryTransportRoute> transports,
+    IRegistryV1DefinitionSource definitions,
+    IEnumerable<TransportRouteDefinition> transports,
     ICentralRegistrySource registry,
     IEnumerable<HealthCheckService> health,
     TimeProvider time,
@@ -41,7 +40,9 @@ internal sealed partial class ControlRegistryRegistrar(
 {
     internal static readonly TimeSpan DeregisterTimeout = TimeSpan.FromSeconds(5);
 
-    private readonly KaleidoRegistry _local = new KaleidoLocalRegistry(capabilities, processBindings, queryableBindings, serviceOptions).Capabilities();
+    private readonly ServiceDefinition _local = definitions.Service();
+    private readonly IReadOnlyList<TransportRouteDefinition> _transports = [.. transports];
+    private static readonly RegistryContractDescriptor V1 = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
     private string _buildVersion = string.Empty;
     private volatile bool _registered;
     private volatile bool _hasRegistered;
@@ -51,8 +52,8 @@ internal sealed partial class ControlRegistryRegistrar(
 
     public bool HasRegistered => _hasRegistered;
 
-    public bool Publishes => _local.Processes.Any(process => process.Bindings.Http.Count > 0 || process.Steps?.Any(step => step.Bindings.Http.Count > 0) == true)
-        || _local.Queryables.Any(query => query.Bindings.Http.Count > 0 || query.Views.Any(view => view.Bindings.Http.Count > 0));
+    public bool Publishes => _local.Processes.Any(process => process.Bindings.Count > 0 || process.Steps.Any(step => step.Bindings.Count > 0))
+        || _local.Queryables.Any(query => query.Bindings.Count > 0 || query.Views.Any(view => view.Bindings.Count > 0));
 
     // How far a wait moves from its nominal value (-1..1 of the spread); random unless a test fixes it.
     internal Func<double> Jitter { get; init; } = () => (Random.Shared.NextDouble() * 2) - 1;
@@ -124,15 +125,15 @@ internal sealed partial class ControlRegistryRegistrar(
 
     private async Task<bool> RegisterAsync(CancellationToken cancellationToken)
     {
-        var registration = new RegistryInstanceRegistration
+        var registration = new RegistryRegistration
         {
-            ServiceName = serviceOptions.ServiceName,
-            ServiceVersion = serviceOptions.ServiceVersion,
+            Contract = V1,
+            Service = _local.Id,
             BuildVersion = _buildVersion,
             InstanceId = serviceOptions.InstanceId,
             Processes = _local.Processes,
             Queryables = _local.Queryables,
-            Transports = [.. transports],
+            Routing = _transports.Count == 0 ? [] : [new RouteDefinition { Service = _local.Id, Transports = _transports }],
         };
 
         var (lease, statusCode, completed) = await CallAsync(
@@ -151,7 +152,7 @@ internal sealed partial class ControlRegistryRegistrar(
         if (!_hasRegistered)
         {
             _hasRegistered = true;
-            LogRegistered(logger, serviceOptions.ServiceName, registration.ServiceVersion, serviceOptions.InstanceId);
+            LogRegistered(logger, serviceOptions.ServiceName, registration.Service.Version, serviceOptions.InstanceId);
         }
 
         return true;
@@ -159,14 +160,18 @@ internal sealed partial class ControlRegistryRegistrar(
 
     private async Task HeartbeatAsync(CancellationToken cancellationToken)
     {
-        var heartbeat = new RegistryHeartbeat { Healthy = await HealthyAsync(cancellationToken) };
+        var heartbeat = new RegistryHeartbeat { Contract = V1, Healthy = await HealthyAsync(cancellationToken) };
         var (lease, statusCode, completed) = await CallAsync(
             client => client.HeartbeatAsync(serviceOptions.InstanceId, heartbeat, cancellationToken),
             "heartbeat");
 
         if (completed && lease is not null)
         {
-            AcceptLease(lease);
+            if (!AcceptLease(lease))
+            {
+                LogHeartbeatFailed(logger, serviceOptions.InstanceId, statusCode);
+                _registered = false;
+            }
         }
         else if (completed)
         {
@@ -195,17 +200,16 @@ internal sealed partial class ControlRegistryRegistrar(
         _registered = false;
     }
 
-    // The interval the registry hands out, for the next heartbeats; false when the answer names none (an
-    // answer without one keeps the last).
+    // Only a V1 lease for this instance with a representable positive interval can schedule heartbeats.
     private bool AcceptLease(RegistryLease? lease)
     {
-        if (lease is not { } valid || valid.HeartbeatInterval <= TimeSpan.Zero)
+        if (lease is not { } valid || valid.Contract != V1 || valid.InstanceId != serviceOptions.InstanceId ||
+            valid.HeartbeatIntervalMilliseconds <= 0 || valid.HeartbeatIntervalMilliseconds > TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond)
         {
-            // Not a lease: treated as none.
             return false;
         }
 
-        _interval = valid.HeartbeatInterval;
+        _interval = TimeSpan.FromMilliseconds(valid.HeartbeatIntervalMilliseconds);
         return true;
     }
 
