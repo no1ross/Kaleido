@@ -1,6 +1,6 @@
 # Kaleido.Registry.Http.Server
 
-This ASP.NET Core adapter serves a service's **own** Registry V1 catalog at `GET /registry`. An HTTP capability service calls `AddHttpHosting()` and `MapKaleido()`, or registers `AddLocalRegistryHttpServer(readerPolicy?)` and maps `MapKaleidoLocalRegistry()` explicitly. Neither path registers with, contacts or hosts a central Registry authority. The authority HTTP code is preserved separately in [`Kaleido.Registry.Control.Http.Server`](../Kaleido.Registry.Control.Http.Server/README.md) for its later V1 migration.
+This ASP.NET Core adapter serves a service's **own** Registry V1 catalog at `GET /registry`. An HTTP capability service calls `AddHttpHosting()` and `MapKaleido()`, or registers `AddLocalRegistryHttpServer(readerPolicy?)` and maps `MapKaleidoLocalRegistry()` explicitly. Neither path registers with, contacts or hosts a central Registry authority. The authority HTTP code is preserved separately in [`Kaleido.Registry.Control.Http.Server`](../Kaleido.Registry.Control.Http.Server/README.md) as an independently tested V1 authority listener.
 
 The local source reads the same startup-cached V1 `ServiceDefinition` that Process and Queryable use for runtime rules, and wraps it in a `RegistryDocument` with contract `kaleido-registry/1.0`, one service version and its installed HTTP route. Only installed capability HTTP binding contributors publish operations; no destination origin or service-version URL prefix is invented. An empty catalog and no transport bindings are valid.
 

@@ -1,18 +1,29 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Control.Http.Server;
 
-// The query sources a step's lookup may name (#524), found in the central registry's full copy.
-internal sealed class LookupSources(IReadOnlyCollection<QueryableRegistryItem> known)
+// Resolve pinned lookups against the full central view, not only the publisher's own service.
+internal sealed class LookupSources(IReadOnlyList<ServiceDefinition> known)
 {
-    public Task<QueryableRegistryItem?> FindAsync(ProcessFieldLookup lookup, CancellationToken cancellationToken)
+    public Task<(ServiceReference Service, QueryableDefinition Queryable)?> FindAsync(LookupSourceDefinition lookup, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lookup);
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(Find(known, lookup));
-    }
+        foreach (var service in known)
+        {
+            if (!string.Equals(service.Id.Name, lookup.Service.Name, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(service.Id.Version, lookup.Service.Version, StringComparison.Ordinal))
+            {
+                continue;
+            }
 
-    private static QueryableRegistryItem? Find(IReadOnlyCollection<QueryableRegistryItem> queryables, ProcessFieldLookup lookup) =>
-        queryables.FirstOrDefault(x =>
-            string.Equals(x.ServiceName, lookup.ServiceName, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(x.ServiceVersion, lookup.ServiceVersion, StringComparison.Ordinal) &&
-            string.Equals(x.Name, lookup.Source, StringComparison.OrdinalIgnoreCase));
+            var queryable = service.Queryables.FirstOrDefault(q => string.Equals(q.Id, lookup.Queryable, StringComparison.OrdinalIgnoreCase));
+            if (queryable is not null)
+            {
+                return Task.FromResult<(ServiceReference, QueryableDefinition)?>((service.Id, queryable));
+            }
+        }
+
+        return Task.FromResult<(ServiceReference, QueryableDefinition)?>(null);
+    }
 }

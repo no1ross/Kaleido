@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -8,43 +9,83 @@ namespace Kaleido.Registry.Control.Http.Server.UnitTests;
 
 public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
 {
-    private static readonly AuthorizationMetadata Radiology = new(null, ["radiology"]);
+    private static readonly AccessDefinition Radiology = new() { Mode = "restricted", Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = ["radiology"] }] };
     private static readonly DateTimeOffset GeneratedAt = new(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
-
     private readonly Mock<IKaleidoRegistrySource> source = new();
     private readonly Mock<IKaleidoAuthorizer> authorizer = new();
 
     public KaleidoRegistryServiceTests()
     {
-        source.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Registry(
-                [new ProcessRegistryItem { Name = "radiology", ServiceName = "radiology", Steps = [new ProcessStepResponse { Name = "CaptureScanStep", Authorization = Radiology }] }],
-                [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", ServiceVersion = "1", Bindings = Http("/member/q") }]));
+        source.Setup(x => x.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Registry(
+            [Service("radiology", processes: [Process("radiology", Step("CaptureScanStep", Radiology))]),
+             Service("member", queryables: [Queryable("MemberSource")])]));
         authorizer.Setup(x => x.IsEnforced).Returns(false);
     }
 
-    private KaleidoRegistryService CreateSut(
-        ILogger<KaleidoRegistryService>? logger = null,
-        IHttpContextAccessor? httpContextAccessor = null) =>
-        new(source.Object, authorizer.Object, httpContextAccessor ?? Mock.Of<IHttpContextAccessor>(), logger ?? NullLogger<KaleidoRegistryService>.Instance);
+    private KaleidoRegistryService CreateSut(ILogger<KaleidoRegistryService>? logger = null, IHttpContextAccessor? accessor = null) =>
+        new(source.Object, authorizer.Object, accessor ?? Mock.Of<IHttpContextAccessor>(), logger ?? NullLogger<KaleidoRegistryService>.Instance);
 
-    private static KaleidoRegistry Registry(
-        IReadOnlyCollection<ProcessRegistryItem> processes,
-        IReadOnlyCollection<QueryableRegistryItem> queryables,
-        IReadOnlyCollection<RegistryReadError>? errors = null) =>
-        new() { Processes = processes, Queryables = queryables, Errors = errors ?? [], Revision = "source-r1", GeneratedAt = GeneratedAt };
+    private static RegistryDocument Registry(IReadOnlyList<ServiceDefinition> services, RegistryDiagnostics? diagnostics = null) => new()
+    {
+        Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
+        Snapshot = new RegistrySnapshot { GeneratedAt = GeneratedAt, Revision = "source-r1" },
+        Services = services,
+        Diagnostics = diagnostics ?? new RegistryDiagnostics(),
+        Routing = [.. services.Select(s => new RouteDefinition { Service = s.Id })],
+    };
 
+    private static ServiceDefinition Service(string name, string version = "1", IReadOnlyList<ProcessDefinition>? processes = null, IReadOnlyList<QueryableDefinition>? queryables = null) => new()
+    {
+        Id = new ServiceReference { Name = name, Version = version },
+        Availability = new AvailabilityDefinition { Status = "available" },
+        Processes = processes ?? [],
+        Queryables = queryables ?? [],
+    };
+
+    private static ProcessDefinition Process(string id, params StepDefinition[] steps) => new() { Id = id, Steps = steps, InitialSteps = [.. steps.Select(s => s.Id)] };
+    private static StepDefinition Step(string id, AccessDefinition? access = null, IReadOnlyList<ValueDefinition>? inputs = null) => new()
+    {
+        Id = id,
+        Access = access,
+        Inputs = inputs ?? [],
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+    };
+    private static QueryableDefinition Queryable(string id, AccessDefinition? access = null, IReadOnlyList<QueryableViewDefinition>? views = null) =>
+        new() { Id = id, Access = access, Views = views ?? [], Bindings = [new BindingDefinition { Transport = "http", Operation = "query" }] };
+    private static ValueDefinition Input(string id, string service, string queryable, string? view = null) => new()
+    {
+        Id = id,
+        Presence = new PresenceDefinition { Required = true, Nullable = false },
+        Schema = new ValueSchema { Type = "string" },
+        ValueSource = new ValueSourceDefinition
+        {
+            Kind = "lookup",
+            Lookup = new LookupSourceDefinition
+            {
+                Service = new ServiceReference { Name = service, Version = "1" },
+                Queryable = queryable,
+                View = view,
+                ValueField = "Id",
+                Group = id,
+            }
+        },
+    };
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private void AllowEverything()
+    {
+        authorizer.Setup(x => x.IsEnforced).Returns(true);
+        authorizer.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+    }
 
     [Fact]
     public async Task GetForCaller_UsesOnlyTheFullCentralRegistry()
     {
         var registry = await CreateSut().GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.Equal(["radiology"], registry.Processes.Select(x => x.Name));
-        Assert.Equal(["MemberSource"], registry.Queryables.Select(x => x.Name));
-        Assert.Equal("source-r1", registry.Revision);
-        Assert.Equal(GeneratedAt, registry.GeneratedAt);
+        Assert.Equal(["radiology", "member"], registry.Services.Select(x => x.Id.Name));
+        Assert.Equal("source-r1", registry.Snapshot.Revision);
+        Assert.Equal(GeneratedAt, registry.Snapshot.GeneratedAt);
         source.Verify(x => x.GetAsync(Cancel), Times.Once);
     }
 
@@ -52,21 +93,15 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     public async Task GetForCaller_WithLocalSource_DoesNotReadTheCentralRegistry()
     {
         var local = new Mock<IKaleidoRegistrySource>();
-        local.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([], [new QueryableRegistryItem { Name = "Local", ServiceName = "member", ServiceVersion = "2" }]));
-
-        var registry = await CreateSut().GetForCallerAsync(local.Object, refresh: false, Cancel);
-
-        Assert.Equal("Local", Assert.Single(registry.Queryables).Name);
+        local.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([Service("local", "2", queryables: [Queryable("Local")])]));
+        Assert.Equal("Local", Assert.Single(Assert.Single((await CreateSut().GetForCallerAsync(local.Object, false, Cancel)).Services).Queryables).Id);
         source.Verify(x => x.GetAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task GetForCaller_WhenRefreshed_AsksTheCentralSourceBeforeReading()
     {
-        var sut = CreateSut();
-
-        await sut.GetForCallerAsync(refresh: true, Cancel);
-
+        await CreateSut().GetForCallerAsync(refresh: true, Cancel);
         source.Verify(x => x.RefreshAsync(Cancel), Times.Once);
         source.Verify(x => x.GetAsync(Cancel), Times.Once);
     }
@@ -74,38 +109,63 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     [Fact]
     public async Task GetForCaller_PreservesTheSourceRevision_WhenNotEnforced()
     {
-        source.Setup(x => x.GetAsync(Cancel))
-            .ReturnsAsync(Registry([], []) with { Revision = null });
-
-        Assert.Null((await CreateSut().GetForCallerAsync(refresh: false, Cancel)).Revision);
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([]) with { Snapshot = new RegistrySnapshot { GeneratedAt = GeneratedAt } });
+        Assert.Null((await CreateSut().GetForCallerAsync(false, Cancel)).Snapshot.Revision);
     }
 
     [Fact]
     public async Task GetUnfiltered_ExposesTheFullRegistry_WithoutAskingTheAuthorizer()
     {
         authorizer.Setup(x => x.IsEnforced).Returns(true);
-
         var registry = await CreateSut().GetUnfilteredAsync(Cancel);
-
-        Assert.Single(registry.Processes);
-        Assert.Equal("source-r1", registry.Revision);
+        Assert.Equal(2, registry.Services.Count);
+        Assert.Equal("source-r1", registry.Snapshot.Revision);
         authorizer.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task GetForCaller_WhenEnforced_FiltersSteps_AndRevisesThePayload()
+    public async Task GetForCaller_WhenEnforced_FiltersStepsAndRelationshipsAndRoutes()
+    {
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([
+            Service("clinic", processes: [Process("clinic", Step("start", Radiology), Step("finish") with
+            {
+                Availability = new StepAvailabilityDefinition { DependsOn = ["start"], AvailableAfter = ["start"], AvailableUntil = ["start"] },
+            })]),
+            Service("hidden", processes: [Process("hidden", Step("only", Radiology))]),
+        ]));
+        AllowEverything();
+        authorizer.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AuthorizationMetadata? rule, CancellationToken _) => rule?.Roles.Contains("radiology") != true);
+        var filtered = await CreateSut().GetForCallerAsync(false, Cancel);
+        var service = Assert.Single(filtered.Services);
+        Assert.Equal("clinic", service.Id.Name);
+        var step = Assert.Single(Assert.Single(service.Processes).Steps);
+        Assert.Equal("finish", step.Id);
+        Assert.DoesNotContain("start", Assert.Single(service.Processes).InitialSteps);
+        Assert.Empty(step.Availability.DependsOn);
+        Assert.Empty(step.Availability.AvailableAfter);
+        Assert.Empty(step.Availability.AvailableUntil);
+        Assert.Equal("clinic", Assert.Single(filtered.Routing).Service.Name);
+        Assert.NotEqual("source-r1", filtered.Snapshot.Revision);
+    }
+
+    [Fact]
+    public async Task GetForCaller_AuthenticatedSubject_UsesIssuerAndSubjectForRevision()
     {
         AllowEverything();
-        authorizer.Setup(x => x.FilterAsync(It.IsAny<IReadOnlyCollection<ProcessStepResponse>>(), It.IsAny<Func<ProcessStepResponse, AuthorizationMetadata?>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyCollection<ProcessStepResponse> items, Func<ProcessStepResponse, AuthorizationMetadata?> rule, CancellationToken _) =>
-                items.Where(x => rule(x) != Radiology).ToArray());
-        var sut = CreateSut();
-
-        var filtered = await sut.GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.Empty(filtered.Processes);
-        Assert.NotEqual("source-r1", filtered.Revision);
-        Assert.Equal(filtered.Revision, (await sut.GetForCallerAsync(refresh: false, Cancel)).Revision);
+        using var services = new ServiceCollection().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        var context = new DefaultHttpContext
+        {
+            RequestServices = services,
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "alice", ClaimValueTypes.String, "issuer-a")], "test"))
+        };
+        var sut = CreateSut(accessor: Mock.Of<IHttpContextAccessor>(x => x.HttpContext == context));
+        var first = await sut.GetForCallerAsync(false, Cancel);
+        Assert.Equal(first.Snapshot.Revision, (await sut.GetForCallerAsync(false, Cancel)).Snapshot.Revision);
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "alice", ClaimValueTypes.String, "issuer-b")], "test"));
+        Assert.NotEqual(first.Snapshot.Revision, (await sut.GetForCallerAsync(false, Cancel)).Snapshot.Revision);
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "bob")], "test"));
+        Assert.NotEqual(first.Snapshot.Revision, (await sut.GetForCallerAsync(false, Cancel)).Snapshot.Revision);
     }
 
     [Fact]
@@ -113,147 +173,112 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     {
         AllowEverything();
         using var services = new ServiceCollection().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-        var context = new DefaultHttpContext
+        var context = new DefaultHttpContext { RequestServices = services, User = new ClaimsPrincipal(new ClaimsIdentity([], "test")) };
+        var sut = CreateSut(accessor: Mock.Of<IHttpContextAccessor>(x => x.HttpContext == context));
+        Assert.NotEqual((await sut.GetForCallerAsync(false, Cancel)).Snapshot.Revision, (await sut.GetForCallerAsync(false, Cancel)).Snapshot.Revision);
+    }
+
+    [Fact]
+    public async Task GetForCaller_LookupAcrossServices_UsesPinnedFullRegistryAndKeepsDeniedInput()
+    {
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([
+            Service("clinic", processes: [Process("clinic", Step("start", inputs: [Input("MemberId", "member", "MemberSource"), Input("GhostId", "missing", "Ghost")]))]),
+            Service("member", queryables: [Queryable("MemberSource")]),
+        ]));
+        AllowEverything();
+        var step = Assert.Single(Assert.Single((await CreateSut().GetForCallerAsync(false, Cancel)).Services[0].Processes).Steps);
+        Assert.NotNull(step.Inputs[0].ValueSource);
+        Assert.Null(step.Inputs[1].ValueSource);
+        Assert.Equal("pro_not_permitted", step.Inputs[1].Notice?.Code);
+    }
+
+    [Fact]
+    public async Task GetForCaller_DeniedDirectSource_KeepsAllowedViewWithoutDirectBindings()
+    {
+        var view = new QueryableViewDefinition
         {
-            User = new ClaimsPrincipal(new ClaimsIdentity([], "test")),
-            RequestServices = services,
+            Id = "card",
+            Access = new AccessDefinition { Mode = "anonymous" },
+            Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "string" } }
         };
-        var caller = Mock.Of<IHttpContextAccessor>(x => x.HttpContext == context);
-        var sut = CreateSut(httpContextAccessor: caller);
-
-        var first = await sut.GetForCallerAsync(refresh: false, Cancel);
-        var second = await sut.GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.NotEqual(first.Revision, second.Revision);
-    }
-
-    [Theory]
-    [InlineData("sub")]
-    [InlineData(ClaimTypes.NameIdentifier)]
-    public async Task GetForCaller_AuthenticatedSubject_UsesAStableCallerScopedRevision(string claimType)
-    {
-        AllowEverything();
-        using var services = new ServiceCollection().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-        var context = new DefaultHttpContext
-        {
-            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(claimType, "alice")], "test")),
-            RequestServices = services,
-        };
-        var sut = CreateSut(httpContextAccessor: Mock.Of<IHttpContextAccessor>(x => x.HttpContext == context));
-
-        var first = await sut.GetForCallerAsync(refresh: false, Cancel);
-        var repeated = await sut.GetForCallerAsync(refresh: false, Cancel);
-        context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(claimType, "bob")], "test"));
-        var anotherCaller = await sut.GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.Equal(first.Revision, repeated.Revision);
-        Assert.NotEqual(first.Revision, anotherCaller.Revision);
-    }
-
-    [Fact]
-    public async Task GetForCaller_DoesNotExposeARouteOfAHiddenService()
-    {
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry(
-            [new ProcessRegistryItem { Name = "radiology", ServiceName = "radiology", ServiceVersion = "1", Steps = [new ProcessStepResponse { Name = "CaptureScanStep", Authorization = Radiology }] }],
-            [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", ServiceVersion = "1", Bindings = Http("/member/1/q") }]) with
-        {
-            Routes =
-            [
-                new RegistryServiceRoute { ServiceName = "radiology", ServiceVersion = "1" },
-                new RegistryServiceRoute { ServiceName = "member", ServiceVersion = "1" },
-            ],
-        });
-        AllowEverything();
-        authorizer.Setup(x => x.FilterAsync(It.IsAny<IReadOnlyCollection<ProcessStepResponse>>(), It.IsAny<Func<ProcessStepResponse, AuthorizationMetadata?>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyCollection<ProcessStepResponse> items, Func<ProcessStepResponse, AuthorizationMetadata?> rule, CancellationToken _) => items.Where(x => rule(x) != Radiology).ToArray());
-
-        var filtered = await CreateSut().GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.Empty(filtered.Processes);
-        Assert.Equal("member", Assert.Single(filtered.Routes).ServiceName);
-    }
-
-    [Fact]
-    public async Task GetForCaller_AnUnauthorizedLookup_IsRemovedButItsFieldStays()
-    {
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry(
-            [new ProcessRegistryItem
-            {
-                Name = "clinic", ServiceName = "clinic",
-                Steps = [new ProcessStepResponse { Name = "StartStep", Fields = [LookupField("MemberId", "member", "MemberSource"), LookupField("GhostId", "missing", "GhostSource")] }],
-            }],
-            [new QueryableRegistryItem { Name = "MemberSource", ServiceName = "member", ServiceVersion = "1", Bindings = Http("/member/q") }]));
-        AllowEverything();
-
-        var step = Assert.Single(Assert.Single((await CreateSut().GetForCallerAsync(refresh: false, Cancel)).Processes).Steps!);
-        var fields = step.Fields.ToDictionary(x => x.Name);
-
-        Assert.NotNull(fields["MemberId"].Lookup);
-        Assert.Null(fields["GhostId"].Lookup);
-        Assert.Equal("pro_not_permitted", fields["GhostId"].Notice?.Code);
-    }
-
-    [Fact]
-    public async Task GetForCaller_AnUnauthorizedSource_KeepsItsAllowedViewsButNoDirectUrl()
-    {
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([], [new QueryableRegistryItem
-        {
-            Name = "ChartSource", ServiceName = "clinic", Bindings = Http("/clinic/q"), Authorization = Radiology,
-            Views = [new QueryableRegistryViewItem { Name = "ChartCard", Bindings = Http("/clinic/v") }],
-        }]));
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([Service("clinic", queryables: [Queryable("chart", Radiology, [view])])]));
         AllowEverything();
         authorizer.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((AuthorizationMetadata? rule, CancellationToken _) => rule != Radiology);
+            .ReturnsAsync((AuthorizationMetadata? rule, CancellationToken _) => rule?.Roles.Contains("radiology") != true);
+        var query = Assert.Single(Assert.Single((await CreateSut().GetForCallerAsync(false, Cancel)).Services).Queryables);
+        Assert.Empty(query.Bindings);
+        Assert.Equal("card", Assert.Single(query.Views).Id);
+    }
 
-        var chart = Assert.Single((await CreateSut().GetForCallerAsync(refresh: false, Cancel)).Queryables);
+    [Fact]
+    public async Task GetForCaller_DeniedLookupView_DoesNotRemoveItsInput()
+    {
+        var view = new QueryableViewDefinition
+        {
+            Id = "private",
+            Access = Radiology,
+            Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "string" } }
+        };
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([
+            Service("clinic", processes: [Process("clinic", Step("start", inputs: [Input("Id", "member", "member", "private")]))]),
+            Service("member", queryables: [Queryable("member", views: [view])]),
+        ]));
+        AllowEverything();
+        authorizer.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AuthorizationMetadata? rule, CancellationToken _) => rule?.Roles.Contains("radiology") != true);
+        var input = Assert.Single(Assert.Single(Assert.Single((await CreateSut().GetForCallerAsync(false, Cancel)).Services[0].Processes).Steps).Inputs);
+        Assert.Null(input.ValueSource);
+        Assert.Equal("pro_not_permitted", input.Notice?.Code);
+    }
 
-        Assert.Empty(chart.Bindings.Http);
-        Assert.Equal("ChartCard", Assert.Single(chart.Views).Name);
+    [Fact]
+    public async Task GetForCaller_UnrepresentableAccess_FailsClosed()
+    {
+        var unsupported = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements = [
+            new AccessRequirement { Type = "role", Match = "all", Values = ["a", "b"] }]
+        };
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([Service("clinic", processes: [Process("clinic", Step("only", unsupported))])]));
+        AllowEverything();
+        Assert.Empty((await CreateSut().GetForCallerAsync(false, Cancel)).Services);
     }
 
     [Fact]
     public async Task GetForCaller_MoreThanOneEntryProcessor_IsAConfigurationError()
     {
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry(
-            [new ProcessRegistryItem { Name = "clinic", IsEntryProcessor = true }, new ProcessRegistryItem { Name = "radiology", IsEntryProcessor = true }], []));
-
-        await Assert.ThrowsAsync<KaleidoConfigurationException>(() => CreateSut().GetForCallerAsync(refresh: false, Cancel));
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([
+            Service("clinic", processes: [Process("clinic") with { EntryPoint = true }]),
+            Service("radiology", processes: [Process("radiology") with { EntryPoint = true }])]));
+        await Assert.ThrowsAsync<KaleidoConfigurationException>(() => CreateSut().GetForCallerAsync(false, Cancel));
     }
 
     [Fact]
     public async Task GetForCaller_TwoVersionsOfOneEntryProcessor_AreOneProcessor()
     {
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry(
-            [new ProcessRegistryItem { Name = "clinic", ServiceVersion = "1", IsEntryProcessor = true },
-             new ProcessRegistryItem { Name = "CLINIC", ServiceVersion = "2", IsEntryProcessor = true }], []));
-
-        Assert.Equal(2, (await CreateSut().GetForCallerAsync(refresh: false, Cancel)).Processes.Count);
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([
+            Service("clinic", "1", [Process("clinic") with { EntryPoint = true }]),
+            Service("CLINIC", "2", [Process("clinic") with { EntryPoint = true }])]));
+        Assert.Equal(2, (await CreateSut().GetForCallerAsync(false, Cancel)).Services.Count);
     }
 
     [Fact]
-    public async Task GetForCaller_AFailedCentralRead_IsPartialWithoutInventingARevision()
+    public async Task GetForCaller_PreservesPartialDiagnosticsAndUnfilteredRevision()
     {
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([], [], [new RegistryReadError { Source = "registry", Reason = "down" }]) with { Revision = null });
+        var missing = new MissingServiceDefinition { Service = new MissingServiceReference { Name = "clinic" }, Reason = "lookup" };
+        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([], new RegistryDiagnostics
+        {
+            Errors = [new RegistryError { Code = "read", Source = "registry" }],
+            MissingServices = [missing],
+        }) with
+        { Snapshot = new RegistrySnapshot { GeneratedAt = GeneratedAt } });
         var logger = CreateLogger();
-
-        var result = await CreateSut(logger.Object).GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.True(result.IsPartial);
-        Assert.Null(result.Revision);
-        Assert.Equal("registry", Assert.Single(result.Errors).Source);
+        var result = await CreateSut(logger.Object).GetForCallerAsync(false, Cancel);
+        Assert.True(result.Snapshot.Partial);
+        Assert.Null(result.Snapshot.Revision);
+        Assert.Equal(missing, Assert.Single(result.Diagnostics.MissingServices));
         Assert.Contains(Logs(logger), x => x.Level == LogLevel.Warning && x.Message!.Contains("registry", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task GetForCaller_CarriesMissingServices_AndIsPartial()
-    {
-        var missing = new RegistryMissingService { ServiceName = "clinic", Reason = "lookup" };
-        source.Setup(x => x.GetAsync(Cancel)).ReturnsAsync(Registry([], []) with { Missing = [missing] });
-
-        var result = await CreateSut().GetForCallerAsync(refresh: false, Cancel);
-
-        Assert.Equal([missing], result.Missing);
-        Assert.True(result.IsPartial);
     }
 
     [Fact]
@@ -265,30 +290,8 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
         services.AddSingleton(Mock.Of<IKaleidoCorrelationContextAccessor>(x => x.Current == new KaleidoCorrelationContext()));
         var context = new DefaultHttpContext { RequestServices = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true }) };
         AllowEverything();
-
-        await CreateSut(httpContextAccessor: Mock.Of<IHttpContextAccessor>(x => x.HttpContext == context)).GetForCallerAsync(refresh: false, Cancel);
-
+        await CreateSut(accessor: Mock.Of<IHttpContextAccessor>(x => x.HttpContext == context)).GetForCallerAsync(false, Cancel);
         initializer.Verify(x => x.Initialize(It.IsAny<KaleidoCorrelationContext>()), Times.Once);
-    }
-
-    private static RegistryTransportBindings Http(string path) => new()
-    {
-        Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = path }],
-    };
-
-    private static ProcessFieldMetadata LookupField(string name, string service, string source) =>
-        new() { Name = name, DataType = new DataTypeMetadata("string"), Lookup = new ProcessFieldLookup { ServiceName = service, ServiceVersion = "1", Source = source, Field = "Id", Group = name } };
-
-    private void AllowEverything()
-    {
-        authorizer.Setup(x => x.IsEnforced).Returns(true);
-        authorizer.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        authorizer.Setup(x => x.FilterAsync(It.IsAny<IReadOnlyCollection<ProcessStepSummary>>(), It.IsAny<Func<ProcessStepSummary, AuthorizationMetadata?>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyCollection<ProcessStepSummary> items, Func<ProcessStepSummary, AuthorizationMetadata?> _, CancellationToken _) => items.ToArray());
-        authorizer.Setup(x => x.FilterAsync(It.IsAny<IReadOnlyCollection<ProcessStepResponse>>(), It.IsAny<Func<ProcessStepResponse, AuthorizationMetadata?>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyCollection<ProcessStepResponse> items, Func<ProcessStepResponse, AuthorizationMetadata?> _, CancellationToken _) => items.ToArray());
-        authorizer.Setup(x => x.FilterAsync(It.IsAny<IReadOnlyCollection<QueryableRegistryViewItem>>(), It.IsAny<Func<QueryableRegistryViewItem, AuthorizationMetadata?>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyCollection<QueryableRegistryViewItem> items, Func<QueryableRegistryViewItem, AuthorizationMetadata?> _, CancellationToken _) => items.ToArray());
     }
 
     private static Mock<ILogger<KaleidoRegistryService>> CreateLogger()
@@ -299,8 +302,6 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     }
 
     private static (LogLevel Level, string? Message)[] Logs(Mock<ILogger<KaleidoRegistryService>> logger) =>
-        logger.Invocations
-            .Where(x => string.Equals(x.Method.Name, "Log", StringComparison.Ordinal))
-            .Select(x => ((LogLevel)x.Arguments[0], x.Arguments[2]?.ToString()))
-            .ToArray();
+        logger.Invocations.Where(x => string.Equals(x.Method.Name, "Log", StringComparison.Ordinal))
+            .Select(x => ((LogLevel)x.Arguments[0], x.Arguments[2]?.ToString())).ToArray();
 }

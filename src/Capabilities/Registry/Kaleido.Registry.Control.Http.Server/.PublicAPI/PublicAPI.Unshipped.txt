@@ -1,7 +1,7 @@
 #nullable enable
 Kaleido.Registry.Control.Http.Server.ControlRegistryEndpointRouteBuilderExtensions
 Kaleido.Registry.Control.Http.Server.IKaleidoRegistryService
-Kaleido.Registry.Control.Http.Server.IKaleidoRegistryService.GetForCallerAsync(bool refresh, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.KaleidoRegistry!>!
+Kaleido.Registry.Control.Http.Server.IKaleidoRegistryService.GetForCallerAsync(bool refresh, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Contracts.Registry.V1.RegistryDocument!>!
 Kaleido.Registry.Control.Http.Server.RegistryHttpServerServiceCollectionExtensions
 static Kaleido.Registry.Control.Http.Server.ControlRegistryEndpointRouteBuilderExtensions.MapCentralRegistry(this Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder! builder) -> Kaleido.Hosting.Http.IKaleidoHttpEndpointBuilder!
 static Kaleido.Registry.Control.Http.Server.ControlRegistryEndpointRouteBuilderExtensions.MapKaleidoControlRegistry(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

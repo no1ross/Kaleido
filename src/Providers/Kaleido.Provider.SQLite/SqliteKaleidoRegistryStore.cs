@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Provider.SQLite.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ internal sealed class SqliteKaleidoRegistryStore(SqliteKaleidoRegistryDbContext 
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public async Task AddRegistrationAsync(RegistryRegistrationRecord registration, KaleidoRegistry capabilities, CancellationToken cancellationToken)
+    public async Task AddRegistrationAsync(RegistryRegistrationRecord registration, RegistryDocument capabilities, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -137,14 +138,14 @@ internal sealed class SqliteKaleidoRegistryStore(SqliteKaleidoRegistryDbContext 
         };
     }
 
-    public async Task<IReadOnlyDictionary<string, KaleidoRegistry>> GetCapabilitiesAsync(
+    public async Task<IReadOnlyDictionary<string, RegistryDocument>> GetCapabilitiesAsync(
         string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(buildVersions);
 
         if (buildVersions.Count == 0)
         {
-            return new Dictionary<string, KaleidoRegistry>(StringComparer.Ordinal);
+            return new Dictionary<string, RegistryDocument>(StringComparer.Ordinal);
         }
 
         var registrations = await dbContext.RegistryRegistrations.AsNoTracking()
@@ -152,9 +153,28 @@ internal sealed class SqliteKaleidoRegistryStore(SqliteKaleidoRegistryDbContext 
             .Select(x => new { x.BuildVersion, x.Capabilities })
             .ToListAsync(cancellationToken);
         return registrations.ToDictionary(x => x.BuildVersion,
-            x => JsonSerializer.Deserialize<KaleidoRegistry>(x.Capabilities, JsonOptions)
-                ?? throw new KaleidoConfigurationException(SqliteErrorCodes.InvalidStoredRecord, "The stored SQLite registry capabilities were empty."),
-            StringComparer.Ordinal);
+            x => DeserializeCapabilities(x.Capabilities), StringComparer.Ordinal);
+    }
+
+    private static RegistryDocument DeserializeCapabilities(string payload)
+    {
+        RegistryDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<RegistryDocument>(payload, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            // A parser exception may include payload details; report only the stable store error.
+            document = null;
+        }
+
+        if (document?.Contract is not { Name: RegistryContractNames.Registry, Version: RegistryContractNames.Version })
+        {
+            throw new KaleidoConfigurationException(SqliteErrorCodes.InvalidStoredRecord, "The stored SQLite registry document has an invalid contract.");
+        }
+
+        return document;
     }
 
     // The instance, if it is one of the services the caller may change (any, when null). The service

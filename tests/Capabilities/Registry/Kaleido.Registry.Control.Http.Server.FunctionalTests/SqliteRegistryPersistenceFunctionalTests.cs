@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Provider.SQLite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -43,22 +44,22 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             using var reader = restarted.GetTestClient();
             using var unknownResponse = await reader.GetAsync("/registry/status", Cancel);
             Assert.Equal(HttpStatusCode.OK, unknownResponse.StatusCode);
-            var unknown = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await unknownResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, Cancel)).Services);
-            Assert.Equal(RegistryStatusNames.Unknown, unknown.Status);
+            var unknown = Assert.Single(Assert.IsType<RegistryStatusDocument>(await unknownResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, Cancel)).Services);
+            Assert.Equal(RegistryAvailabilityNames.Unknown, unknown.Availability.Status);
             Assert.Equal(1, unknown.UnknownInstances);
             Assert.Equal(RegistryInstanceStateNames.Unknown, Assert.Single(unknown.Instances).State);
             using var registryResponse = await reader.GetAsync("/registry", Cancel);
-            var registry = Assert.IsType<KaleidoRegistry>(await registryResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
-            Assert.Equal(RegistryStatusNames.Unknown, Assert.Single(registry.Queryables).Status);
+            var registry = Assert.IsType<RegistryDocument>(await registryResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
+            Assert.Equal(RegistryAvailabilityNames.Unknown, Assert.Single(registry.Services).Availability.Status);
             Assert.Equal(HealthStatus.Degraded, await CompletenessAsync(restarted));
 
             time.Advance(TimeSpan.FromSeconds(5));
-            using var heartbeat = await reader.PutAsJsonAsync($"/registry/instances/{registration.InstanceId:D}/heartbeat", new RegistryHeartbeat(), KaleidoJsonOptions.Options, Cancel);
+            using var heartbeat = await reader.PutAsJsonAsync($"/registry/instances/{registration.InstanceId:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = true }, KaleidoJsonOptions.Options, Cancel);
             Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
             time.Advance(TimeSpan.FromSeconds(1) + TimeSpan.FromTicks(1));
             using var readyResponse = await reader.GetAsync("/registry/status", Cancel);
-            var ready = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await readyResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, Cancel)).Services);
-            Assert.Equal(RegistryStatusNames.Available, ready.Status);
+            var ready = Assert.Single(Assert.IsType<RegistryStatusDocument>(await readyResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, Cancel)).Services);
+            Assert.Equal(RegistryAvailabilityNames.Available, ready.Availability.Status);
             Assert.Equal(RegistryInstanceStateNames.Ready, Assert.Single(ready.Instances).State);
             Assert.Equal(HealthStatus.Healthy, await CompletenessAsync(restarted));
             await restarted.StopAsync(Cancel);
@@ -78,7 +79,7 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
         var offline = new Mock<IKaleidoRegistryStore>();
         offline.Setup(store => store.ReadAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("store read unavailable"));
         offline.Setup(store => store.TouchWatchAsync(It.IsAny<DateTimeOffset>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>())).ReturnsAsync(time.GetUtcNow());
-        offline.Setup(store => store.AddRegistrationAsync(It.IsAny<RegistryRegistrationRecord>(), It.IsAny<KaleidoRegistry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        offline.Setup(store => store.AddRegistrationAsync(It.IsAny<RegistryRegistrationRecord>(), It.IsAny<RegistryDocument>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         offline.Setup(store => store.SaveInstanceAsync(It.IsAny<RegistryInstanceRecord>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         offline.Setup(store => store.GetOrSetCurrentVersionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((string _, string version, CancellationToken _) => version);
         try
@@ -95,15 +96,15 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
 
             using var primed = await firstClient.GetAsync("/registry", Cancel);
             Assert.Equal(HttpStatusCode.OK, primed.StatusCode);
-            var source = Assert.IsType<KaleidoRegistry>(await primed.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
+            var source = Assert.IsType<RegistryDocument>(await primed.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
             await distributed.ViewWritten.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
             Assert.NotEmpty(distributed.WrittenKeys);
             using var remote = await secondClient.GetAsync("/registry", Cancel);
             Assert.Equal(HttpStatusCode.OK, remote.StatusCode);
-            var shared = Assert.IsType<KaleidoRegistry>(await remote.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
-            Assert.Equal("orders", Assert.Single(shared.Queryables).Name);
-            Assert.Equal(source.Revision, shared.Revision);
-            Assert.Equal(source.GeneratedAt, shared.GeneratedAt);
+            var shared = Assert.IsType<RegistryDocument>(await remote.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
+            Assert.Equal("orders", Assert.Single(Assert.Single(shared.Services).Queryables).Id);
+            Assert.Equal(source.Snapshot.Revision, shared.Snapshot.Revision);
+            Assert.Equal(source.Snapshot.GeneratedAt, shared.Snapshot.GeneratedAt);
             Assert.Contains(distributed.ReadKeys, key => distributed.WrittenKeys.Contains(key));
             offline.Verify(store => store.ReadAsync(It.IsAny<CancellationToken>()), Times.Never);
             await second.StopAsync(Cancel);
@@ -128,14 +129,14 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
             using var firstResponse = await client.GetAsync("/registry", Cancel);
             Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
-            var first = Assert.IsType<KaleidoRegistry>(await firstResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
+            var first = Assert.IsType<RegistryDocument>(await firstResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
             time.Advance(TimeSpan.FromSeconds(1) + TimeSpan.FromTicks(1));
             using var afterExpiry = await client.GetAsync("/registry", Cancel);
             Assert.Equal(HttpStatusCode.OK, afterExpiry.StatusCode);
-            var rebuilt = Assert.IsType<KaleidoRegistry>(await afterExpiry.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
-            Assert.Equal("orders", Assert.Single(rebuilt.Queryables).Name);
-            Assert.Equal(first.Revision, rebuilt.Revision);
-            Assert.NotEqual(first.GeneratedAt, rebuilt.GeneratedAt);
+            var rebuilt = Assert.IsType<RegistryDocument>(await afterExpiry.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
+            Assert.Equal("orders", Assert.Single(Assert.Single(rebuilt.Services).Queryables).Id);
+            Assert.Equal(first.Snapshot.Revision, rebuilt.Snapshot.Revision);
+            Assert.NotEqual(first.Snapshot.GeneratedAt, rebuilt.Snapshot.GeneratedAt);
             await app.StopAsync(Cancel);
         }
         finally
@@ -145,22 +146,16 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
         }
     }
 
-    private static RegistryInstanceRegistration Registration(Guid instanceId) => new()
+    private static RegistryContractDescriptor Contract() => new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+
+    private static RegistryRegistration Registration(Guid instanceId) => new()
     {
-        ServiceName = "catalog",
-        ServiceVersion = "1",
+        Contract = Contract(),
+        Service = new ServiceReference { Name = "catalog", Version = "1" },
         BuildVersion = "1.0.0-preview.616",
         InstanceId = instanceId,
-        Queryables = [new QueryableRegistryItem
-        {
-            ServiceName = "catalog",
-            Name = "orders",
-            Bindings = new RegistryTransportBindings
-            {
-                Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
-            },
-        }],
-        Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }],
+        Queryables = [new QueryableDefinition { Id = "orders", Bindings = [new BindingDefinition { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/orders/query" } }] }],
+        Routing = [new RouteDefinition { Service = new ServiceReference { Name = "catalog", Version = "1" }, Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }] }],
     };
 
     private async Task<WebApplication> StartAsync(string path, IDistributedCache? distributed = null, IKaleidoRegistryStore? overrideStore = null)

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
@@ -37,15 +38,18 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.OK, capabilities.StatusCode);
         Assert.NotNull(capabilities.Headers.ETag);
         Assert.NotEqual("\"\"", capabilities.Headers.ETag.Tag);
-        var published = await capabilities.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        var item = Assert.Single(Assert.IsType<KaleidoRegistry>(published).Queryables);
-        Assert.Equal("orders", item.Name);
-        Assert.Equal("/queryable/orders/query", Assert.Single(item.Bindings.Http).Path);
+        var published = await capabilities.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var item = Assert.Single(Assert.IsType<RegistryDocument>(published).Services.SelectMany(service => service.Queryables));
+        Assert.Equal("orders", item.Id);
+        Assert.Equal("/queryable/orders/query", Assert.Single(item.Bindings).Http?.Path);
+        Assert.Equal(RegistryContractNames.Version, published.Contract.Version);
 
         using var availability = await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, availability.StatusCode);
-        var latest = await availability.Content.ReadFromJsonAsync<KaleidoRegistryAvailability>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(RegistryStatusNames.Available, Assert.Single(Assert.IsType<KaleidoRegistryAvailability>(latest).Services).Status);
+        var latest = await availability.Content.ReadFromJsonAsync<RegistryAvailabilityDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(Assert.IsType<RegistryAvailabilityDocument>(latest).Services).Availability.Status);
+        Assert.Equal(RegistryContractNames.Version, latest.Contract.Version);
+        Assert.True(latest.AvailabilityIntervalMilliseconds > 0);
         Assert.Equal(capabilities.Headers.ETag.Tag.Trim('"'), latest.CapabilitiesRevision);
 
         using var scope = app.Services.CreateScope();
@@ -70,7 +74,7 @@ public sealed class RegistryHttpServerFunctionalTests
         await using var app = await StartAsync(enforceAuthorization: true);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri("https://localhost/");
-        var registration = Registration(Guid.NewGuid()) with { ServiceVersion = caller == "missing-version" ? string.Empty : "1" };
+        var registration = Registration(Guid.NewGuid()) with { Service = new ServiceReference { Name = "catalog", Version = caller == "missing-version" ? string.Empty : "1" } };
         using var request = new HttpRequestMessage(HttpMethod.Post, "/registry/instances")
         {
             Content = JsonContent.Create(registration, options: KaleidoJsonOptions.Options),
@@ -91,16 +95,16 @@ public sealed class RegistryHttpServerFunctionalTests
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         var invalidVersion = caller == "missing-version";
         Assert.Equal(invalidVersion ? HttpStatusCode.BadRequest : HttpStatusCode.Forbidden, response.StatusCode);
-        var error = await response.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var error = await response.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(invalidVersion ? RegistryErrorCodes.InvalidRegistration : RegistryErrorCodes.RegistrantNotAllowed,
-            Assert.Single(Assert.IsType<KaleidoErrorResponse>(error).Errors).Code);
+            Assert.Single(Assert.IsType<RegistryErrorResponse>(error).Errors).Code);
 
         using var read = new HttpRequestMessage(HttpMethod.Get, "/registry/capabilities");
         read.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader", ["registry-reader"]));
         using var capabilities = await client.SendAsync(read, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, capabilities.StatusCode);
-        var published = Assert.IsType<KaleidoRegistry>(await capabilities.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Empty(published.Queryables);
+        var published = Assert.IsType<RegistryDocument>(await capabilities.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Empty(published.Services.SelectMany(service => service.Queryables));
     }
 
     [Fact]
@@ -112,24 +116,24 @@ public sealed class RegistryHttpServerFunctionalTests
         });
         using var client = app.GetTestClient();
         using var before = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var empty = await before.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Empty(Assert.IsType<KaleidoRegistry>(empty).Queryables);
+        var empty = await before.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Empty(Assert.IsType<RegistryDocument>(empty).Services.SelectMany(service => service.Queryables));
 
         var id = Guid.NewGuid();
         using var registration = await client.PostAsJsonAsync("/registry/instances", Registration(id), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
         using var after = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var published = await after.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal("orders", Assert.Single(Assert.IsType<KaleidoRegistry>(published).Queryables).Name);
+        var published = await after.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("orders", Assert.Single(Assert.IsType<RegistryDocument>(published).Services.SelectMany(service => service.Queryables)).Id);
 
         using var beforeRemoval = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var status = await beforeRemoval.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(id, Assert.Single(Assert.Single(Assert.IsType<KaleidoRegistryStatus>(status).Services).Instances).InstanceId);
+        var status = await beforeRemoval.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(id, Assert.Single(Assert.Single(Assert.IsType<RegistryStatusDocument>(status).Services).Instances).InstanceId);
         using var removal = await client.DeleteAsync($"/registry/instances/{id:D}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, removal.StatusCode);
         using var afterRemoval = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var noInstances = await afterRemoval.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Empty(Assert.IsType<KaleidoRegistryStatus>(noInstances).Services.SelectMany(x => x.Instances));
+        var noInstances = await afterRemoval.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Empty(Assert.IsType<RegistryStatusDocument>(noInstances).Services.SelectMany(x => x.Instances));
     }
 
     [Fact]
@@ -140,18 +144,10 @@ public sealed class RegistryHttpServerFunctionalTests
         var first = Registration(Guid.NewGuid());
         var second = Registration(Guid.NewGuid()) with
         {
-            ServiceVersion = "2",
+            Service = new ServiceReference { Name = "catalog", Version = "2" },
             BuildVersion = "2.0.0-preview.1",
-            Queryables = [new QueryableRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "orders",
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
-                },
-            }],
-            Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }],
+            Queryables = [Queryable("orders")],
+            Routing = [Route("2")],
         };
         using var firstResponse = await client.PostAsJsonAsync("/registry/instances", first, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         using var secondResponse = await client.PostAsJsonAsync("/registry/instances", second, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
@@ -159,11 +155,11 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
 
         using var statusResponse = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var status = Assert.IsType<KaleidoRegistryStatus>(await statusResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal([("1", true), ("2", false)], status.Services.OrderBy(service => service.ServiceVersion, StringComparer.Ordinal).Select(service => (service.ServiceVersion, service.IsCurrent)));
+        var status = Assert.IsType<RegistryStatusDocument>(await statusResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal([("1", true), ("2", false)], status.Services.OrderBy(service => service.Service.Version, StringComparer.Ordinal).Select(service => (service.Service.Version, service.IsCurrent)));
         using var capabilitiesResponse = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var capabilities = Assert.IsType<KaleidoRegistry>(await capabilitiesResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(["1", "2"], capabilities.Queryables.Select(item => item.ServiceVersion).Order(StringComparer.Ordinal));
+        var capabilities = Assert.IsType<RegistryDocument>(await capabilitiesResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(["1", "2"], capabilities.Services.Select(service => service.Id.Version).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -178,32 +174,24 @@ public sealed class RegistryHttpServerFunctionalTests
         var next = Registration(Guid.NewGuid()) with
         {
             BuildVersion = "1.0.0-preview.617",
-            Queryables = [.. old.Queryables, new QueryableRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "returns",
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/returns/query" }],
-                },
-            }],
+            Queryables = [.. old.Queryables, Queryable("returns")],
         };
         using var firstRegistration = await client.PostAsJsonAsync("/registry/instances", old, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         using var secondRegistration = await client.PostAsJsonAsync("/registry/instances", next, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, firstRegistration.StatusCode);
         Assert.Equal(HttpStatusCode.OK, secondRegistration.StatusCode);
         using var during = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var first = Assert.IsType<KaleidoRegistry>(await during.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal("orders", Assert.Single(first.Queryables).Name);
+        var first = Assert.IsType<RegistryDocument>(await during.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal("orders", Assert.Single(first.Services.SelectMany(service => service.Queryables)).Id);
         using var status = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var instances = Assert.IsType<KaleidoRegistryStatus>(await status.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        var instances = Assert.IsType<RegistryStatusDocument>(await status.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Equal(2, Assert.Single(instances.Services).ReadyInstances);
 
         using var removed = await client.DeleteAsync($"/registry/instances/{old.InstanceId:D}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         using var after = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var published = Assert.IsType<KaleidoRegistry>(await after.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(["orders", "returns"], published.Queryables.Select(item => item.Name).Order(StringComparer.Ordinal));
+        var published = Assert.IsType<RegistryDocument>(await after.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(["orders", "returns"], published.Services.SelectMany(service => service.Queryables).Select(item => item.Id).Order(StringComparer.Ordinal));
         Assert.NotEqual(during.Headers.ETag, after.Headers.ETag);
     }
 
@@ -221,13 +209,13 @@ public sealed class RegistryHttpServerFunctionalTests
         using var registered = await client.PostAsJsonAsync("/registry/instances", Registration(Guid.NewGuid()), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
         using var firstResponse = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
-        var first = Assert.IsType<KaleidoRegistry>(await firstResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        var first = Assert.IsType<RegistryDocument>(await firstResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
 
         time.Advance(TimeSpan.FromSeconds(3) + TimeSpan.FromTicks(ticksFromExpiration));
         using var secondResponse = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var second = Assert.IsType<KaleidoRegistryStatus>(await secondResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(sameView ? first.GeneratedAt : time.GetUtcNow(), second.GeneratedAt);
-        Assert.Equal("orders", Assert.Single(first.Queryables).Name);
+        var second = Assert.IsType<RegistryStatusDocument>(await secondResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(sameView ? first.Snapshot.GeneratedAt : time.GetUtcNow(), second.Snapshot.GeneratedAt);
+        Assert.Equal("orders", Assert.Single(first.Services.SelectMany(service => service.Queryables)).Id);
     }
 
     [Fact]
@@ -235,9 +223,13 @@ public sealed class RegistryHttpServerFunctionalTests
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
         var build = "1.0.0-preview.616";
-        var capabilities = new KaleidoRegistry
+        var capabilities = new RegistryDocument
         {
-            Queryables = [new QueryableRegistryItem { ServiceName = "catalog", Name = "orders" }],
+            Contract = Contract(),
+            Snapshot = new RegistrySnapshot { GeneratedAt = time.GetUtcNow() },
+            Diagnostics = new RegistryDiagnostics(),
+            Services = [new ServiceDefinition { Id = Service(), Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported }, Queryables = [Queryable("orders")] }],
+            Routing = [Route("1")],
         };
         var contents = new RegistryStoreContents
         {
@@ -253,8 +245,8 @@ public sealed class RegistryHttpServerFunctionalTests
         store.Setup(x => x.TouchWatchAsync(It.IsAny<DateTimeOffset>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>())).ReturnsAsync(time.GetUtcNow());
         store.Setup(x => x.GetCapabilitiesAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .Returns((string _, string _, IReadOnlyCollection<string> _, CancellationToken _) => failCapabilities
-                ? Task.FromException<IReadOnlyDictionary<string, KaleidoRegistry>>(new IOException("capabilities unavailable"))
-                : Task.FromResult<IReadOnlyDictionary<string, KaleidoRegistry>>(new Dictionary<string, KaleidoRegistry> { [build] = capabilities }));
+                ? Task.FromException<IReadOnlyDictionary<string, RegistryDocument>>(new IOException("capabilities unavailable"))
+                : Task.FromResult<IReadOnlyDictionary<string, RegistryDocument>>(new Dictionary<string, RegistryDocument> { [build] = capabilities }));
         await using var app = await StartAsync(fakeTime: time, overrideStore: store.Object, registryOptions: new KaleidoRegistryOptions
         {
             Cache = new KaleidoRegistryCacheOptions { ViewTtl = TimeSpan.FromSeconds(1), CapabilitiesTtl = TimeSpan.FromSeconds(4) },
@@ -262,15 +254,15 @@ public sealed class RegistryHttpServerFunctionalTests
         using var client = app.GetTestClient();
         using var initialResponse = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, initialResponse.StatusCode);
-        var initial = Assert.IsType<KaleidoRegistry>(await initialResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal("orders", Assert.Single(initial.Queryables).Name);
+        var initial = Assert.IsType<RegistryDocument>(await initialResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal("orders", Assert.Single(initial.Services.SelectMany(service => service.Queryables)).Id);
 
         failCapabilities = true;
         time.Advance(TimeSpan.FromSeconds(4) - TimeSpan.FromTicks(1));
         using var cachedResponse = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, cachedResponse.StatusCode);
-        var cached = Assert.IsType<KaleidoRegistry>(await cachedResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(initial.Revision, cached.Revision);
+        var cached = Assert.IsType<RegistryDocument>(await cachedResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(initial.Snapshot.Revision, cached.Snapshot.Revision);
         store.Verify(x => x.GetCapabilitiesAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()), Times.Once);
 
         time.Advance(TimeSpan.FromSeconds(1) + TimeSpan.FromTicks(1));
@@ -279,8 +271,8 @@ public sealed class RegistryHttpServerFunctionalTests
         failCapabilities = false;
         using var recoveredResponse = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, recoveredResponse.StatusCode);
-        var recovered = Assert.IsType<KaleidoRegistry>(await recoveredResponse.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(initial.Revision, recovered.Revision);
+        var recovered = Assert.IsType<RegistryDocument>(await recoveredResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(initial.Snapshot.Revision, recovered.Snapshot.Revision);
         store.Verify(x => x.GetCapabilitiesAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 
@@ -298,8 +290,8 @@ public sealed class RegistryHttpServerFunctionalTests
         using var availability = await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken);
         using var firstStatus = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
         Assert.NotNull(capabilities.Headers.ETag);
-        var published = Assert.IsType<KaleidoRegistry>(await capabilities.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(RegistryStatusNames.NotReported, Assert.Single(published.Queryables).Status);
+        var published = Assert.IsType<RegistryDocument>(await capabilities.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(RegistryAvailabilityNames.NotReported, Assert.Single(published.Services).Availability.Status);
         Assert.NotNull(availability.Headers.ETag);
         Assert.NotNull(firstStatus.Headers.ETag);
 
@@ -311,11 +303,11 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.NotModified, unchangedAvailability.StatusCode);
         using var status = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
         Assert.NotEqual(firstStatus.Headers.ETag, status.Headers.ETag);
-        var twoReady = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await status.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        var twoReady = Assert.Single(Assert.IsType<RegistryStatusDocument>(await status.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
         Assert.Equal(2, twoReady.ReadyInstances);
 
-        using var firstUnhealthy = await client.PutAsJsonAsync($"/registry/instances/{first.InstanceId:D}/heartbeat", new RegistryHeartbeat { Healthy = false }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        using var secondUnhealthy = await client.PutAsJsonAsync($"/registry/instances/{second.InstanceId:D}/heartbeat", new RegistryHeartbeat { Healthy = false }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var firstUnhealthy = await client.PutAsJsonAsync($"/registry/instances/{first.InstanceId:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = false }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var secondUnhealthy = await client.PutAsJsonAsync($"/registry/instances/{second.InstanceId:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = false }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, firstUnhealthy.StatusCode);
         Assert.Equal(HttpStatusCode.OK, secondUnhealthy.StatusCode);
         time.Advance(TimeSpan.FromSeconds(1) + TimeSpan.FromTicks(1));
@@ -325,8 +317,8 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.NotModified, unchangedCapabilities.StatusCode);
         using var noLongerAvailable = await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, noLongerAvailable.StatusCode);
-        var unavailable = Assert.Single(Assert.IsType<KaleidoRegistryAvailability>(await noLongerAvailable.Content.ReadFromJsonAsync<KaleidoRegistryAvailability>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Unavailable, unavailable.Status);
+        var unavailable = Assert.Single(Assert.IsType<RegistryAvailabilityDocument>(await noLongerAvailable.Content.ReadFromJsonAsync<RegistryAvailabilityDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, unavailable.Availability.Status);
         Assert.NotEqual(availability.Headers.ETag, noLongerAvailable.Headers.ETag);
     }
 
@@ -341,9 +333,11 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var initialLease = Assert.IsType<RegistryLease>(await first.Content.ReadFromJsonAsync<RegistryLease>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Equal(time.GetUtcNow() + TimeSpan.FromSeconds(30), initialLease.LeaseUntilUtc);
+        Assert.Equal(RegistryContractNames.Version, initialLease.Contract.Version);
+        Assert.True(initialLease.HeartbeatIntervalMilliseconds > 0);
 
         time.Advance(TimeSpan.FromSeconds(25));
-        using var heartbeat = await client.PutAsJsonAsync($"/registry/instances/{registration.InstanceId:D}/heartbeat", new RegistryHeartbeat(),
+        using var heartbeat = await client.PutAsJsonAsync($"/registry/instances/{registration.InstanceId:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = true },
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
         var renewed = Assert.IsType<RegistryLease>(await heartbeat.Content.ReadFromJsonAsync<RegistryLease>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
@@ -351,19 +345,19 @@ public sealed class RegistryHttpServerFunctionalTests
 
         time.Advance(TimeSpan.FromSeconds(25));
         using var beforeExpiry = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var ready = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await beforeExpiry.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Available, ready.Status);
+        var ready = Assert.Single(Assert.IsType<RegistryStatusDocument>(await beforeExpiry.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(RegistryAvailabilityNames.Available, ready.Availability.Status);
         Assert.Equal(1, ready.ReadyInstances);
 
         time.Advance(TimeSpan.FromSeconds(10));
         using var afterExpiry = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var unavailable = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await afterExpiry.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Unavailable, unavailable.Status);
+        var unavailable = Assert.Single(Assert.IsType<RegistryStatusDocument>(await afterExpiry.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, unavailable.Availability.Status);
         Assert.Equal(0, unavailable.ReadyInstances);
         Assert.Equal(RegistryInstanceStateNames.NotReady, Assert.Single(unavailable.Instances).State);
         using var capabilities = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var published = Assert.IsType<KaleidoRegistry>(await capabilities.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal("orders", Assert.Single(published.Queryables).Name);
+        var published = Assert.IsType<RegistryDocument>(await capabilities.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal("orders", Assert.Single(published.Services.SelectMany(service => service.Queryables)).Id);
     }
 
     [Fact]
@@ -375,7 +369,7 @@ public sealed class RegistryHttpServerFunctionalTests
         using var registered = await client.PostAsJsonAsync("/registry/instances", Registration(id), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
 
-        using var heartbeat = await client.PutAsJsonAsync($"/registry/instances/{id:D}/heartbeat", new RegistryHeartbeat { Healthy = false }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var heartbeat = await client.PutAsJsonAsync($"/registry/instances/{id:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = false }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
         var lease = await heartbeat.Content.ReadFromJsonAsync<RegistryLease>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(id, Assert.IsType<RegistryLease>(lease).InstanceId);
@@ -384,9 +378,9 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         Assert.NotNull(status.Headers.ETag);
         Assert.True(status.Headers.ETag.IsWeak);
-        var document = await status.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        var service = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(document).Services);
-        Assert.Equal(RegistryStatusNames.Unavailable, service.Status);
+        var document = await status.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var service = Assert.Single(Assert.IsType<RegistryStatusDocument>(document).Services);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, service.Availability.Status);
         Assert.Equal(0, service.ReadyInstances);
         Assert.Equal(RegistryInstanceStateNames.NotReady, Assert.Single(service.Instances).State);
 
@@ -397,14 +391,14 @@ public sealed class RegistryHttpServerFunctionalTests
 
         using var removed = await client.DeleteAsync($"/registry/instances/{id:D}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
-        using var unknown = await client.PutAsJsonAsync($"/registry/instances/{id:D}/heartbeat", new RegistryHeartbeat(), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        using var unknown = await client.PutAsJsonAsync($"/registry/instances/{id:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = true }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
-        var error = await unknown.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(RegistryErrorCodes.InstanceUnknown, Assert.Single(Assert.IsType<KaleidoErrorResponse>(error).Errors).Code);
+        var error = await unknown.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(RegistryErrorCodes.InstanceUnknown, Assert.Single(Assert.IsType<RegistryErrorResponse>(error).Errors).Code);
         using var unknownRemoval = await client.DeleteAsync($"/registry/instances/{Guid.NewGuid():D}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, unknownRemoval.StatusCode);
-        var removalError = await unknownRemoval.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(RegistryErrorCodes.InstanceUnknown, Assert.Single(Assert.IsType<KaleidoErrorResponse>(removalError).Errors).Code);
+        var removalError = await unknownRemoval.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(RegistryErrorCodes.InstanceUnknown, Assert.Single(Assert.IsType<RegistryErrorResponse>(removalError).Errors).Code);
     }
 
     [Theory]
@@ -417,24 +411,16 @@ public sealed class RegistryHttpServerFunctionalTests
         using var client = app.GetTestClient();
         var registration = Registration(Guid.NewGuid()) with
         {
-            Queryables = [new QueryableRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "orders",
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = path }],
-                },
-            }],
+            Queryables = [Queryable("orders") with { Bindings = [Binding(path)] }],
         };
 
         using var response = await client.PostAsJsonAsync("/registry/instances", registration, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var error = await response.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(RegistryErrorCodes.InvalidRegistration, Assert.Single(Assert.IsType<KaleidoErrorResponse>(error).Errors).Code);
+        var error = await response.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(RegistryErrorCodes.InvalidRegistration, Assert.Single(Assert.IsType<RegistryErrorResponse>(error).Errors).Code);
         using var capabilities = await client.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
-        var published = await capabilities.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Empty(Assert.IsType<KaleidoRegistry>(published).Queryables);
+        var published = await capabilities.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Empty(Assert.IsType<RegistryDocument>(published).Services.SelectMany(service => service.Queryables));
     }
 
     [Theory]
@@ -453,20 +439,21 @@ public sealed class RegistryHttpServerFunctionalTests
         using var client = app.GetTestClient();
         var body = Assert.IsType<JsonObject>(JsonSerializer.SerializeToNode(Registration(Guid.NewGuid()), KaleidoJsonOptions.Options));
         var queryable = Assert.IsType<JsonObject>(body["queryables"]?[0]);
-        var bindings = Assert.IsType<JsonObject>(queryable["bindings"]);
-        var operations = Assert.IsType<JsonArray>(bindings["http"]);
+        var bindings = Assert.IsType<JsonArray>(queryable["bindings"]);
+        var operation = Assert.IsType<JsonObject>(bindings[0]);
+        var http = Assert.IsType<JsonObject>(operation["http"]);
         switch (member)
         {
-            case "path": Assert.IsType<JsonObject>(operations[0])["path"] = null; break;
-            case "method": Assert.IsType<JsonObject>(operations[0])["method"] = null; break;
-            case "operation": operations[0] = null; break;
-            case "http": bindings["http"] = null; break;
+            case "path": http["path"] = null; break;
+            case "method": http["method"] = null; break;
+            case "operation": operation["operation"] = null; break;
+            case "http": operation["http"] = null; break;
             case "bindings": queryable["bindings"] = null; break;
             case "views": queryable["views"] = null; break;
             case "queryable": Assert.IsType<JsonArray>(body["queryables"])[0] = null; break;
             case "queryables": body["queryables"] = null; break;
             case "process-bindings":
-                var process = Assert.IsType<JsonObject>(JsonSerializer.SerializeToNode(new ProcessRegistryItem { ServiceName = "catalog", Name = "catalog" }, KaleidoJsonOptions.Options));
+                var process = Assert.IsType<JsonObject>(JsonSerializer.SerializeToNode(Process("catalog"), KaleidoJsonOptions.Options));
                 process["bindings"] = null;
                 body["processes"] = new JsonArray(process);
                 break;
@@ -477,8 +464,8 @@ public sealed class RegistryHttpServerFunctionalTests
         using var response = await client.PostAsync("/registry/instances", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var error = await response.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(RegistryErrorCodes.InvalidRegistration, Assert.Single(Assert.IsType<KaleidoErrorResponse>(error).Errors).Code);
+        var error = await response.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(RegistryErrorCodes.InvalidRegistration, Assert.Single(Assert.IsType<RegistryErrorResponse>(error).Errors).Code);
     }
 
     [Fact]
@@ -518,10 +505,10 @@ public sealed class RegistryHttpServerFunctionalTests
         using var first = await client.GetAsync("/registry?strict", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadGateway, first.StatusCode);
         Assert.NotNull(first.Headers.ETag);
-        var partial = await first.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.True(Assert.IsType<KaleidoRegistry>(partial).IsPartial);
-        var missing = Assert.Single(partial.Missing);
-        Assert.Equal(("catalog", "1", "expected"), (missing.ServiceName, missing.ServiceVersion, missing.Reason));
+        var partial = await first.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.True(Assert.IsType<RegistryDocument>(partial).Snapshot.Partial);
+        var missing = Assert.Single(partial.Diagnostics.MissingServices);
+        Assert.Equal(("catalog", "1", "expected"), (missing.Service.Name, missing.Service.Version, missing.Reason));
 
         using var strict = new HttpRequestMessage(HttpMethod.Get, "/registry?strict");
         strict.Headers.IfNoneMatch.Add(first.Headers.ETag);
@@ -547,7 +534,7 @@ public sealed class RegistryHttpServerFunctionalTests
         request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["viewer"]));
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var error = Assert.IsType<KaleidoErrorResponse>(await response.Content.ReadFromJsonAsync<KaleidoErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        var error = Assert.IsType<RegistryErrorResponse>(await response.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Equal(RegistryErrorCodes.ReaderNotAllowed, Assert.Single(error.Errors).Code);
     }
 
@@ -561,9 +548,9 @@ public sealed class RegistryHttpServerFunctionalTests
         {
             Queryables =
             [
-                new QueryableRegistryItem { ServiceName = "catalog", Name = "public", Authorization = new AuthorizationMetadata(null, []) { AllowAnonymous = true } },
-                new QueryableRegistryItem { ServiceName = "catalog", Name = "protected", Authorization = new AuthorizationMetadata(null, ["radiology"]) },
-                new QueryableRegistryItem { ServiceName = "catalog", Name = "unknown-policy", Authorization = new AuthorizationMetadata("unregistered-policy", []) },
+                Queryable("public") with { Access = Anonymous() },
+                Queryable("protected") with { Access = RestrictedRoles("radiology") },
+                Queryable("unknown-policy") with { Access = RestrictedPolicy("unregistered-policy") },
             ],
         };
 
@@ -579,24 +566,24 @@ public sealed class RegistryHttpServerFunctionalTests
         reader.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader-app", ["registry-reader"]));
         using var unfiltered = await client.SendAsync(reader, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, unfiltered.StatusCode);
-        var complete = Assert.IsType<KaleidoRegistry>(await unfiltered.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Equal(["protected", "public", "unknown-policy"], complete.Queryables.Select(item => item.Name).Order(StringComparer.Ordinal));
+        var complete = Assert.IsType<RegistryDocument>(await unfiltered.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(["protected", "public", "unknown-policy"], complete.Services.SelectMany(service => service.Queryables).Select(item => item.Id).Order(StringComparer.Ordinal));
 
         using var privileged = new HttpRequestMessage(HttpMethod.Get, "/registry");
         privileged.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["radiology"]));
         using var visible = await client.SendAsync(privileged, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
         Assert.NotNull(visible.Headers.ETag);
-        var full = await visible.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(2, Assert.IsType<KaleidoRegistry>(full).Queryables.Count);
+        var full = await visible.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(2, Assert.IsType<RegistryDocument>(full).Services.SelectMany(service => service.Queryables).Count());
 
         using var restricted = new HttpRequestMessage(HttpMethod.Get, "/registry");
         restricted.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("bob"));
         restricted.Headers.IfNoneMatch.Add(visible.Headers.ETag);
         using var limited = await client.SendAsync(restricted, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, limited.StatusCode);
-        var filtered = await limited.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal("public", Assert.Single(Assert.IsType<KaleidoRegistry>(filtered).Queryables).Name);
+        var filtered = await limited.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("public", Assert.Single(Assert.IsType<RegistryDocument>(filtered).Services.SelectMany(service => service.Queryables)).Id);
         Assert.NotEqual(visible.Headers.ETag, limited.Headers.ETag);
     }
 
@@ -606,40 +593,27 @@ public sealed class RegistryHttpServerFunctionalTests
         await using var app = await StartAsync(enforceAuthorization: true);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri("https://localhost/");
-        var clerkAndAdmin = new AuthorizationMetadata(null, ["vis-clerk", "vis-admin"]);
-        var adminOnly = new AuthorizationMetadata(null, ["vis-admin"]);
+        var clerkAndAdmin = RestrictedRoles("vis-clerk", "vis-admin");
+        var adminOnly = RestrictedRoles("vis-admin");
         var registration = Registration(Guid.NewGuid()) with
         {
-            Queryables = [new QueryableRegistryItem
+            Queryables = [Queryable("PatientSource") with { Access = adminOnly, Bindings = [Binding("/queryable/patientsource/query")] }],
+            Processes = [Process("catalog") with
             {
-                ServiceName = "catalog",
-                ServiceVersion = "1",
-                Name = "PatientSource",
-                Authorization = adminOnly,
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/patientsource/query" }],
-                },
-            }],
-            Processes = [new ProcessRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "catalog",
                 Steps =
                 [
-                    new ProcessStepResponse { Name = "StartStep", Authorization = clerkAndAdmin },
-                    new ProcessStepResponse { Name = "AdminStep", Authorization = adminOnly },
-                    new ProcessStepResponse
+                    Step("StartStep", clerkAndAdmin),
+                    Step("AdminStep", adminOnly),
+                    Step("ClerkStep", clerkAndAdmin) with
                     {
-                        Name = "ClerkStep",
-                        Authorization = clerkAndAdmin,
-                        Dependencies = [new ProcessStepSummary { Name = "StartStep", Authorization = clerkAndAdmin }],
-                        AvailableUntil = [new ProcessStepSummary { Name = "AdminStep", Authorization = adminOnly }],
-                        Fields = [new ProcessFieldMetadata
+                        Availability = new StepAvailabilityDefinition { DependsOn = ["StartStep"], AvailableUntil = ["AdminStep"] },
+                        Inputs = [new ValueDefinition
                         {
-                            Name = "PatientId",
-                            DataType = new DataTypeMetadata("string", "uuid"),
-                            Lookup = new ProcessFieldLookup { ServiceName = "catalog", ServiceVersion = "1", Source = "PatientSource", Field = "Id", Group = "patient" },
+                            Id = "PatientId",
+                            Presence = new PresenceDefinition { Required = false, Nullable = false },
+                            Schema = new ValueSchema { Type = "string", Format = "uuid" },
+                            ValueSource = new ValueSourceDefinition { Kind = "lookup", Lookup = new LookupSourceDefinition
+                            { Service = Service(), Queryable = "PatientSource", ValueField = "Id", Group = "patient" } },
                         }],
                     },
                 ],
@@ -653,31 +627,31 @@ public sealed class RegistryHttpServerFunctionalTests
         using var registered = await client.SendAsync(publish, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
 
-        async Task<KaleidoRegistry> ForRoleAsync(string role)
+        async Task<RegistryDocument> ForRoleAsync(string role)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "/registry");
             request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", [role]));
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            return Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+            return Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         }
 
         var clerk = await ForRoleAsync("vis-clerk");
         var admin = await ForRoleAsync("vis-admin");
-        var clerkSteps = Assert.Single(clerk.Processes).Steps!;
-        var clerkStep = Assert.Single(clerkSteps, step => step.Name == "ClerkStep");
-        Assert.Equal("StartStep", Assert.Single(clerkStep.Dependencies).Name);
-        Assert.Empty(clerkStep.AvailableUntil);
-        var input = Assert.Single(clerkStep.Fields);
-        Assert.Null(input.Lookup);
+        var clerkSteps = Assert.Single(clerk.Services.SelectMany(service => service.Processes)).Steps!;
+        var clerkStep = Assert.Single(clerkSteps, step => step.Id == "ClerkStep");
+        Assert.Equal("StartStep", Assert.Single(clerkStep.Availability.DependsOn));
+        Assert.Empty(clerkStep.Availability.AvailableUntil);
+        var input = Assert.Single(clerkStep.Inputs);
+        Assert.Null(input.ValueSource);
         Assert.Equal("pro_not_permitted", input.Notice?.Code);
-        Assert.DoesNotContain(clerkSteps, step => step.Name == "AdminStep");
-        Assert.Empty(clerk.Queryables);
+        Assert.DoesNotContain(clerkSteps, step => step.Id == "AdminStep");
+        Assert.Empty(clerk.Services.SelectMany(service => service.Queryables));
 
-        var adminStep = Assert.Single(Assert.Single(admin.Processes).Steps!, step => step.Name == "ClerkStep");
-        Assert.Equal("AdminStep", Assert.Single(adminStep.AvailableUntil).Name);
-        Assert.Equal("PatientSource", Assert.Single(adminStep.Fields).Lookup?.Source);
-        Assert.Equal("PatientSource", Assert.Single(admin.Queryables).Name);
+        var adminStep = Assert.Single(Assert.Single(admin.Services.SelectMany(service => service.Processes)).Steps!, step => step.Id == "ClerkStep");
+        Assert.Equal("AdminStep", Assert.Single(adminStep.Availability.AvailableUntil));
+        Assert.Equal("PatientSource", Assert.Single(adminStep.Inputs).ValueSource?.Lookup.Queryable);
+        Assert.Equal("PatientSource", Assert.Single(admin.Services.SelectMany(service => service.Queryables)).Id);
     }
 
     [Fact]
@@ -688,27 +662,8 @@ public sealed class RegistryHttpServerFunctionalTests
         client.BaseAddress = new Uri("https://localhost/");
         var registration = Registration(Guid.NewGuid()) with
         {
-            Processes = [new ProcessRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "catalog",
-                Steps =
-                [
-                    new ProcessStepResponse { Name = "PublicStep", Authorization = new AuthorizationMetadata(null, []) { AllowAnonymous = true } },
-                    new ProcessStepResponse { Name = "SecuredStep", Authorization = new AuthorizationMetadata(null, ["reviewer"]) },
-                    new ProcessStepResponse { Name = "AuthenticatedStep" },
-                ],
-            }],
-            Queryables = [new QueryableRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "securedsource",
-                Authorization = new AuthorizationMetadata(null, ["internal"]),
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/query" }],
-                },
-            }],
+            Processes = [Process("catalog") with { Steps = [Step("PublicStep", Anonymous()), Step("SecuredStep", RestrictedRoles("reviewer")), Step("AuthenticatedStep")] }],
+            Queryables = [Queryable("securedsource") with { Access = RestrictedRoles("internal") }],
         };
         using var publish = new HttpRequestMessage(HttpMethod.Post, "/registry/instances")
         {
@@ -720,11 +675,11 @@ public sealed class RegistryHttpServerFunctionalTests
 
         using var response = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var visible = Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        var step = Assert.Single(Assert.Single(visible.Processes).Steps!);
-        Assert.Equal("PublicStep", step.Name);
-        Assert.True(step.Authorization?.AllowAnonymous);
-        Assert.Empty(visible.Queryables);
+        var visible = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        var step = Assert.Single(Assert.Single(visible.Services.SelectMany(service => service.Processes)).Steps!);
+        Assert.Equal("PublicStep", step.Id);
+        Assert.Equal("anonymous", step.Access?.Mode);
+        Assert.Empty(visible.Services.SelectMany(service => service.Queryables));
     }
 
     [Fact]
@@ -735,35 +690,13 @@ public sealed class RegistryHttpServerFunctionalTests
         client.BaseAddress = new Uri("https://localhost/");
         var registration = Registration(Guid.NewGuid()) with
         {
-            Queryables = [new QueryableRegistryItem
+            Queryables = [Queryable("securedsource") with
             {
-                ServiceName = "catalog",
-                Name = "securedsource",
-                Authorization = new AuthorizationMetadata(null, ["internal"]),
-                Bindings = new RegistryTransportBindings
-                {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/query" }],
-                },
+                Access = RestrictedRoles("internal"),
                 Views =
                 [
-                    new QueryableRegistryViewItem
-                    {
-                        Name = "adminview",
-                        Authorization = new AuthorizationMetadata(null, ["admin"]),
-                        Bindings = new RegistryTransportBindings
-                        {
-                            Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/adminview/query" }],
-                        },
-                    },
-                    new QueryableRegistryViewItem
-                    {
-                        Name = "internalview",
-                        Authorization = new AuthorizationMetadata(null, ["internal", "admin"]),
-                        Bindings = new RegistryTransportBindings
-                        {
-                            Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/securedsource/internalview/query" }],
-                        },
-                    },
+                    View("adminview", RestrictedRoles("admin")),
+                    View("internalview", RestrictedRoles("internal", "admin")),
                 ],
             }],
         };
@@ -775,25 +708,25 @@ public sealed class RegistryHttpServerFunctionalTests
         using var registered = await client.SendAsync(publish, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
 
-        async Task<KaleidoRegistry> ViewForAsync(string[] roles)
+        async Task<RegistryDocument> ViewForAsync(string[] roles)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "/registry");
             request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", roles));
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            return Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+            return Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         }
 
         var viewer = await ViewForAsync(["viewer"]);
         var admin = await ViewForAsync(["admin"]);
         var internalCaller = await ViewForAsync(["internal"]);
-        Assert.Empty(viewer.Queryables);
-        var adminSource = Assert.Single(admin.Queryables);
-        Assert.Empty(adminSource.Bindings.Http);
-        Assert.Equal(["adminview", "internalview"], adminSource.Views.Select(view => view.Name).Order(StringComparer.Ordinal));
-        var internalSource = Assert.Single(internalCaller.Queryables);
-        Assert.Equal("/queryable/securedsource/query", Assert.Single(internalSource.Bindings.Http).Path);
-        Assert.Equal("internalview", Assert.Single(internalSource.Views).Name);
+        Assert.Empty(viewer.Services.SelectMany(service => service.Queryables));
+        var adminSource = Assert.Single(admin.Services.SelectMany(service => service.Queryables));
+        Assert.Empty(adminSource.Bindings);
+        Assert.Equal(["adminview", "internalview"], adminSource.Views.Select(view => view.Id).Order(StringComparer.Ordinal));
+        var internalSource = Assert.Single(internalCaller.Services.SelectMany(service => service.Queryables));
+        Assert.Equal("/queryable/securedsource/query", Assert.Single(internalSource.Bindings).Http?.Path);
+        Assert.Equal("internalview", Assert.Single(internalSource.Views).Id);
     }
 
     [Fact]
@@ -805,17 +738,7 @@ public sealed class RegistryHttpServerFunctionalTests
         var registration = Registration(Guid.NewGuid()) with
         {
             Queryables = [],
-            Processes = [new ProcessRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "catalog",
-                Steps =
-                [
-                    new ProcessStepResponse { Name = "ReviewOrderStep", Authorization = new AuthorizationMetadata(null, ["reviewer"]) },
-                    new ProcessStepResponse { Name = "ClinicianStep", Authorization = new AuthorizationMetadata("clinician-only", []) },
-                    new ProcessStepResponse { Name = "OpenStep" },
-                ],
-            }],
+            Processes = [Process("catalog") with { Steps = [Step("ReviewOrderStep", RestrictedRoles("reviewer")), Step("ClinicianStep", RestrictedPolicy("clinician-only")), Step("OpenStep")] }],
         };
         using var publish = new HttpRequestMessage(HttpMethod.Post, "/registry/instances")
         {
@@ -831,8 +754,8 @@ public sealed class RegistryHttpServerFunctionalTests
             request.Headers.Authorization = TestJwtAuthentication.Bearer(appOnly ? TestTokenIssuer.App(user, roles) : TestTokenIssuer.User(user, roles));
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var visible = Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-            return ([.. Assert.Single(visible.Processes).Steps!.Select(step => step.Name).Order(StringComparer.Ordinal)], visible.Revision);
+            var visible = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+            return ([.. Assert.Single(visible.Services.SelectMany(service => service.Processes)).Steps!.Select(step => step.Id).Order(StringComparer.Ordinal)], visible.Snapshot.Revision);
         }
 
         var reviewer = await StepsForAsync("alice", ["reviewer"]);
@@ -860,16 +783,7 @@ public sealed class RegistryHttpServerFunctionalTests
         var registration = Registration(Guid.NewGuid()) with
         {
             Queryables = [],
-            Processes = [new ProcessRegistryItem
-            {
-                ServiceName = "catalog",
-                Name = "catalog",
-                Steps =
-                [
-                    new ProcessStepResponse { Name = "DeclaredStep", Authorization = new AuthorizationMetadata(null, ["internal"]) },
-                    new ProcessStepResponse { Name = "UndeclaredStep" },
-                ],
-            }],
+            Processes = [Process("catalog") with { Steps = [Step("DeclaredStep", RestrictedRoles("internal")), Step("UndeclaredStep")] }],
         };
         using var publish = new HttpRequestMessage(HttpMethod.Post, "/registry/instances")
         {
@@ -883,8 +797,8 @@ public sealed class RegistryHttpServerFunctionalTests
         request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["internal", "clinician", "admin"]));
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var visible = await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal("DeclaredStep", Assert.Single(Assert.Single(Assert.IsType<KaleidoRegistry>(visible).Processes).Steps!).Name);
+        var visible = await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("DeclaredStep", Assert.Single(Assert.Single(Assert.IsType<RegistryDocument>(visible).Services.SelectMany(service => service.Processes)).Steps).Id);
     }
 
     [Fact]
@@ -906,16 +820,16 @@ public sealed class RegistryHttpServerFunctionalTests
         using var bob = await client.SendAsync(bobRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, bob.StatusCode);
         Assert.NotNull(bob.Headers.ETag);
-        var bobView = await bob.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal("orders", Assert.Single(Assert.IsType<KaleidoRegistry>(bobView).Queryables).Name);
+        var bobView = await bob.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("orders", Assert.Single(Assert.IsType<RegistryDocument>(bobView).Services.SelectMany(service => service.Queryables)).Id);
 
         using var carolRequest = new HttpRequestMessage(HttpMethod.Get, "/registry");
         carolRequest.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("carol"));
         carolRequest.Headers.IfNoneMatch.Add(bob.Headers.ETag);
         using var carol = await client.SendAsync(carolRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, carol.StatusCode);
-        var carolView = await carol.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal("orders", Assert.Single(Assert.IsType<KaleidoRegistry>(carolView).Queryables).Name);
+        var carolView = await carol.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("orders", Assert.Single(Assert.IsType<RegistryDocument>(carolView).Services.SelectMany(service => service.Queryables)).Id);
         Assert.NotEqual(bob.Headers.ETag, carol.Headers.ETag);
 
         using var sameCaller = new HttpRequestMessage(HttpMethod.Get, "/registry");
@@ -925,22 +839,37 @@ public sealed class RegistryHttpServerFunctionalTests
         Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
     }
 
-    private static RegistryInstanceRegistration Registration(Guid instanceId) => new()
+    private static RegistryContractDescriptor Contract() => new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+    private static ServiceReference Service() => new() { Name = "catalog", Version = "1" };
+    private static BindingDefinition Binding(string path) => new() { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = path } };
+    private static RouteDefinition Route(string version) => new() { Service = new ServiceReference { Name = "catalog", Version = version }, Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }] };
+    private static QueryableDefinition Queryable(string id) => new() { Id = id, Bindings = [Binding($"/queryable/{id.ToLowerInvariant()}/query")] };
+    private static QueryableViewDefinition View(string id, AccessDefinition access) => new()
     {
-        ServiceName = "catalog",
-        ServiceVersion = "1",
+        Id = id,
+        Access = access,
+        Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "object" } },
+        Bindings = [Binding($"/queryable/securedsource/{id}/query")],
+    };
+    private static ProcessDefinition Process(string id) => new() { Id = id };
+    private static StepDefinition Step(string id, AccessDefinition? access = null) => new()
+    {
+        Id = id,
+        Access = access,
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition { Purpose = StepPurposeNames.Operation },
+    };
+    private static AccessDefinition Anonymous() => new() { Mode = "anonymous" };
+    private static AccessDefinition RestrictedRoles(params string[] roles) => new() { Mode = "restricted", Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = roles }] };
+    private static AccessDefinition RestrictedPolicy(string policy) => new() { Mode = "restricted", Requirements = [new AccessRequirement { Type = "policy-reference", Namespace = "catalog", Match = "all", Values = [policy] }] };
+    private static RegistryRegistration Registration(Guid instanceId) => new()
+    {
+        Contract = Contract(),
+        Service = Service(),
         BuildVersion = "1.0.0-preview.616",
         InstanceId = instanceId,
-        Queryables = [new QueryableRegistryItem
-        {
-            ServiceName = "catalog",
-            Name = "orders",
-            Bindings = new RegistryTransportBindings
-            {
-                Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/orders/query" }],
-            },
-        }],
-        Transports = [new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" }],
+        Queryables = [Queryable("orders")],
+        Routing = [Route("1")],
     };
 
     private static async Task<WebApplication> StartAsync(bool enforceAuthorization = false, KaleidoRegistryOptions? registryOptions = null, bool zeroTrust = false,

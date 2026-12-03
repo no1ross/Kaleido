@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Hosting.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -95,9 +96,11 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "Registers an instance of a service version with the capabilities it publishes, and leases it. " +
                 "The caller must be allowed to register the service (Kaleido:Registry:Registrants). " +
                 "The answer is the lease: renew it every heartbeat interval it names.")
-            .Accepts<RegistryInstanceRegistration>("application/json")
+            .Accepts<RegistryRegistration>("application/json")
             .Produces<RegistryLease>()
-            .ProducesKaleidoErrors(StatusCodes.Status400BadRequest, StatusCodes.Status403Forbidden, StatusCodes.Status415UnsupportedMediaType);
+            .Produces<RegistryErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
+            .ProducesKaleidoErrors(StatusCodes.Status415UnsupportedMediaType);
 
         group.MapPut(ControlRegistryRoutePaths.Heartbeat, HeartbeatAsync)
             .WithName(ControlRegistryEndpointNames.Heartbeat)
@@ -107,14 +110,19 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "404 registry_instance_unknown means the registry does not know the instance (it restarted, failed over or removed it): register again.")
             .Accepts<RegistryHeartbeat>("application/json")
             .Produces<RegistryLease>()
-            .ProducesKaleidoErrors(StatusCodes.Status400BadRequest, StatusCodes.Status403Forbidden, StatusCodes.Status404NotFound, StatusCodes.Status415UnsupportedMediaType);
+            .Produces<RegistryErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status404NotFound)
+            .ProducesKaleidoErrors(StatusCodes.Status415UnsupportedMediaType);
 
         group.MapDelete(ControlRegistryRoutePaths.Instance, DeregisterAsync)
             .WithName(ControlRegistryEndpointNames.Deregister)
             .WithSummary("Deregister an instance.")
             .WithDescription("Removes an instance at its shutdown, so it is no longer counted at once.")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesKaleidoErrors(StatusCodes.Status403Forbidden, StatusCodes.Status404NotFound);
+            .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status404NotFound)
+            .ProducesKaleidoErrors();
     }
 
     // The reads, each with an ETag: the registry for everyone (unfiltered for Kaleido hosts, filtered for any
@@ -129,9 +137,9 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "Returns the registry in one call: every processor and query source of every service version, each with its overall status, and what is missing. " +
                 "A Kaleido host (Kaleido:Registry:ReaderPolicy) gets all of it; any other caller only what it may use, by each capability's authorization. " +
                 "Send the ETag back as If-None-Match to get 304 while nothing changed; ?strict answers 502 when the registry is partial.")
-            .Produces<KaleidoRegistry>()
+            .Produces<RegistryDocument>()
             .Produces(StatusCodes.Status304NotModified)
-            .Produces<KaleidoRegistry>(StatusCodes.Status502BadGateway)
+            .Produces<RegistryDocument>(StatusCodes.Status502BadGateway)
             .ProducesKaleidoErrors();
 
         group.MapGet(ControlRegistryRoutePaths.Status, StatusAsync)
@@ -140,19 +148,21 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             .WithDescription(
                 "Returns each service version's status in detail, its instances included, for operations and Kaleido hosts keeping their copy fresh. " +
                 "Its ETag changes with a state, not with a heartbeat alone.")
-            .Produces<KaleidoRegistryStatus>()
+            .Produces<RegistryStatusDocument>()
             .Produces(StatusCodes.Status304NotModified)
-            .ProducesKaleidoErrors(StatusCodes.Status403Forbidden);
+            .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
+            .ProducesKaleidoErrors();
 
         group.MapGet(ControlRegistryRoutePaths.Availability, AvailabilityAsync)
             .WithName(ControlRegistryEndpointNames.Availability)
             .WithSummary("Each service version's overall availability.")
             .WithDescription(
-                "Returns each service version's overall status, current version and address, without its instances, for Kaleido hosts keeping their copy fresh. " +
+                "Returns each service version's overall status, current version and logical routes, without its instances, for Kaleido hosts keeping their copy fresh. " +
                 "Its ETag changes only when one of those does, not when instances come and go within the same status.")
-            .Produces<KaleidoRegistryAvailability>()
+            .Produces<RegistryAvailabilityDocument>()
             .Produces(StatusCodes.Status304NotModified)
-            .ProducesKaleidoErrors(StatusCodes.Status403Forbidden);
+            .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
+            .ProducesKaleidoErrors();
 
         group.MapGet(ControlRegistryRoutePaths.Capabilities, CapabilitiesAsync)
             .WithName(ControlRegistryEndpointNames.Capabilities)
@@ -160,13 +170,14 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             .WithDescription(
                 "Returns every processor and query source without their statuses, for Kaleido hosts keeping their copy fresh. " +
                 "Its ETag changes only with a deployment.")
-            .Produces<KaleidoRegistry>()
+            .Produces<RegistryDocument>()
             .Produces(StatusCodes.Status304NotModified)
-            .ProducesKaleidoErrors(StatusCodes.Status403Forbidden);
+            .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
+            .ProducesKaleidoErrors();
     }
 
     // Every write is a service application's (RegistrantPolicy), registering only what it may (ControlRegistry).
-    private static async Task<IResult> RegisterAsync(HttpContext httpContext, KaleidoJsonBody<RegistryInstanceRegistration> body, [FromServices] KaleidoRegistryOptions options, [FromServices] IControlRegistry registry, [FromServices] IKaleidoCorrelationContextAccessor caller, CancellationToken cancellationToken) =>
+    private static async Task<IResult> RegisterAsync(HttpContext httpContext, KaleidoJsonBody<RegistryRegistration> body, [FromServices] KaleidoRegistryOptions options, [FromServices] IControlRegistry registry, [FromServices] IKaleidoCorrelationContextAccessor caller, CancellationToken cancellationToken) =>
         await SatisfiesAsync(httpContext, options.RegistrantPolicy)
             ? Answer(await registry.RegisterAsync(body.Value, Registrant(httpContext, caller), cancellationToken))
             : Answer(RegistrantNotAllowed);
@@ -205,7 +216,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
         var status = await statuses.GetStatusAsync(cancellationToken);
 
-        return Revisioned(httpContext, status.Revision, status);
+        return Revisioned(httpContext, status.Snapshot.Revision, status);
     }
 
     // Each version's overall availability, for the hosts keeping their copy fresh: no instances.
@@ -218,7 +229,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
         var availability = await registry.GetAvailabilityAsync(cancellationToken);
 
-        return Revisioned(httpContext, availability.Revision, availability);
+        return Revisioned(httpContext, availability.Snapshot.Revision, availability);
     }
 
     // The capabilities alone, for the hosts keeping their copy fresh: their revision changes only with a deployment.
@@ -231,7 +242,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
         var capabilities = await registry.GetCapabilitiesAsync(cancellationToken);
 
-        return Revisioned(httpContext, capabilities.Revision, capabilities);
+        return Revisioned(httpContext, capabilities.Snapshot.Revision, capabilities);
     }
 
     // The ETag of what is sent, and 304 to a reader that already has it.
@@ -256,14 +267,14 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
     /// <c>Cache-Control</c>, 304 when <c>If-None-Match</c> matches, and 502 with the body for a partial
     /// response under <c>?strict</c>.
     /// </summary>
-    internal static IResult RegistryResult(this HttpContext httpContext, KaleidoRegistry response, TimeSpan? cacheTtl)
+    internal static IResult RegistryResult(this HttpContext httpContext, RegistryDocument response, TimeSpan? cacheTtl)
     {
         var strict = httpContext.Request.Query.ContainsKey("strict");
 
         // Freshness contract: Revision scopes the filtered view to its authenticated caller;
         // Cache-Control advertises the staleness window. Private: a shared cache must never
         // serve a caller-filtered registry response to another one.
-        var etag = $"W/\"{response.Revision}\"";
+        var etag = $"W/\"{response.Snapshot.Revision}\"";
         httpContext.Response.Headers.ETag = etag;
         httpContext.Response.Headers.CacheControl =
             cacheTtl is { } ttl
@@ -272,7 +283,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
         // ?strict — agents/gateways get a real failure signal when
         // the aggregate is partial; the full body is still included.
-        if (strict && response.IsPartial)
+        if (strict && response.Snapshot.Partial)
         {
             return Results.Json(
                 response,
@@ -280,7 +291,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 statusCode: StatusCodes.Status502BadGateway);
         }
 
-        if (Matches(httpContext, response.Revision))
+        if (Matches(httpContext, response.Snapshot.Revision))
         {
             return Results.StatusCode(StatusCodes.Status304NotModified);
         }
@@ -303,7 +314,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
     private static IResult ReaderNotAllowed() =>
         Results.Json(
-            new KaleidoErrorResponse([new KaleidoError(RegistryErrorCodes.ReaderNotAllowed, "Only Kaleido hosts read this (Kaleido:Registry:ReaderPolicy); read GET /registry instead, filtered for you.")]),
+            ControlError(RegistryErrorCodes.ReaderNotAllowed, "Only Kaleido hosts read this (Kaleido:Registry:ReaderPolicy); read GET /registry instead, filtered for you."),
             KaleidoJsonOptions.Options,
             statusCode: StatusCodes.Status403Forbidden);
 
@@ -319,13 +330,19 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 .Select(claim => claim.Value)
                 .Distinct(StringComparer.Ordinal)]);
 
+    private static RegistryErrorResponse ControlError(string code, string message) => new()
+    {
+        Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+        Errors = [new RegistryError { Code = code, Source = "registry", Message = message }],
+    };
+
     private static IResult Answer(RegistryAnswer answer) =>
         answer.Kind switch
         {
             RegistryAnswerKind.Leased => Results.Ok(answer.Lease),
             RegistryAnswerKind.Removed => Results.NoContent(),
             _ => Results.Json(
-                new KaleidoErrorResponse([new KaleidoError(answer.Code ?? RegistryErrorCodes.InvalidRegistration, answer.Message ?? string.Empty)]),
+                ControlError(answer.Code ?? RegistryErrorCodes.InvalidRegistration, answer.Message ?? string.Empty),
                 KaleidoJsonOptions.Options,
                 statusCode: answer.Kind switch
                 {

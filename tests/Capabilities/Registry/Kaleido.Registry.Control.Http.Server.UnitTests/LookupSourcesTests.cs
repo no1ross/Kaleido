@@ -1,34 +1,44 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Control.Http.Server.UnitTests;
 
 public sealed class LookupSourcesTests : Kaleido.UnitTests.SutFixture
 {
-    private static readonly QueryableRegistryItem Member = new() { ServiceName = "member", ServiceVersion = "1", Name = "MemberSource" };
-    private static readonly QueryableRegistryItem Chart = new() { ServiceName = "clinic", ServiceVersion = "1", Name = "ChartSource" };
+    private static readonly ServiceDefinition Member = Service("member", "1", "MemberSource");
+    private static readonly ServiceDefinition Chart = Service("clinic", "1", "ChartSource");
 
-    private static LookupSources CreateSut(IReadOnlyCollection<QueryableRegistryItem>? known = null) => new(known ?? [Member, Chart]);
+    private static ServiceDefinition Service(string name, string version, string queryable) => new()
+    {
+        Id = new ServiceReference { Name = name, Version = version },
+        Availability = new AvailabilityDefinition { Status = "available" },
+        Queryables = [new QueryableDefinition { Id = queryable }],
+    };
 
-    private static ProcessFieldLookup Lookup(string service, string source) =>
-        new() { ServiceName = service, ServiceVersion = "1", Source = source, Field = "Id", Group = source };
+    private static LookupSources CreateSut(IReadOnlyList<ServiceDefinition>? known = null) => new(known ?? [Member, Chart]);
+
+    private static LookupSourceDefinition Lookup(string service, string source, string version = "1") => new()
+    {
+        Service = new ServiceReference { Name = service, Version = version },
+        Queryable = source,
+        ValueField = "Id",
+        Group = source,
+    };
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Theory]
     [InlineData("MEMBER", "membersource", "member")]
     [InlineData("clinic", "ChartSource", "clinic")]
-    public async Task FindAsync_ResolvesTheSourceInTheCentralRegistry(string service, string name, string expected)
-    {
-        Assert.Equal(expected, (await CreateSut().FindAsync(Lookup(service, name), Cancel))?.ServiceName);
-    }
+    public async Task FindAsync_ResolvesTheSourceInTheCentralRegistry(string service, string name, string expected) =>
+        Assert.Equal(expected, (await CreateSut().FindAsync(Lookup(service, name), Cancel))?.Service.Name);
 
     [Fact]
     public async Task FindAsync_TwoVersionsOfOneService_OnlyMatchesThePinnedVersion()
     {
-        var sut = CreateSut([Member with { ServiceVersion = "2" }, Member]);
-        var lookup = Lookup("MEMBER", "membersource");
-
-        Assert.Equal("1", (await sut.FindAsync(lookup, Cancel))?.ServiceVersion);
-        Assert.Equal("2", (await sut.FindAsync(lookup with { ServiceVersion = "2" }, Cancel))?.ServiceVersion);
-        Assert.Null(await sut.FindAsync(lookup with { ServiceVersion = "3" }, Cancel));
+        var sut = CreateSut([Member with { Id = Member.Id with { Version = "2" } }, Member]);
+        Assert.Equal("1", (await sut.FindAsync(Lookup("MEMBER", "membersource"), Cancel))?.Service.Version);
+        Assert.Equal("2", (await sut.FindAsync(Lookup("MEMBER", "membersource", "2"), Cancel))?.Service.Version);
+        Assert.Null(await sut.FindAsync(Lookup("MEMBER", "membersource", "3"), Cancel));
     }
 
     [Fact]
@@ -44,7 +54,6 @@ public sealed class LookupSourcesTests : Kaleido.UnitTests.SutFixture
     {
         using var canceled = new CancellationTokenSource();
         await canceled.CancelAsync();
-
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateSut().FindAsync(Lookup("member", "MemberSource"), canceled.Token));
     }
 }

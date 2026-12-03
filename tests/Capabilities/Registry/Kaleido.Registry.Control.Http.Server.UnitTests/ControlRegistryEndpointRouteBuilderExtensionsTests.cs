@@ -1,6 +1,8 @@
 using System.Reflection;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Hosting.Http;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -110,19 +112,55 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
         Assert.Throws<ArgumentNullException>(() => ControlRegistryEndpointRouteBuilderExtensions.MapKaleidoControlRegistry(null!));
     }
 
+    [Fact]
+    public void RegistryResult_UsesSnapshotRevisionForWeakPrivateEtagAndNotModified()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.IfNoneMatch = "W/\"caller-revision\"";
+        var document = CreateDocument();
+
+        var result = context.RegistryResult(document, TimeSpan.FromSeconds(5));
+
+        Assert.Equal(StatusCodes.Status304NotModified, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal("W/\"caller-revision\"", context.Response.Headers.ETag);
+        Assert.Equal("private, max-age=5", context.Response.Headers.CacheControl);
+    }
+
+    [Fact]
+    public void RegistryResult_StrictPartialReturnsDocumentEvenWhenEtagMatches()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?strict");
+        context.Request.Headers.IfNoneMatch = "W/\"caller-revision\"";
+        var original = CreateDocument();
+        var document = original with { Snapshot = original.Snapshot with { Partial = true } };
+
+        var result = context.RegistryResult(document, TimeSpan.FromSeconds(5));
+
+        Assert.Equal(StatusCodes.Status502BadGateway, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Same(document, Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+    }
+
+    private static RegistryDocument CreateDocument() => new()
+    {
+        Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+        Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.UnixEpoch, Revision = "caller-revision" },
+        Diagnostics = new RegistryDiagnostics(),
+    };
+
     public static TheoryData<string, Type?, string> Descriptions() => new()
     {
-        { ControlRegistryEndpointNames.Register, typeof(RegistryInstanceRegistration), "200 RegistryLease, 400, 403, 415, 500" },
-        { ControlRegistryEndpointNames.Heartbeat, typeof(RegistryHeartbeat), "200 RegistryLease, 400, 403, 404, 415, 500" },
-        { ControlRegistryEndpointNames.Deregister, null, "204, 403, 404, 500" },
-        { ControlRegistryEndpointNames.Read, null, "200 KaleidoRegistry, 304, 500, 502 KaleidoRegistry" },
-        { ControlRegistryEndpointNames.Status, null, "200 KaleidoRegistryStatus, 304, 403, 500" },
-        { ControlRegistryEndpointNames.Availability, null, "200 KaleidoRegistryAvailability, 304, 403, 500" },
-        { ControlRegistryEndpointNames.Capabilities, null, "200 KaleidoRegistry, 304, 403, 500" },
+        { ControlRegistryEndpointNames.Register, typeof(RegistryRegistration), "200 RegistryLease, 400 RegistryErrorResponse, 403 RegistryErrorResponse, 415, 500" },
+        { ControlRegistryEndpointNames.Heartbeat, typeof(RegistryHeartbeat), "200 RegistryLease, 400 RegistryErrorResponse, 403 RegistryErrorResponse, 404 RegistryErrorResponse, 415, 500" },
+        { ControlRegistryEndpointNames.Deregister, null, "204, 403 RegistryErrorResponse, 404 RegistryErrorResponse, 500" },
+        { ControlRegistryEndpointNames.Read, null, "200 RegistryDocument, 304, 500, 502 RegistryDocument" },
+        { ControlRegistryEndpointNames.Status, null, "200 RegistryStatusDocument, 304, 403 RegistryErrorResponse, 500" },
+        { ControlRegistryEndpointNames.Availability, null, "200 RegistryAvailabilityDocument, 304, 403 RegistryErrorResponse, 500" },
+        { ControlRegistryEndpointNames.Capabilities, null, "200 RegistryDocument, 304, 403 RegistryErrorResponse, 500" },
     };
 
     // #553, #564: each endpoint is described for OpenAPI as the process endpoints are - tag, summary,
-    // description, what it accepts, and every answer: its success type, and each error a KaleidoErrorResponse.
+    // description, what it accepts, and every answer: V1 control failures and generic binding/exception errors.
     [Theory]
     [MemberData(nameof(Descriptions))]
     public void Map_DescribesEachEndpoint_WithEveryAnswer(string name, Type? accepts, string answers)
@@ -143,7 +181,10 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
             .Select(x => x.Type is null || x.Type == typeof(void) || x.Type == typeof(KaleidoErrorResponse) ? $"{x.StatusCode}" : $"{x.StatusCode} {x.Type.Name}");
         Assert.Equal(answers, string.Join(", ", produced));
         Assert.All(
-            endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>().Where(x => x.StatusCode is >= 400 and not 502),
+            endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>().Where(x => x.StatusCode is 400 or 403 or 404),
+            x => Assert.Equal(typeof(RegistryErrorResponse), x.Type));
+        Assert.All(
+            endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>().Where(x => x.StatusCode is 415 or 500),
             x => Assert.Equal(typeof(KaleidoErrorResponse), x.Type));
     }
 }
