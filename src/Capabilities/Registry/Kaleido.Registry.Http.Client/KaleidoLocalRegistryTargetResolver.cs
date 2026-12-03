@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Registry.Http.Client;
 
@@ -54,13 +55,10 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
             }
 
             var registry = cached.Registry;
-            var published = registry.Routes is { Count: 1 } routes ? routes.First() : null;
-            var transport = published?.Transports is { } transports ? selector.Select(transports, supportedTransports) : null;
-            if (published is null || !string.Equals(published.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(published.ServiceVersion, version, StringComparison.Ordinal)
-                || transport is null || !string.Equals(transport.GatewayRoute, "/", StringComparison.Ordinal)
-                || registry.Processes.Any(x => !string.Equals(x.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase) || !string.Equals(x.ServiceVersion, version, StringComparison.Ordinal))
-                || registry.Queryables.Any(x => !string.Equals(x.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase) || !string.Equals(x.ServiceVersion, version, StringComparison.Ordinal)))
+            var published = registry.Routing[0];
+            var transport = selector.Select(published.Transports, supportedTransports);
+            if (transport is null || (string.Equals(transport.Transport, "http", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(transport.Http?.BasePath, "/", StringComparison.Ordinal)))
             {
                 throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
                     $"The local registry for '{serviceName}' version '{version}' did not publish the expected service route.");
@@ -68,10 +66,9 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
 
             return new KaleidoRegistryTarget(registry, new RegistryServiceAvailability
             {
-                ServiceName = serviceName,
-                ServiceVersion = version,
-                Status = RegistryStatusNames.NotReported,
-                Transports = published.Transports,
+                Service = registry.Services[0].Id,
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+                Routing = registry.Routing,
             }, transport, origin);
         }
         finally
@@ -119,10 +116,10 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
                 $"The local registry for '{serviceName}' version '{version}' returned no document.", status);
         }
 
-        KaleidoRegistry registry;
+        RegistryDocument registry;
         try
         {
-            registry = await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, cancellationToken)
+            registry = await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, cancellationToken)
                 ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.EmptyResponse,
                     $"The local registry for '{serviceName}' version '{version}' returned no document.", status);
         }
@@ -136,20 +133,31 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
         return new CachedLocalRegistryDocument(registry, response.Headers.ETag?.ToString(), time.GetUtcNow());
     }
 
-    private static void ValidateDocument(KaleidoRegistry registry, string serviceName, string version, string status)
+    private static void ValidateDocument(RegistryDocument registry, string serviceName, string version, string status)
     {
-        if (registry.Processes is null || registry.Queryables is null || registry.Routes is null
-            || registry.Processes.Any(process => process?.InitialSteps is null
-                || process.InitialSteps.Any(step => step is null)
-                || process.Steps?.Any(step => step is null || step.Fields is null) == true)
-            || registry.Queryables.Any(queryable => queryable?.Views is null
+        if (registry.Contract is null || !string.Equals(registry.Contract.Name, RegistryContractNames.Registry, StringComparison.Ordinal)
+            || !string.Equals(registry.Contract.Version, RegistryContractNames.Version, StringComparison.Ordinal)
+            || registry.Snapshot is null || registry.Diagnostics is null
+            || registry.Services is not { Count: 1 } services || services[0]?.Id is not { } serviceId
+            || !string.Equals(serviceId.Name, serviceName, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(serviceId.Version, version, StringComparison.Ordinal)
+            || services[0].Availability is null || services[0].Processes is null || services[0].Queryables is null
+            || services[0].Processes.Any(process => process?.InitialSteps is null || process.Steps is null
+                || process.Bindings is null || process.InitialSteps.Any(step => step is null)
+                || process.Steps.Any(step => step is null || step.Inputs is null || step.Bindings is null))
+            || services[0].Queryables.Any(queryable => queryable?.Views is null
                 || queryable.Views.Any(view => view is null))
-            || registry.Routes.Any(route => route?.Transports is null
-                || route.Transports.Any(transport => transport is null || string.IsNullOrWhiteSpace(transport.Transport)
-                    || transport.GatewayRoute is null)))
+            || registry.Routing is not { Count: 1 } routes || routes[0]?.Service is not { } routeId
+            || !string.Equals(routeId.Name, serviceName, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(routeId.Version, version, StringComparison.Ordinal)
+            || routes[0].Transports?.Any(transport => transport is null
+                || string.IsNullOrWhiteSpace(transport.Transport)
+                || (transport.Http is not null && !string.Equals(transport.Http.BasePath, "/", StringComparison.Ordinal))
+                || (string.Equals(transport.Transport, "http", StringComparison.OrdinalIgnoreCase)
+                    && transport.Http is null)) != false)
         {
             throw new KaleidoRegistryClientException(RegistryClientErrorCodes.InvalidResponse,
-                $"The local registry for '{serviceName}' version '{version}' returned incomplete catalog entries.", status);
+                $"The local registry for '{serviceName}' version '{version}' returned an invalid V1 service route or catalog.", status);
         }
     }
 
@@ -180,4 +188,4 @@ internal sealed class KaleidoLocalRegistryCacheEntry
     internal CachedLocalRegistryDocument? Value { get; set; }
 }
 
-internal sealed record CachedLocalRegistryDocument(KaleidoRegistry Registry, string? ETag, DateTimeOffset CheckedAt);
+internal sealed record CachedLocalRegistryDocument(RegistryDocument Registry, string? ETag, DateTimeOffset CheckedAt);

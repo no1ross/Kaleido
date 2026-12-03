@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Registry.Http.Client;
 
@@ -15,18 +16,19 @@ internal sealed class KaleidoHttpRegistryClient(
 {
     internal const string ClientName = "kaleido-registry";
 
-    public Task<KaleidoRegistryDocument<KaleidoRegistry>> GetRegistryAsync(string? etag, CancellationToken cancellationToken) =>
-        ReadAsync<KaleidoRegistry>(ControlRegistryContractUrls.Registry, etag, forCaller: true, cancellationToken);
+    public Task<KaleidoRegistryDocument<RegistryDocument>> GetRegistryAsync(string? etag, CancellationToken cancellationToken) =>
+        ReadAsync<RegistryDocument>(ControlRegistryContractUrls.Registry, etag, forCaller: true, cancellationToken);
 
-    public Task<KaleidoRegistryDocument<KaleidoRegistry>> GetCapabilitiesAsync(string? etag, CancellationToken cancellationToken) =>
-        ReadAsync<KaleidoRegistry>(ControlRegistryContractUrls.Capabilities, etag, forCaller: false, cancellationToken);
+    public Task<KaleidoRegistryDocument<RegistryDocument>> GetCapabilitiesAsync(string? etag, CancellationToken cancellationToken) =>
+        ReadAsync<RegistryDocument>(ControlRegistryContractUrls.Capabilities, etag, forCaller: false, cancellationToken);
 
-    public Task<KaleidoRegistryDocument<KaleidoRegistryAvailability>> GetAvailabilityAsync(string? etag, CancellationToken cancellationToken) =>
-        ReadAsync<KaleidoRegistryAvailability>(ControlRegistryContractUrls.Availability, etag, forCaller: false, cancellationToken);
+    public Task<KaleidoRegistryDocument<RegistryAvailabilityDocument>> GetAvailabilityAsync(string? etag, CancellationToken cancellationToken) =>
+        ReadAsync<RegistryAvailabilityDocument>(ControlRegistryContractUrls.Availability, etag, forCaller: false, cancellationToken);
 
-    public async Task<RegistryLease> RegisterAsync(RegistryInstanceRegistration registration, CancellationToken cancellationToken)
+    public async Task<RegistryLease> RegisterAsync(RegistryRegistration registration, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
+        RequireSupportedContract(registration.Contract);
         using var request = Own(HttpMethod.Post, ControlRegistryContractUrls.Instances);
         request.Content = JsonContent.Create(registration, options: KaleidoJsonOptions.Options);
         using var response = await SendAsync(request, cancellationToken);
@@ -37,6 +39,7 @@ internal sealed class KaleidoHttpRegistryClient(
     public async Task<RegistryLease?> HeartbeatAsync(Guid instanceId, RegistryHeartbeat heartbeat, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(heartbeat);
+        RequireSupportedContract(heartbeat.Contract);
         using var request = Own(HttpMethod.Put, ControlRegistryContractUrls.Heartbeat(instanceId));
         request.Content = JsonContent.Create(heartbeat, options: KaleidoJsonOptions.Options);
         using var response = await SendAsync(request, cancellationToken);
@@ -71,13 +74,32 @@ internal sealed class KaleidoHttpRegistryClient(
         }
 
         using var response = await SendAsync(request, cancellationToken);
-        if (response.StatusCode == HttpStatusCode.NotModified && etag is not null)
+        if (response.StatusCode == HttpStatusCode.NotModified)
         {
-            return new(Value: null, ETag: response.Headers.ETag?.ToString() ?? etag, NotModified: true);
+            if (etag is null)
+            {
+                throw new KaleidoRegistryClientException(RegistryClientErrorCodes.InvalidResponse,
+                    "The central registry returned an unsolicited unchanged response.", "304");
+            }
+
+            return new(Value: null, ETag: etag, NotModified: true);
         }
 
         await RequireSuccessAsync(response, cancellationToken);
         return new(Value: await BodyAsync<T>(response, cancellationToken), ETag: response.Headers.ETag?.ToString(), NotModified: false);
+    }
+
+    private static bool SupportedContract(RegistryContractDescriptor? contract) =>
+        contract is not null
+        && string.Equals(contract.Name, RegistryContractNames.Registry, StringComparison.Ordinal)
+        && string.Equals(contract.Version, RegistryContractNames.Version, StringComparison.Ordinal);
+
+    private static void RequireSupportedContract(RegistryContractDescriptor? contract)
+    {
+        if (!SupportedContract(contract))
+        {
+            throw new ArgumentException("The Registry message must use the supported V1 contract.", nameof(contract));
+        }
     }
 
     private static HttpRequestMessage Own(HttpMethod method, string path)
@@ -126,9 +148,26 @@ internal sealed class KaleidoHttpRegistryClient(
 
         try
         {
-            return await response.Content.ReadFromJsonAsync<T>(KaleidoJsonOptions.Options, cancellationToken)
+            var value = await response.Content.ReadFromJsonAsync<T>(KaleidoJsonOptions.Options, cancellationToken)
                 ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.EmptyResponse,
                     "The central registry answered without a document.", status);
+            var contract = value switch
+            {
+                RegistryDocument document => document.Contract,
+                RegistryAvailabilityDocument document => document.Contract,
+                RegistryLease lease => lease.Contract,
+                _ => null,
+            };
+            if (!SupportedContract(contract)
+                || value is RegistryDocument { Snapshot: null } or RegistryDocument { Diagnostics: null }
+                || value is RegistryAvailabilityDocument { Snapshot: null } or RegistryAvailabilityDocument { AvailabilityIntervalMilliseconds: <= 0 }
+                || value is RegistryLease { HeartbeatIntervalMilliseconds: <= 0 })
+            {
+                throw new KaleidoRegistryClientException(RegistryClientErrorCodes.InvalidResponse,
+                    "The central registry answered with an invalid Registry contract or document.", status);
+            }
+
+            return value;
         }
         catch (JsonException exception)
         {
