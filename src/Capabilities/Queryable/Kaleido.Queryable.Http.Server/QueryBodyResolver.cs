@@ -1,4 +1,6 @@
 using System.Globalization;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Queryable.Registry;
 using System.Text.Json;
 
 namespace Kaleido.Queryable.Http.Server;
@@ -22,7 +24,9 @@ internal static class QueryBodyResolver
     /// </summary>
     internal static QueryBody? ToQueryBody(
         this QueryApiBody? apiBody,
-        IReadOnlyCollection<QueryableFieldDescriptor> fields)
+        IReadOnlyList<ValueDefinition> fields,
+        Type contextType,
+        IQueryableV1Definitions definitions)
     {
         if (apiBody is null)
         {
@@ -31,7 +35,7 @@ internal static class QueryBodyResolver
 
         return new QueryBody(
             SearchText: apiBody.SearchText,
-            Filter: ResolveFilterNode(apiBody.Filter, fields),
+            Filter: ResolveFilterNode(apiBody.Filter, fields, contextType, definitions),
             Sort: ResolveSort(apiBody.Sort),
             Page: ResolvePage(apiBody.Page));
     }
@@ -43,25 +47,28 @@ internal static class QueryBodyResolver
     // silently dropping part of the filter.
     private static QueryFilterNode? ResolveFilterNode(
         QueryApiFilterNode? node,
-        IReadOnlyCollection<QueryableFieldDescriptor> fields) =>
+        IReadOnlyList<ValueDefinition> fields,
+        Type contextType,
+        IQueryableV1Definitions definitions) =>
         node is null
             ? null
             : new QueryFilterNode(
-                node.Condition is null ? null : ResolveCondition(node.Condition, fields),
-                node.Group is null ? null : ResolveGroup(node.Group, fields));
+                node.Condition is null ? null : ResolveCondition(node.Condition, fields, contextType, definitions),
+                node.Group is null ? null : ResolveGroup(node.Group, fields, contextType, definitions));
 
     private static QueryFilterCondition ResolveCondition(
         QueryApiFilterCondition condition,
-        IReadOnlyCollection<QueryableFieldDescriptor> fields)
+        IReadOnlyList<ValueDefinition> fields,
+        Type contextType,
+        IQueryableV1Definitions definitions)
     {
         var @operator = ParseFilterOperator(condition.Operator);
 
         var field = fields.FirstOrDefault(
-            f => string.Equals(f.Name, condition.Field, StringComparison.OrdinalIgnoreCase));
+            f => string.Equals(f.Id, condition.Field, StringComparison.Ordinal));
 
-        var targetType = field is null
-            ? null
-            : Nullable.GetUnderlyingType(field.FieldType) ?? field.FieldType;
+        var propertyType = field is null ? null : definitions.Field(contextType, field.Id).PropertyType;
+        var targetType = propertyType is null ? null : Nullable.GetUnderlyingType(propertyType) ?? propertyType;
 
         var values =
             condition.Values?
@@ -78,11 +85,13 @@ internal static class QueryBodyResolver
 
     private static QueryFilterGroup ResolveGroup(
         QueryApiFilterGroup group,
-        IReadOnlyCollection<QueryableFieldDescriptor> fields) =>
+        IReadOnlyList<ValueDefinition> fields,
+        Type contextType,
+        IQueryableV1Definitions definitions) =>
         new(
             ParseLogicalOperator(group.Operator),
             group.Filters?
-                .Select(x => ResolveFilterNode(x, fields) ?? new QueryFilterNode(Condition: null, Group: null))
+                .Select(x => ResolveFilterNode(x, fields, contextType, definitions) ?? new QueryFilterNode(Condition: null, Group: null))
                 .ToArray()
             ?? []);
 

@@ -54,40 +54,9 @@ public sealed class KaleidoEndpointRouteBuilderExtensionsTests : SutFixture
         Assert.Empty(((IEndpointRouteBuilder)app).DataSources.SelectMany(x => x.Endpoints));
     }
 
-    [Fact]
-    public void MapCentralRegistry_WithoutAuthorityRegistration_FailsBeforeMapping()
-    {
-        using var app = WebApplication.CreateBuilder().Build();
-
-        var error = Assert.Throws<KaleidoConfigurationException>(app.MapKaleido().MapCentralRegistry);
-
-        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
-        Assert.Empty(((IEndpointRouteBuilder)app).DataSources.SelectMany(x => x.Endpoints));
-    }
-
-    [Fact]
-    public void ComposedServiceRoot_CannotAlsoMapTheCentralAuthority()
-    {
-        var host = WebApplication.CreateBuilder();
-        host.Services.AddKaleido(host.Configuration, new()
-        {
-            ServiceName = "member",
-            ServiceVersion = "2",
-            Assemblies = [typeof(KaleidoEndpointRouteBuilderExtensionsTests).Assembly],
-            TypeFilter = _ => false,
-        }).AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } });
-        using var app = host.Build();
-        var local = app.MapKaleido();
-
-        var failure = Assert.Throws<KaleidoConfigurationException>(local.MapCentralRegistry);
-
-        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
-    }
-
     [Theory]
     [InlineData(nameof(KaleidoEndpointRouteBuilderExtensions.MapProcess))]
     [InlineData(nameof(KaleidoEndpointRouteBuilderExtensions.MapQueryable))]
-    [InlineData(nameof(KaleidoEndpointRouteBuilderExtensions.MapCentralRegistry))]
     public void ExplicitMap_WhenBuilderIsNull_Throws(string methodName)
     {
         var method = Assert.IsAssignableFrom<MethodInfo>(typeof(KaleidoEndpointRouteBuilderExtensions)

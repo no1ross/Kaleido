@@ -14,7 +14,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Time.Testing;
 
-namespace Kaleido.Registry.Http.Server.FunctionalTests.Sqlite;
+namespace Kaleido.Registry.Control.Http.Server.FunctionalTests.Sqlite;
 
 public sealed class SqliteRegistryPersistenceFunctionalTests
 {

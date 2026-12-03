@@ -1,4 +1,4 @@
-namespace Kaleido.Registry.Http.Server.UnitTests;
+namespace Kaleido.Registry.Control.Http.Server.UnitTests;
 
 public sealed class HttpRegistryPublicationValidatorTests : SutFixture
 {

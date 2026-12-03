@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Hosting.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -6,13 +7,28 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Kaleido.Registry.Http.Server;
+namespace Kaleido.Registry.Control.Http.Server;
 
 /// <summary>
 /// Maps the control registry's endpoints (#553); the entry point is <see cref="MapKaleidoControlRegistry"/>.
 /// </summary>
 public static class ControlRegistryEndpointRouteBuilderExtensions
 {
+    /// <summary>Maps the central Registry authority endpoints, not a service's local catalog.</summary>
+    /// <param name="builder">The Kaleido HTTP composition root.</param>
+    /// <returns>The same root, ready for authority host conventions.</returns>
+    public static IKaleidoHttpEndpointBuilder MapCentralRegistry(this IKaleidoHttpEndpointBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var root = builder as KaleidoHttpEndpointBuilder
+            ?? throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                "Use MapKaleido() to create a Kaleido HTTP endpoint composition root.");
+        root.RequireAvailable("CentralRegistry");
+        root.Endpoints.MapKaleidoControlRegistry();
+        root.MarkMapped("CentralRegistry");
+        return builder;
+    }
+
     /// <summary>
     /// Maps the control registry: instances register (<c>POST /registry/instances</c>), heartbeat
     /// (<c>PUT /registry/instances/{instanceId}/heartbeat</c>) and deregister

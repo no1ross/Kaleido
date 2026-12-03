@@ -36,6 +36,9 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server.UnitTests" />
+		<!-- Central HTTP listener and its fixtures use the internal publication/source seams. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Server.UnitTests" />

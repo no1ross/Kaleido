@@ -61,7 +61,7 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [`Kaleido.Mcp`](./src/Mcp/Mcp/README.md) | caller-filtered MCP tools, forms, schemas and invocation | transport or client internals |
 | [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | Local V1 composition and validation | public data DTOs, authority, HTTP/gRPC |
 | [Registry.Server](./src/Capabilities/Registry/Kaleido.Registry.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Client/README.md) | authority state; explicit participation | transport, capability runtime |
-| [Registry.Http](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [Server](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | fixed URLs; HTTP listener/validator; direct and optional central clients | persistence, planning |
+| [Registry HTTP](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [local](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [control](./src/Capabilities/Registry/Kaleido.Registry.Control.Http.Server/README.md), [client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | URLs; local V1 read; retained control HTTP; clients | persistence |
 | [`Kaleido.Observability.OpenTelemetry`](./src/Observability/Observability.OpenTelemetry/README.md) | OpenTelemetry wiring | instrumentation emitted by core |
 | [`Kaleido.Provider.SQLite`](./src/Providers/Kaleido.Provider.SQLite/README.md) | reference Process/Eventing/Registry stores on SQLite | multi-node production guarantees |
 

@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace Kaleido.Registry.Http.Server;
+namespace Kaleido.Registry.Control.Http.Server;
 
 /// <summary>
 /// The central registry as the current caller may see it, in process: its full hydrated copy

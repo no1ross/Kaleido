@@ -17,7 +17,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Time.Testing;
 
-namespace Kaleido.Registry.Http.Server.FunctionalTests;
+namespace Kaleido.Registry.Control.Http.Server.FunctionalTests;
 
 public sealed class RegistryHttpServerFunctionalTests
 {

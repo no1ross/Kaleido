@@ -1,4 +1,4 @@
-namespace Kaleido.Registry.Http.Server;
+namespace Kaleido.Registry.Control.Http.Server;
 
 // The query sources a step's lookup may name (#524), found in the central registry's full copy.
 internal sealed class LookupSources(IReadOnlyCollection<QueryableRegistryItem> known)

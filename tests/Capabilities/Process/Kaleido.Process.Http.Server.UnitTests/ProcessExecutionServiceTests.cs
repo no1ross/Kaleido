@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Http;
 using Kaleido.Http.Server.Authorization;
 using Kaleido.Observability;
@@ -17,6 +18,7 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
 
     private ProcessExecutionService CreateSut(
         IProcessorStepRegistry? registry = null,
+        IProcessV1Definitions? definitions = null,
         IProcessorRuntime? processor = null,
         Guid? contextProcessId = null,
         IKaleidoAuthorizer? authorizer = null,
@@ -33,6 +35,7 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
         return new ProcessExecutionService(
             httpContextAccessor ?? new HttpContextAccessor { HttpContext = new DefaultHttpContext() },
             registry ?? Mock.Of<IProcessorStepRegistry>(),
+            definitions ?? Mock.Of<IProcessV1Definitions>(),
             processor ?? runtime.Object,
             new KaleidoServiceOptions { ServiceName = "test-processor", ServiceVersion = "1" },
             correlation.Object,
@@ -48,15 +51,15 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task TheResponses_DescribeTheCallerOnlyWhatTheFilterPermits()
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse()) with
+        var result = CreateProcessResult(StepName(registration), new TestResponse()) with
         {
             RequiredStep = "NextStep",
             RequiredInformationRequest = new InformationRequest { InformationRequestId = "questions" },
         };
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
-        var sut = CreateSut(CreateRegistry(registration), continuations: NothingPermitted());
+        var sut = CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), continuations: NothingPermitted());
 
-        var execute = await sut.ExecuteAsync(Request(registration.Metadata.Name), CancellationToken.None);
+        var execute = await sut.ExecuteAsync(Request(StepName(registration)), CancellationToken.None);
         var step = await sut.ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
         Assert.Equal(ProcessContinuationFilter.NotPermitted, execute.Notice);
@@ -73,7 +76,7 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task AfterAHandOff_TheResponsesOfferTheTargetsSteps_CheckedForTheCaller()
     {
         var registration = CreateRegistration();
-        var handOff = CreateProcessResult(registration.Metadata.Name, new TestResponse()) with
+        var handOff = CreateProcessResult(StepName(registration), new TestResponse()) with
         {
             TargetProcessorName = "radiology",
             TargetProcessorVersion = "2",
@@ -83,9 +86,9 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
         var filter = new Mock<IProcessContinuationFilter>();
         filter.Setup(x => x.FilterAsync(handOff.ProcessId, null, It.Is<IReadOnlyCollection<string>>(names => names.Single() == "ValidateMemberStep"), "radiology", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProcessContinuation(null, ["ValidateMemberStep"], null));
-        var sut = CreateSut(CreateRegistry(registration), continuations: filter.Object);
+        var sut = CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), continuations: filter.Object);
 
-        var execute = await sut.ExecuteAsync(Request(registration.Metadata.Name), CancellationToken.None);
+        var execute = await sut.ExecuteAsync(Request(StepName(registration)), CancellationToken.None);
         var step = await sut.ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
         Assert.Equal(["ValidateMemberStep"], execute.AvailableSteps);
@@ -103,9 +106,9 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task AfterAHandOff_TheNotice_IsTheTargetsUnlessTheCallerCheckSetsOne(bool callerCheckLeavesStepsOut)
     {
         var registration = CreateRegistration();
-        var handOff = CreateProcessResult(registration.Metadata.Name, new TestResponse()) with { TargetProcessorName = "radiology", TargetProcessorVersion = "2", Notice = TargetNotice };
+        var handOff = CreateProcessResult(StepName(registration), new TestResponse()) with { TargetProcessorName = "radiology", TargetProcessorVersion = "2", Notice = TargetNotice };
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(handOff);
-        var sut = CreateSut(CreateRegistry(registration), continuations: callerCheckLeavesStepsOut ? NothingPermitted() : PassThrough());
+        var sut = CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), continuations: callerCheckLeavesStepsOut ? NothingPermitted() : PassThrough());
 
         var result = await sut.ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
@@ -137,7 +140,7 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_FrameworkMessagesFollowTheProcessHttpOption_WithoutRemovingBusinessMessages(bool includeFrameworkMessages)
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse());
+        var result = CreateProcessResult(StepName(registration), new TestResponse());
         var diagnostic = new StepProcessingMessage { Type = MessageType.Warning, Code = "trace", Message = "Framework detail." };
         var business = new ProcessMessage { Type = MessageType.Information, Code = "accepted", Message = "Accepted." };
         result = result with
@@ -146,10 +149,10 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
         };
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
 
-        var response = await CreateSut(CreateRegistry(registration), options: new KaleidoProcessHttpOptions
+        var response = await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), options: new KaleidoProcessHttpOptions
         {
             IncludeFrameworkMessages = includeFrameworkMessages,
-        }).ExecuteAsync(Request(registration.Metadata.Name), TestContext.Current.CancellationToken);
+        }).ExecuteAsync(Request(StepName(registration)), TestContext.Current.CancellationToken);
 
         var step = Assert.Single(response.Steps);
         Assert.Equal(includeFrameworkMessages ? [diagnostic] : [], step.RuntimeMessages);
@@ -161,13 +164,13 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_ProcessRequest_EchoesTheProcessIdHeader_AndLogsAtDebug()
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse());
+        var result = CreateProcessResult(StepName(registration), new TestResponse());
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
         var http = new DefaultHttpContext();
         var logger = CreateLogger();
 
-        await CreateSut(CreateRegistry(registration), httpContextAccessor: new HttpContextAccessor { HttpContext = http }, logger: logger.Object)
-            .ExecuteAsync(Request(registration.Metadata.Name), CancellationToken.None);
+        await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), httpContextAccessor: new HttpContextAccessor { HttpContext = http }, logger: logger.Object)
+            .ExecuteAsync(Request(StepName(registration)), CancellationToken.None);
 
         Assert.Equal(result.ProcessId.ToString(), http.Response.Headers[KaleidoCorrelationHeaders.ProcessId].ToString());
         Assert.Equal(["Executing process for processor test-processor with 1 submitted step(s)."], DebugLogs(logger));
@@ -177,12 +180,12 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_Step_EchoesTheProcessIdHeader_AndLogsAtDebug()
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse());
+        var result = CreateProcessResult(StepName(registration), new TestResponse());
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
         var http = new DefaultHttpContext();
         var logger = CreateLogger();
 
-        await CreateSut(CreateRegistry(registration), httpContextAccessor: new HttpContextAccessor { HttpContext = http }, logger: logger.Object)
+        await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), httpContextAccessor: new HttpContextAccessor { HttpContext = http }, logger: logger.Object)
             .ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
         Assert.Equal(result.ProcessId.ToString(), http.Response.Headers[KaleidoCorrelationHeaders.ProcessId].ToString());
@@ -208,7 +211,7 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateProcessResult("Other-Step", new TestResponse()));
 
-        var exception = await Assert.ThrowsAsync<KaleidoFrameworkException>(() => CreateSut(CreateRegistry(registration))
+        var exception = await Assert.ThrowsAsync<KaleidoFrameworkException>(() => CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration))
             .ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None));
 
         Assert.Equal(ProcessorErrorCodes.MissingStepResult, exception.Code);
@@ -219,15 +222,15 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_Step_WhenTheStepAppearsMoreThanOnce_ReportsTheEntryThatRan()
     {
         var registration = CreateRegistration();
-        var completed = CreateProcessResult(registration.Metadata.Name, new TestResponse()).Steps.Single();
+        var completed = CreateProcessResult(StepName(registration), new TestResponse()).Steps.Single();
         var pending = completed with { ExecutionStatus = StepExecutionStatus.Pending, Response = null };
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse()) with
+        var result = CreateProcessResult(StepName(registration), new TestResponse()) with
         {
             Steps = [pending, completed with { StepName = "test-step" }, pending],
         };
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
 
-        var response = await CreateSut(CreateRegistry(registration))
+        var response = await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration))
             .ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
         Assert.Equal(result.ProcessId, response.ProcessId);
@@ -252,19 +255,19 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_ProcessRequest_MapsRequestAndReturnsResponse()
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse());
+        var result = CreateProcessResult(StepName(registration), new TestResponse());
         ProcessRequest? captured = null;
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()))
             .Callback<ProcessRequest, CancellationToken>((request, _) => captured = request)
             .ReturnsAsync(result);
         var processId = Guid.NewGuid();
 
-        var response = await CreateSut(CreateRegistry(registration), contextProcessId: processId)
-            .ExecuteAsync(Request(registration.Metadata.Name, new { value = "abc" }), CancellationToken.None);
+        var response = await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), contextProcessId: processId)
+            .ExecuteAsync(Request(StepName(registration), new { value = "abc" }), CancellationToken.None);
 
         Assert.NotNull(captured);
         Assert.Equal(processId, captured.ProcessId);
-        Assert.True(captured.Processor.Steps.ContainsKey(registration.Metadata.Name));
+        Assert.True(captured.Processor.Steps.ContainsKey(StepName(registration)));
         Assert.Equal(result.ProcessId, response.ProcessId);
         Assert.Equal(result.Steps.Select(x => x.StepName), response.Steps.Select(x => x.StepName));
     }
@@ -273,17 +276,17 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_TypedStep_UsesRegistrationNameAndReturnsTypedResponse()
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse());
+        var result = CreateProcessResult(StepName(registration), new TestResponse());
         ProcessRequest? captured = null;
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()))
             .Callback<ProcessRequest, CancellationToken>((request, _) => captured = request)
             .ReturnsAsync(result);
 
-        var response = await CreateSut(CreateRegistry(registration), contextProcessId: Guid.NewGuid())
+        var response = await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), contextProcessId: Guid.NewGuid())
             .ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
         Assert.NotNull(captured);
-        Assert.True(captured.Processor.Steps.ContainsKey(registration.Metadata.Name));
+        Assert.True(captured.Processor.Steps.ContainsKey(StepName(registration)));
         Assert.Equal(result.ProcessId, response.ProcessId);
         Assert.Equal(result.Steps.Select(x => x.StepName), response.Steps.Select(x => x.StepName));
         Assert.IsType<TestResponse>(Assert.Single(response.Steps).Response);
@@ -293,15 +296,15 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     public async Task ExecuteAsync_UntypedStep_UsesRegistrationNameAndReturnsResponse()
     {
         var registration = CreateRegistration();
-        var result = CreateProcessResult(registration.Metadata.Name, new TestResponse());
+        var result = CreateProcessResult(StepName(registration), new TestResponse());
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
 
-        var response = await CreateSut(CreateRegistry(registration))
+        var response = await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration))
             .ExecuteStepAsync(new ExecuteStepRequest<TestStep> { ProcessStep = new TestStep() }, CancellationToken.None);
 
         Assert.Equal(result.ProcessId, response.ProcessId);
         Assert.Equal(result.Steps.Select(x => x.StepName), response.Steps.Select(x => x.StepName));
-        Assert.Equal(registration.Metadata.Name, Assert.Single(response.Steps).StepName);
+        Assert.Equal(StepName(registration), Assert.Single(response.Steps).StepName);
     }
 
     [Fact]
@@ -309,11 +312,39 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     {
         var registration = CreateRegistration();
         var authorizer = new Mock<IKaleidoAuthorizer>();
-        authorizer.Setup(x => x.AuthorizeAsync(It.IsAny<AuthorizationMetadata?>(), registration.Metadata.Name, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new KaleidoAuthorizationException(registration.Metadata.Name, callerIsAuthenticated: true));
+        authorizer.Setup(x => x.AuthorizeAsync(It.IsAny<AuthorizationMetadata?>(), StepName(registration), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new KaleidoAuthorizationException(StepName(registration), callerIsAuthenticated: true));
 
-        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut(CreateRegistry(registration), authorizer: authorizer.Object)
-            .ExecuteAsync(Request(registration.Metadata.Name), CancellationToken.None));
+        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), authorizer: authorizer.Object)
+            .ExecuteAsync(Request(StepName(registration)), CancellationToken.None));
+        runtime.Verify(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AuthorizesFromV1AccessBeforeRunning()
+    {
+        var registration = CreateRegistration();
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Find(StepName(registration))).Returns(new StepDefinition
+        {
+            Id = StepName(registration),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            Availability = new StepAvailabilityDefinition(),
+            Access = new AccessDefinition
+            {
+                Mode = "restricted",
+                Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = ["clerk"] }],
+            },
+        });
+        var authorizer = new Mock<IKaleidoAuthorizer>();
+        authorizer.Setup(x => x.AuthorizeAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new KaleidoAuthorizationException(StepName(registration), callerIsAuthenticated: true));
+
+        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut(CreateRegistry(registration), definitions: definitions.Object,
+            authorizer: authorizer.Object).ExecuteAsync(Request(StepName(registration)), CancellationToken.None));
+
+        authorizer.Verify(x => x.AuthorizeAsync(It.Is<AuthorizationMetadata>(rule => rule.Roles.Contains("clerk")),
+            StepName(registration), It.IsAny<CancellationToken>()), Times.Once);
         runtime.Verify(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -341,17 +372,17 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     {
         var registration = CreateRegistration();
         var authorizer = new Mock<IKaleidoAuthorizer>();
-        authorizer.Setup(x => x.AuthorizeAsync(It.IsAny<AuthorizationMetadata?>(), registration.Metadata.Name, It.IsAny<CancellationToken>()))
+        authorizer.Setup(x => x.AuthorizeAsync(It.IsAny<AuthorizationMetadata?>(), StepName(registration), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         authorizer.Setup(x => x.AuthorizeAsync(It.IsAny<AuthorizationMetadata?>(), "Denied", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new KaleidoAuthorizationException("Denied", callerIsAuthenticated: false));
         var request = new ExecuteProcessRequest
         {
-            Steps = [new ProcessStepRequest { StepName = registration.Metadata.Name, Request = JsonSerializer.SerializeToElement(new { }) },
+            Steps = [new ProcessStepRequest { StepName = StepName(registration), Request = JsonSerializer.SerializeToElement(new { }) },
                 new ProcessStepRequest { StepName = "Denied", Request = JsonSerializer.SerializeToElement(new { }) }],
         };
 
-        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut(CreateRegistry(registration), authorizer: authorizer.Object)
+        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration), authorizer: authorizer.Object)
             .ExecuteAsync(request, CancellationToken.None));
         runtime.Verify(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -373,14 +404,14 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     [Fact]
     public async Task ExecuteAsync_BuildsEachStepAsItsStepType_BeforeTheRuntime()
     {
-        var registration = CreateRegistration(typeof(TypedInputStep), nameof(TypedInputStep));
+        var registration = CreateRegistration(typeof(TypedInputStep));
         ProcessRequest? captured = null;
         runtime.Setup(x => x.ExecuteAsync(It.IsAny<ProcessRequest>(), It.IsAny<CancellationToken>()))
             .Callback<ProcessRequest, CancellationToken>((request, _) => captured = request)
             .ReturnsAsync(CreateProcessResult(nameof(TypedInputStep), new TestResponse()));
         var itemId = Guid.NewGuid();
 
-        await CreateSut(CreateRegistry(registration)).ExecuteAsync(Request("typedinputstep", new { itemId }), TestContext.Current.CancellationToken);
+        await CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration)).ExecuteAsync(Request("typedinputstep", new { itemId }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(captured);
         var step = Assert.IsType<TypedInputStep>(captured.Processor.Steps[nameof(TypedInputStep)]);
@@ -393,10 +424,10 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
         var registration = CreateRegistration();
         var request = new ExecuteProcessRequest
         {
-            Steps = [new ProcessStepRequest { StepName = registration.Metadata.Name, Request = default }],
+            Steps = [new ProcessStepRequest { StepName = StepName(registration), Request = default }],
         };
 
-        var error = await Assert.ThrowsAsync<BadHttpRequestException>(() => CreateSut(CreateRegistry(registration))
+        var error = await Assert.ThrowsAsync<BadHttpRequestException>(() => CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration))
             .ExecuteAsync(request, TestContext.Current.CancellationToken));
 
         Assert.Equal(StatusCodes.Status400BadRequest, error.StatusCode);
@@ -410,10 +441,10 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     [InlineData("null", "no input")]
     public async Task ExecuteAsync_AStepThatCannotBeBuilt_IsRejected_NamingTheStep_AndNothingRuns(string input, string named)
     {
-        var registration = CreateRegistration(typeof(TypedInputStep), nameof(TypedInputStep));
+        var registration = CreateRegistration(typeof(TypedInputStep));
         using var json = JsonDocument.Parse(input);
 
-        var exception = await Assert.ThrowsAsync<BadHttpRequestException>(() => CreateSut(CreateRegistry(registration))
+        var exception = await Assert.ThrowsAsync<BadHttpRequestException>(() => CreateSut(CreateRegistry(registration), definitions: CreateDefinitions(registration))
             .ExecuteAsync(new ExecuteProcessRequest { Steps = [new ProcessStepRequest { StepName = nameof(TypedInputStep), Request = json.RootElement.Clone() }] },
                 TestContext.Current.CancellationToken));
 
@@ -459,16 +490,31 @@ public sealed class ProcessExecutionServiceTests : Kaleido.UnitTests.SutFixture
     private static IProcessorStepRegistry CreateRegistry(ProcessStepRegistration registration)
     {
         var registry = new Mock<IProcessorStepRegistry>();
-        registry.Setup(x => x.GetRegistration(registration.StepType)).Returns(registration);
-        registry.Setup(x => x.GetRegistration(registration.Metadata.Name)).Returns(registration);
-        registry.Setup(x => x.Find(It.Is<string>(name => string.Equals(name, registration.Metadata.Name, StringComparison.OrdinalIgnoreCase)))).Returns(registration);
+        registry.Setup(x => x.Find(It.Is<string>(name => string.Equals(name, StepName(registration), StringComparison.OrdinalIgnoreCase)))).Returns(registration);
         return registry.Object;
     }
 
-    private static ProcessStepRegistration CreateRegistration(Type? stepType = null, string name = "Test-Step") =>
-        new(stepType ?? typeof(TestStep), typeof(TestResponse), typeof(TestStepHandler), [], [], [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = name, Description = "Test step", DisplayName = "Test Step" });
+    private static IProcessV1Definitions CreateDefinitions(ProcessStepRegistration registration)
+    {
+        var step = new StepDefinition
+        {
+            Id = StepName(registration),
+            DisplayName = "Test Step",
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            Availability = new StepAvailabilityDefinition(),
+            Access = new AccessDefinition { Mode = "unspecified" },
+        };
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Step(registration.StepType)).Returns(step);
+        definitions.Setup(x => x.Find(It.Is<string>(name => string.Equals(name, step.Id, StringComparison.OrdinalIgnoreCase)))).Returns(step);
+        return definitions.Object;
+    }
+
+    private static string StepName(ProcessStepRegistration registration) =>
+        registration.StepType == typeof(TypedInputStep) ? nameof(TypedInputStep) : "Test-Step";
+
+    private static ProcessStepRegistration CreateRegistration(Type? stepType = null) =>
+        new(stepType ?? typeof(TestStep), typeof(TestResponse), typeof(TestStepHandler));
 
     public sealed record TestStep : IProcessStep;
     public sealed record TestResponse;

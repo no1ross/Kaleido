@@ -1,9 +1,11 @@
+using System.Reflection;
+using Kaleido.Hosting.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Kaleido.Registry.Http.Server.UnitTests;
+namespace Kaleido.Registry.Control.Http.Server.UnitTests;
 
 // Mapping the control registry; what each endpoint answers is the functional tests' (ControlRegistryTests).
 public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
@@ -26,6 +28,47 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
         }
 
         return builder.Build();
+    }
+
+    [Fact]
+    public void MapCentralRegistry_WithoutAuthorityRegistration_FailsBeforeMapping()
+    {
+        using var app = WebApplication.CreateBuilder().Build();
+
+        var error = Assert.Throws<KaleidoConfigurationException>(app.MapKaleido().MapCentralRegistry);
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
+        Assert.Empty(((IEndpointRouteBuilder)app).DataSources.SelectMany(x => x.Endpoints));
+    }
+
+    [Fact]
+    public void ComposedServiceRoot_CannotAlsoMapTheCentralAuthority()
+    {
+        var host = WebApplication.CreateBuilder();
+        host.Services.AddKaleido(host.Configuration, new()
+        {
+            ServiceName = "member",
+            ServiceVersion = "2",
+            Assemblies = [typeof(ControlRegistryEndpointRouteBuilderExtensionsTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddHttpHosting(new() { Server = new() { AuthorizationMode = Kaleido.Server.KaleidoAuthorizationMode.None } });
+        using var app = host.Build();
+        var local = app.MapKaleido();
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(local.MapCentralRegistry);
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+    }
+
+    [Fact]
+    public void MapCentralRegistry_WhenBuilderIsNull_Throws()
+    {
+        var method = Assert.IsAssignableFrom<MethodInfo>(typeof(ControlRegistryEndpointRouteBuilderExtensions)
+            .GetMethod(nameof(ControlRegistryEndpointRouteBuilderExtensions.MapCentralRegistry), [typeof(IKaleidoHttpEndpointBuilder)]));
+
+        var error = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [null]));
+
+        Assert.IsType<ArgumentNullException>(error.InnerException);
     }
 
     [Fact]

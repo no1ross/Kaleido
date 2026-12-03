@@ -80,5 +80,7 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server.UnitTests" />
+		<!-- Central Registry HTTP fixtures exercise internal foundation seams. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server.UnitTests" />
 	</ItemGroup>
 </Project>

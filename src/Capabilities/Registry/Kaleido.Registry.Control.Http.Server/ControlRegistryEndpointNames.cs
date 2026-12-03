@@ -1,4 +1,4 @@
-namespace Kaleido.Registry.Http.Server;
+namespace Kaleido.Registry.Control.Http.Server;
 
 internal static class ControlRegistryEndpointNames
 {

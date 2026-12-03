@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Kaleido.Registry.Http.Server.UnitTests;
+namespace Kaleido.Registry.Control.Http.Server.UnitTests;
 
 public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
 {

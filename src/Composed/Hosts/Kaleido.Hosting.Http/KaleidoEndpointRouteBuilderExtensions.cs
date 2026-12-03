@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Hosting.Http;
 
-/// <summary>Explicit HTTP endpoint composition over the capability and central Registry owners.</summary>
+/// <summary>Explicit HTTP endpoint composition over local capability owners.</summary>
 public static partial class KaleidoEndpointRouteBuilderExtensions
 {
     /// <summary>Creates a root for explicitly selected endpoints, or maps the installed service's HTTP capabilities and local registry after AddHttpHosting.</summary>
@@ -64,19 +64,6 @@ public static partial class KaleidoEndpointRouteBuilderExtensions
         ValidateLocalAuthorization(root);
         root.Endpoints.MapQueryable();
         root.MarkMapped("Queryable");
-        return builder;
-    }
-
-    /// <summary>Maps the central Registry authority endpoints, not a service's local catalog.</summary>
-    /// <param name="builder">The Kaleido HTTP composition root.</param>
-    /// <returns>The same root, ready for authority host conventions.</returns>
-    public static IKaleidoHttpEndpointBuilder MapCentralRegistry(this IKaleidoHttpEndpointBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        var root = RequireRoot(builder);
-        root.RequireAvailable("CentralRegistry");
-        root.Endpoints.MapKaleidoControlRegistry();
-        root.MarkMapped("CentralRegistry");
         return builder;
     }
 

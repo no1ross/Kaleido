@@ -6,6 +6,8 @@
 	<ItemGroup>
 		<!-- Only the Registry HTTP listener and fixed-endpoint HTTP client consume this internal route contract. -->
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server" />
+		<!-- The central listener uses the internal fixed route contract. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Client" />
 	</ItemGroup>
 </Project>

@@ -1,0 +1,7 @@
+# Kaleido.Registry.Control.Http.Server
+
+This project holds the central Registry authority's ASP.NET HTTP listener, publication validator and caller-filtered aggregate. It was separated from the service-local [`Kaleido.Registry.Http.Server`](../Kaleido.Registry.Http.Server/README.md) so peer-to-peer services can build, run and sample their local V1 Registry without referencing the authority. The control source and its unit/functional tests remain in this repository for eventual extraction to a separate central Registry repository.
+
+A dedicated authority host calls `AddCentralRegistryHttpHosting(serverOptions?, httpOptions?, registryOptions?)`, chooses its Registry store separately, and maps `app.MapKaleido().MapCentralRegistry()`. These central-only composition hooks live here; the mapping hook reuses the `Kaleido.Hosting.Http` endpoint root and its duplicate/mixed-route checks without making local hosting depend on the authority. It does not automatically install Process/Queryable capabilities or start a Registry participant.
+
+The control implementation still refers to the retired preview Registry DTOs and is not a working V1 authority. Do not add it to a peer-to-peer host or treat its old API as a compatibility contract. Its V1 migration, control store placement, lease/status behavior and central publication require a separate owner decision and gate; moving the source did not migrate or validate it. The local listener's passing gates say nothing about this project.

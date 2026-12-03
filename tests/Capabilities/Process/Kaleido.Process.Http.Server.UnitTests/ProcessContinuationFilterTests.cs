@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Registry;
 using Kaleido.Http.Server.Authorization;
 using Kaleido.Process.Registry;
@@ -12,32 +13,41 @@ public sealed class ProcessContinuationFilterTests : Kaleido.UnitTests.SutFixtur
     private static readonly AuthorizationMetadata Clerks = new(null, ["clerk"]);
     private static readonly AuthorizationMetadata Admins = new(null, ["admin"]);
 
-    private readonly Mock<IProcessorStepRegistry> registry = new();
-    private readonly Dictionary<string, ProcessStepRegistration> steps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Mock<IProcessV1Definitions> definitions = new();
+    private readonly Dictionary<string, StepDefinition> steps = new(StringComparer.OrdinalIgnoreCase);
     private readonly Mock<IKaleidoAuthorizer> authorizer = new();
     private readonly Mock<ILogger<ProcessContinuationFilter>> logger = new();
 
     public ProcessContinuationFilterTests()
     {
-        registry.Setup(x => x.Find(It.IsAny<string>()))
+        definitions.Setup(x => x.Find(It.IsAny<string>()))
             .Returns((string name) => steps.GetValueOrDefault(name));
         // The caller is a clerk.
         authorizer.Setup(x => x.IsEnforced).Returns(true);
         authorizer.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((AuthorizationMetadata? authorization, CancellationToken _) => authorization == Clerks);
+            .ReturnsAsync((AuthorizationMetadata? authorization, CancellationToken _) => authorization?.Roles.SequenceEqual(Clerks.Roles) == true);
         authorizer.Setup(x => x.FilterAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<Func<string, AuthorizationMetadata?>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IEnumerable<string> items, Func<string, AuthorizationMetadata?> rule, CancellationToken _) =>
-                (IReadOnlyList<string>)items.Where(name => rule(name) == Clerks).ToArray());
+                (IReadOnlyList<string>)items.Where(name => rule(name)?.Roles.SequenceEqual(Clerks.Roles) == true).ToArray());
         logger.Setup(x => x.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
     }
 
-    private ProcessContinuationFilter CreateSut() => new(registry.Object, authorizer.Object, logger.Object);
+    private ProcessContinuationFilter CreateSut() => new(definitions.Object,
+        new KaleidoServiceOptions { ServiceName = "test-processor" }, authorizer.Object, logger.Object);
 
     private string Step(string name, AuthorizationMetadata rule)
     {
-        steps[name] = new ProcessStepRegistration(typeof(object), null, typeof(object), [], [], [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = name, Description = name, DisplayName = name, Authorization = rule });
+        steps[name] = new StepDefinition
+        {
+            Id = name,
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            Availability = new StepAvailabilityDefinition(),
+            Access = new AccessDefinition
+            {
+                Mode = "restricted",
+                Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = rule.Roles }],
+            },
+        };
         return name;
     }
 

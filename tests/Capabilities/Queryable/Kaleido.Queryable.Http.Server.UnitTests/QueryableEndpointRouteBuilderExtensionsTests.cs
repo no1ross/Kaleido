@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
 using Kaleido.Exceptions;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Registry;
 using Kaleido.UnitTests;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -17,16 +19,14 @@ public sealed class QueryableEndpointRouteBuilderExtensionsTests
 {
     private static readonly AuthorizationMetadata Radiology = new(null, ["radiology"]);
 
-    private static readonly IReadOnlyCollection<QueryableFieldDescriptor> Fields =
+    private static readonly IReadOnlyList<ValueDefinition> Fields =
     [
-        new QueryableFieldDescriptor
+        new ValueDefinition
         {
-            Name = "Id",
-            FieldType = typeof(int),
-            DataType = new DataTypeDescriptor("integer"),
-            IsFilterable = true,
-            FilterOperators = [FilterOperator.Equals]
-        }
+            Id = "id",
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = new ValueSchema { Type = "integer" },
+        },
     ];
 
     private readonly Mock<IQueryableService> queryable = new();
@@ -184,6 +184,63 @@ public sealed class QueryableEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
+    public void MapQueryable_RestrictedV1Access_MapsRolesAndFirstPartyPolicyTogether()
+    {
+        var access = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements =
+            [
+                new AccessRequirement { Type = "role", Match = "any", Values = ["radiology", "admin"] },
+                new AccessRequirement { Type = "policy-reference", Match = "all", Namespace = "kaleido", Values = ["can-query"] },
+            ],
+        };
+        var endpoints = CreateEndpoints(mode: KaleidoAuthorizationMode.ZeroTrust, sourceAccess: access);
+
+        endpoints.MapQueryable();
+
+        var endpoint = FindEndpoint(endpoints, QueryableEndpointNames.QuerySourceEndpointName("test-context"))!;
+        var metadata = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
+        Assert.Contains(metadata, x => x.Policy == "can-query");
+        Assert.Contains(endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>(), x =>
+            x.Requirements.OfType<Microsoft.AspNetCore.Authorization.Infrastructure.RolesAuthorizationRequirement>()
+                .Any(role => role.AllowedRoles.SequenceEqual(["radiology", "admin"])));
+    }
+
+    [Theory]
+    [InlineData("authenticated", "role", "any", "kaleido")]
+    [InlineData("restricted", "role", "all", "kaleido")]
+    [InlineData("restricted", "policy-reference", "all", "other-service")]
+    [InlineData("restricted", "unknown", "any", "kaleido")]
+    public void MapQueryable_UnsupportedV1Access_FailsClosed(string mode, string type, string match, string policyNamespace)
+    {
+        var access = new AccessDefinition
+        {
+            Mode = mode,
+            Requirements = [new AccessRequirement { Type = type, Match = match, Namespace = policyNamespace, Values = ["a"] }],
+        };
+        var endpoints = CreateEndpoints(sourceAccess: access);
+
+        var error = Assert.Throws<KaleidoConfigurationException>(endpoints.MapQueryable);
+
+        Assert.Equal(QueryableErrorCodes.InvalidRegistration, error.Code);
+    }
+
+    [Fact]
+    public void MapQueryable_UnsupportedViewAccess_FailsClosed()
+    {
+        var access = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements = [new AccessRequirement { Type = "policy-reference", Namespace = "kaleido", Match = "all", Values = ["a", "b"] }],
+        };
+        var endpoints = CreateEndpoints(viewAccess: access);
+
+        Assert.Equal(QueryableErrorCodes.InvalidRegistration,
+            Assert.Throws<KaleidoConfigurationException>(endpoints.MapQueryable).Code);
+    }
+
+    [Fact]
     public async Task SourceEndpoint_QueriesTheSourceWithTheResolvedBody_AndAnswersOk()
     {
         queryable
@@ -298,14 +355,19 @@ public sealed class QueryableEndpointRouteBuilderExtensionsTests
         AuthorizationMetadata? viewAuthorization = null,
         string? sourceDisplayName = "Test Context",
         Mock<ILogger>? startupLogger = null,
-        IKaleidoExceptionHandler? exceptionHandler = null)
+        IKaleidoExceptionHandler? exceptionHandler = null,
+        AccessDefinition? sourceAccess = null,
+        AccessDefinition? viewAccess = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddRouting();
         builder.Services.AddSingleton(new KaleidoHttpServerOptions());
 
         builder.Services.AddSingleton(queryable.Object);
-        builder.Services.AddSingleton<IQueryableRegistry>(CreateQueryableRegistry(sourceAuthorization, viewAuthorization, sourceDisplayName));
+        var (sources, views, definitions) = CreateQueryableRegistry(sourceAuthorization, viewAuthorization, sourceDisplayName, sourceAccess, viewAccess);
+        builder.Services.AddSingleton(sources);
+        builder.Services.AddSingleton(views);
+        builder.Services.AddSingleton(definitions);
         builder.Services.AddSingleton(new KaleidoServiceOptions { ServiceName = serviceName, ServiceVersion = "1" });
         builder.Services.AddSingleton(new KaleidoServerOptions { AuthorizationMode = mode });
 
@@ -324,44 +386,54 @@ public sealed class QueryableEndpointRouteBuilderExtensionsTests
         return builder.Build();
     }
 
-    private static IQueryableRegistry CreateQueryableRegistry(
+    private static (IQuerySourceRegistry Sources, IQueryViewRegistry Views, IQueryableV1Definitions Definitions) CreateQueryableRegistry(
         AuthorizationMetadata? sourceAuthorization,
         AuthorizationMetadata? viewAuthorization,
-        string? sourceDisplayName)
+        string? sourceDisplayName,
+        AccessDefinition? sourceAccess,
+        AccessDefinition? viewAccess)
     {
-        var registry = new Mock<IQueryableRegistry>();
-        registry.Setup(x => x.Registrations).Returns([
-            new QueryableSourceRegistryItem
-            {
-                SourceType = typeof(TestSource),
-                QueryContextType = typeof(TestContext),
-                ResultType = typeof(TestContext),
-                ParametersType = typeof(EmptyQueryViewParameters),
-                Name = "Test-Context",
-                Description = "Test Context",
-                DisplayName = sourceDisplayName,
-                Source = "Unit Test",
-                Fields = Fields,
-                Authorization = sourceAuthorization ?? AuthorizationMetadata.Unspecified,
-                Views = [
-                    new QueryableViewRegistryItem
-                    {
-                        QueryViewType = typeof(TestView),
-                        ViewType = typeof(TestViewContract),
-                        ViewParametersType = typeof(EmptyQueryViewParameters),
-                        Name = "Test-View",
-                        Description = "Test View",
-                        DisplayName = "Test View",
-                        Authorization = viewAuthorization ?? AuthorizationMetadata.Unspecified
-                    }
-                ]
-            }
+        var sources = new Mock<IQuerySourceRegistry>();
+        sources.Setup(x => x.Registrations).Returns([
+            new QuerySourceRegistration(typeof(TestSource), typeof(TestContext), typeof(TestContext),
+                typeof(EmptyQueryViewParameters), QuerySourceKind.Local),
         ]);
-        return registry.Object;
+        var views = new Mock<IQueryViewRegistry>();
+        views.Setup(x => x.Registrations).Returns([
+            new QueryViewRegistration(typeof(TestView), typeof(TestViewContract),
+                typeof(EmptyQueryViewParameters), typeof(TestSource), typeof(TestContext)),
+        ]);
+        var definitions = new Mock<IQueryableV1Definitions>();
+        definitions.Setup(x => x.Source(typeof(TestSource))).Returns(new QueryableDefinition
+        {
+            Id = "Test-Context",
+            DisplayName = sourceDisplayName,
+            Fields = Fields,
+            Access = sourceAccess ?? Access(sourceAuthorization),
+        });
+        definitions.Setup(x => x.View(typeof(TestView))).Returns(new QueryableViewDefinition
+        {
+            Id = "Test-View",
+            DisplayName = "Test View",
+            Access = viewAccess ?? Access(viewAuthorization),
+            Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "object" } },
+        });
+        definitions.Setup(x => x.Field(typeof(TestContext), "id")).Returns(typeof(TestContext).GetProperty(nameof(TestContext.Id))!);
+        return (sources.Object, views.Object, definitions.Object);
     }
+
+    private static AccessDefinition Access(AuthorizationMetadata? authorization) => new()
+    {
+        Mode = authorization is { AllowAnonymous: true } ? "anonymous" :
+            authorization is { Roles.Count: > 0 } ? "restricted" : "unspecified",
+        Requirements = authorization is { Roles.Count: > 0 } rule
+            ? [new AccessRequirement { Type = "role", Match = "any", Values = rule.Roles }]
+            : [],
+    };
 
     public sealed class TestContext
     {
+        public int Id { get; init; }
     }
 
     public sealed class TestView

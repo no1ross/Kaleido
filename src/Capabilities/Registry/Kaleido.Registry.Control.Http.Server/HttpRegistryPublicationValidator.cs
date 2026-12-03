@@ -1,4 +1,4 @@
-namespace Kaleido.Registry.Http.Server;
+namespace Kaleido.Registry.Control.Http.Server;
 
 internal sealed class HttpRegistryPublicationValidator : IRegistryTransportPublicationValidator
 {

@@ -1,12 +1,11 @@
 using Kaleido.Eventing;
 using Kaleido.Process.Http;
 using Kaleido.Queryable.Http;
-using Kaleido.Registry.Server;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Hosting.Http;
 
-/// <summary>Composes complete HTTP capability or central Registry hosts without choosing stores.</summary>
+/// <summary>Composes local HTTP capability hosts without choosing stores.</summary>
 public static class KaleidoHttpHostingServiceCollectionExtensions
 {
     /// <summary>Registers the local capabilities, HTTP adapters and this service version's local registry in one call.</summary>
@@ -36,21 +35,6 @@ public static class KaleidoHttpHostingServiceCollectionExtensions
         return builder;
     }
 
-    /// <summary>Registers a standalone central Registry HTTP host; the host chooses its authority store separately.</summary>
-    /// <param name="builder">A configured Registry authority builder.</param>
-    /// <param name="serverOptions">Neutral authorization settings.</param>
-    /// <param name="httpOptions">Shared HTTP server settings.</param>
-    /// <param name="registryOptions">Central Registry authority settings.</param>
-    /// <returns>The same builder.</returns>
-    public static IKaleidoBuilder AddCentralRegistryHttpHosting(
-        this IKaleidoBuilder builder,
-        KaleidoServerOptions? serverOptions = null,
-        KaleidoHttpServerOptions? httpOptions = null,
-        KaleidoRegistryOptions? registryOptions = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        return builder.AddServer(serverOptions).AddHttp(httpOptions).AddControlRegistry(registryOptions).AddRegistryHttpServer();
-    }
 }
 
 /// <summary>Code-supplied HTTP host composition options; each owning registration overlays its own configuration.</summary>

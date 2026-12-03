@@ -15,7 +15,6 @@
 		<Using Include="Kaleido.Observability" />
 		<Using Include="Kaleido.Registry" />
 		<Using Include="Kaleido.Registry.Http.Server" />
-		<Using Include="Kaleido.Registry.Server" />
 		<Using Include="Kaleido.UnitTests" />
 		<Using Include="Microsoft.Extensions.Time.Testing" />
 		<Using Include="Moq" />

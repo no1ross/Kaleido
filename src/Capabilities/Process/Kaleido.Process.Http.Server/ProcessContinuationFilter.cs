@@ -24,7 +24,8 @@ internal sealed record ProcessContinuation(
     KaleidoNotice? Notice);
 
 internal sealed partial class ProcessContinuationFilter(
-    IProcessorStepRegistry registry,
+    IProcessV1Definitions definitions,
+    KaleidoServiceOptions serviceOptions,
     IKaleidoAuthorizer authorizer,
     ILogger<ProcessContinuationFilter> logger)
     : IProcessContinuationFilter
@@ -63,10 +64,13 @@ internal sealed partial class ProcessContinuationFilter(
         return new ProcessContinuation(requiredStep, permitted, notice);
     }
 
-    private AuthorizationMetadata? AuthorizationOf(string name) =>
-        registry.Find(name)?.Metadata.Authorization
-        ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.MissingRegistration,
-            $"Next step '{name}' was not found in this service's Process catalog.");
+    private AuthorizationMetadata? AuthorizationOf(string name)
+    {
+        var step = definitions.Find(name)
+            ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.MissingRegistration,
+                $"Next step '{name}' was not found in this service's Process catalog.");
+        return step.Access.ToAuthorization(serviceOptions.ServiceName);
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Process {ProcessId} requires step {StepName}, which the caller may not run; it is left out of the response (pro_not_permitted). Check the caller's roles.")]
     private static partial void LogRequiredStepNotPermitted(ILogger logger, Guid processId, string stepName);
