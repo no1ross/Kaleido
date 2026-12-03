@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Kaleido.Registry.Server;
@@ -16,10 +17,10 @@ internal sealed class RegistryCompletenessHealthCheck(IKaleidoRegistrySource reg
     {
         var registry = await registrations.GetAsync(cancellationToken);
         var status = await statuses.GetStatusAsync(cancellationToken);
-        var unavailable = Versions(status, RegistryStatusNames.Unavailable);
-        var unknown = Versions(status, RegistryStatusNames.Unknown);
+        var unavailable = Versions(status, RegistryAvailabilityNames.Unavailable);
+        var unknown = Versions(status, RegistryAvailabilityNames.Unknown);
         var unconfirmed = status.Services.Sum(x => x.UnknownInstances);
-        var missing = registry.Missing.Select(x => x.ServiceVersion is null ? x.ServiceName : $"{x.ServiceName}/{x.ServiceVersion}").ToList();
+        var missing = registry.Diagnostics.MissingServices.Select(x => x.Service.Version is null ? x.Service.Name : $"{x.Service.Name}/{x.Service.Version}").ToList();
         var data = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["missing"] = missing,
@@ -35,8 +36,8 @@ internal sealed class RegistryCompletenessHealthCheck(IKaleidoRegistrySource reg
                 data: data);
     }
 
-    private static List<string> Versions(KaleidoRegistryStatus status, string wanted) =>
-        [.. status.Services.Where(x => string.Equals(x.Status, wanted, StringComparison.Ordinal)).Select(x => $"{x.ServiceName}/{x.ServiceVersion}")];
+    private static List<string> Versions(RegistryStatusDocument status, string wanted) =>
+        [.. status.Services.Where(x => string.Equals(x.Availability.Status, wanted, StringComparison.Ordinal)).Select(x => $"{x.Service.Name}/{x.Service.Version}")];
 
     private static string Join(List<string> names) => names.Count == 0 ? "none" : string.Join(", ", names);
 }

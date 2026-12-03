@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -5,6 +6,8 @@ namespace Kaleido.Registry.Server.UnitTests;
 
 public sealed class RegistryHybridCacheTests : SutFixture
 {
+    private static readonly RegistryContractDescriptor Contract = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+    private static RegistrySnapshot Snapshot => new() { GeneratedAt = RegistryTestData.Start };
     private readonly Mock<HybridCache> cache = new();
     private readonly KaleidoRegistryCacheOptions options = new()
     {
@@ -22,7 +25,7 @@ public sealed class RegistryHybridCacheTests : SutFixture
     [Fact]
     public async Task AView_UsesTheConfiguredKeyAndBothLifetimes()
     {
-        var expected = new RegistryView(new(), new(), new(), new());
+        var expected = new RegistryView(RegistryTestData.Entry([], []), RegistryTestData.Entry([], []), new RegistryStatusDocument { Contract = Contract, Snapshot = Snapshot }, new RegistryAvailabilityDocument { Contract = Contract, Snapshot = Snapshot, AvailabilityIntervalMilliseconds = 1000 });
         cache.Setup(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryView>>, RegistryView>(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<RegistryView>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryView>>, CancellationToken, ValueTask<RegistryView>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
             .Returns(new ValueTask<RegistryView>(expected));
 
@@ -37,7 +40,7 @@ public sealed class RegistryHybridCacheTests : SutFixture
     [Fact]
     public async Task InvalidatedView_UsesANewKeySoAnOlderBuildCannotRepopulateIt()
     {
-        var expected = new RegistryView(new(), new(), new(), new());
+        var expected = new RegistryView(RegistryTestData.Entry([], []), RegistryTestData.Entry([], []), new RegistryStatusDocument { Contract = Contract, Snapshot = Snapshot }, new RegistryAvailabilityDocument { Contract = Contract, Snapshot = Snapshot, AvailabilityIntervalMilliseconds = 1000 });
         cache.Setup(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryView>>, RegistryView>(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<RegistryView>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryView>>, CancellationToken, ValueTask<RegistryView>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
             .Returns(new ValueTask<RegistryView>(expected));
         cache.Setup(x => x.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
@@ -55,14 +58,14 @@ public sealed class RegistryHybridCacheTests : SutFixture
     [Fact]
     public async Task Capabilities_UseTheRevisionKeyAndConfiguredLifetimes()
     {
-        var expected = new KaleidoRegistry();
-        cache.Setup(x => x.GetOrCreateAsync<Func<CancellationToken, Task<KaleidoRegistry>>, KaleidoRegistry>(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<KaleidoRegistry>>>(), It.IsAny<Func<Func<CancellationToken, Task<KaleidoRegistry>>, CancellationToken, ValueTask<KaleidoRegistry>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<KaleidoRegistry>(expected));
+        var expected = RegistryTestData.Entry([], []);
+        cache.Setup(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryDocument>>, RegistryDocument>(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<RegistryDocument>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryDocument>>, CancellationToken, ValueTask<RegistryDocument>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<RegistryDocument>(expected));
 
         var result = await CreateSut().GetCapabilitiesAsync("abc123", _ => Task.FromResult(expected), Cancel);
 
         Assert.Same(expected, result);
-        cache.Verify(x => x.GetOrCreateAsync<Func<CancellationToken, Task<KaleidoRegistry>>, KaleidoRegistry>("tenant:registry:capabilities:abc123", It.IsAny<Func<CancellationToken, Task<KaleidoRegistry>>>(), It.IsAny<Func<Func<CancellationToken, Task<KaleidoRegistry>>, CancellationToken, ValueTask<KaleidoRegistry>>>(),
+        cache.Verify(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryDocument>>, RegistryDocument>("tenant:registry:capabilities:abc123", It.IsAny<Func<CancellationToken, Task<RegistryDocument>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryDocument>>, CancellationToken, ValueTask<RegistryDocument>>>(),
             It.Is<HybridCacheEntryOptions>(entry => entry.Expiration == options.CapabilitiesTtl && entry.LocalCacheExpiration == options.CapabilitiesLocalTtl),
             It.IsAny<IEnumerable<string>?>(), Cancel), Times.Once);
     }

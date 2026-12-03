@@ -1,29 +1,15 @@
 using System.Globalization;
+using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Registry.Server;
 
-// The control registry's full registry, from its store (#553). HybridCache shares each immutable
-// build's published capabilities and the briefly cached view across the registry, status and health reads.
-// The store remains the source of truth after a cache miss.
-// The rules, worked out on every build from what the instances reported - nothing writes a state:
-// - each instance's state: Unknown while it has not been heard from since the registry's watch resumed
-//   (every registry node was down), for one lease; else Ready (healthy, a heartbeat within its lease)
-//   or NotReady;
-// - each service version's capabilities: during a rolling deployment only what every live (ready or
-//   unknown) instance's revision shares (by name), as the longest-running revision defines it; with no live
-//   instance, what its known instances run, so the version stays listed (unavailable);
-// - each version's overall status (Available, Degraded, Unknown, Unavailable), carried on each of its
-//   capabilities, and its instances in detail;
-// - what is missing: an expected processor version, or a service a published step looks up, with no
-//   registration.
-// What only the registry itself has (#553): each version's status in detail, its instances included, and
-// the capabilities alone - for its status and capabilities endpoints and its health check.
 internal interface IRegistryStatusReader
 {
-    Task<KaleidoRegistryStatus> GetStatusAsync(CancellationToken cancellationToken);
+    Task<RegistryStatusDocument> GetStatusAsync(CancellationToken cancellationToken);
 
-    Task<KaleidoRegistry> GetCapabilitiesAsync(CancellationToken cancellationToken);
+    Task<RegistryDocument> GetCapabilitiesAsync(CancellationToken cancellationToken);
 }
 
 internal sealed class StoreRegistrySource(
@@ -43,20 +29,16 @@ internal sealed class StoreRegistrySource(
     private string _availabilityVersion = Guid.NewGuid().ToString("N");
     private string _registryVersion = Guid.NewGuid().ToString("N");
 
-    // The store's registry is the whole registry: every participant registered its own capabilities.
-    // The registry a consumer reads: every capability with its version's overall status.
-    public async Task<KaleidoRegistry> GetAsync(CancellationToken cancellationToken) =>
+    public async Task<RegistryDocument> GetAsync(CancellationToken cancellationToken) =>
         (await ViewAsync(cancellationToken)).Contents;
 
-    // The capabilities alone, for the hosts that keep their copy fresh: they change only with a deployment.
-    public async Task<KaleidoRegistry> GetCapabilitiesAsync(CancellationToken cancellationToken) =>
+    public async Task<RegistryDocument> GetCapabilitiesAsync(CancellationToken cancellationToken) =>
         (await ViewAsync(cancellationToken)).Capabilities;
 
-    public async Task<KaleidoRegistryStatus> GetStatusAsync(CancellationToken cancellationToken) =>
+    public async Task<RegistryStatusDocument> GetStatusAsync(CancellationToken cancellationToken) =>
         (await ViewAsync(cancellationToken)).Status;
 
-    // Each version's overall availability, for the hosts keeping their copy fresh: no instances.
-    public async Task<KaleidoRegistryAvailability> GetAvailabilityAsync(CancellationToken cancellationToken) =>
+    public async Task<RegistryAvailabilityDocument> GetAvailabilityAsync(CancellationToken cancellationToken) =>
         (await ViewAsync(cancellationToken)).Availability;
 
     public Task RefreshAsync(CancellationToken cancellationToken) => cache.InvalidateViewAsync(cancellationToken);
@@ -77,29 +59,33 @@ internal sealed class StoreRegistrySource(
         var availabilityVersion = Version(ref _availabilityKey, ref _availabilityVersion,
             [capabilitiesVersion, options.HeartbeatInterval.Ticks.ToString(CultureInfo.InvariantCulture), .. StatusKey(statuses, includeInstances: false)]);
         var registryVersion = Version(ref _registryKey, ref _registryVersion, [capabilitiesVersion, availabilityVersion]);
-        var revisioned = capabilities with { Revision = capabilitiesVersion };
-        var status = new KaleidoRegistryStatus { Services = statuses, GeneratedAt = now, Revision = statusVersion };
-        List<RegistryServiceAvailability> versions = [.. statuses.Select(x => new RegistryServiceAvailability { ServiceName = x.ServiceName, ServiceVersion = x.ServiceVersion, IsCurrent = x.IsCurrent, Status = x.Status, Transports = x.Transports })];
-        var availability = new KaleidoRegistryAvailability
+        var revisioned = capabilities with { Snapshot = capabilities.Snapshot with { Revision = capabilitiesVersion } };
+        var status = new RegistryStatusDocument { Contract = Contract(), Services = statuses, Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = statusVersion } };
+        List<RegistryServiceAvailability> versions = [.. statuses.Select(x => new RegistryServiceAvailability
         {
+            Service = x.Service, IsCurrent = x.IsCurrent, Availability = x.Availability, Routing = x.Routing,
+        })];
+        var availability = new RegistryAvailabilityDocument
+        {
+            Contract = Contract(),
             Services = versions,
-            AvailabilityInterval = options.HeartbeatInterval,
+            AvailabilityIntervalMilliseconds = (long)options.HeartbeatInterval.TotalMilliseconds,
             CapabilitiesRevision = capabilitiesVersion,
-            GeneratedAt = now,
-            Revision = availabilityVersion,
+            Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = availabilityVersion },
         };
 
-        return new RegistryView(
-            revisioned,
-            revisioned.WithAvailability(availability) with { Revision = registryVersion },
-            status,
-            availability);
+        var combined = revisioned.WithAvailability(availability);
+        return new RegistryView(revisioned,
+            combined with { Snapshot = combined.Snapshot with { Revision = registryVersion } },
+            status, availability);
     }
 
+    private static RegistryContractDescriptor Contract() => new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+
     // A published build is immutable: its cached model stays valid when an instance stops or a version rolls back.
-    private async Task<IReadOnlyDictionary<(string Service, string Version, string Build), KaleidoRegistry>> LoadCapabilitiesAsync(IKaleidoRegistryStore store, RegistryStoreContents contents, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<(string Service, string Version, string Build), RegistryDocument>> LoadCapabilitiesAsync(IKaleidoRegistryStore store, RegistryStoreContents contents, CancellationToken cancellationToken)
     {
-        var published = new Dictionary<(string Service, string Version, string Build), KaleidoRegistry>();
+        var published = new Dictionary<(string Service, string Version, string Build), RegistryDocument>();
         foreach (var registration in contents.Registrations.DistinctBy(x => (x.ServiceName, x.ServiceVersion, x.BuildVersion)))
         {
             try
@@ -121,7 +107,7 @@ internal sealed class StoreRegistrySource(
         return published;
     }
 
-    private (KaleidoRegistry Registry, List<RegistryServiceStatus> Statuses) Build(RegistryStoreContents contents, DateTimeOffset now, IReadOnlyDictionary<(string Service, string Version, string Build), KaleidoRegistry> published)
+    private (RegistryDocument Registry, List<RegistryServiceStatus> Statuses) Build(RegistryStoreContents contents, DateTimeOffset now, IReadOnlyDictionary<(string Service, string Version, string Build), RegistryDocument> published)
     {
         var versions = contents.Registrations.Select(x => (x.ServiceName, x.ServiceVersion))
             .Concat(contents.Instances.Select(x => (x.ServiceName, x.ServiceVersion)))
@@ -130,9 +116,8 @@ internal sealed class StoreRegistrySource(
             .ThenBy(x => x.ServiceVersion, StringComparer.Ordinal)
             .ToList();
 
-        var processes = new List<ProcessRegistryItem>();
-        var queryables = new List<QueryableRegistryItem>();
-        var routes = new List<RegistryServiceRoute>();
+        var services = new List<ServiceDefinition>();
+        var routes = new List<RouteDefinition>();
         var statuses = new List<RegistryServiceStatus>();
 
         foreach (var (service, version) in versions)
@@ -143,18 +128,24 @@ internal sealed class StoreRegistrySource(
                 .ToList();
             var live = instances.Where(x => !string.Equals(x.State, RegistryInstanceStateNames.NotReady, StringComparison.Ordinal)).Select(x => x.Record).ToList();
             var shared = Published(contents.Registrations.Where(x => Is(x.ServiceName, x.ServiceVersion, service, version)), live.Count > 0 ? live : [.. instances.Select(x => x.Record)], published, service, version);
-
-            // Each entry is the version it was registered under, whatever the stored copy says.
-            processes.AddRange(shared.Processes.Select(x => x with { ServiceVersion = version }));
-            queryables.AddRange(shared.Queryables.Select(x => x with { ServiceVersion = version }));
-            routes.AddRange(shared.Routes);
-            statuses.Add(StatusOf(service, version, instances, contents.CurrentVersions, shared.Routes.Single().Transports));
+            var route = shared.Routing.Single();
+            var status = StatusOf(service, version, instances, contents.CurrentVersions, route);
+            services.Add(shared.Services.Single());
+            routes.Add(route);
+            statuses.Add(status);
         }
 
-        return (new KaleidoRegistry { Processes = processes, Queryables = queryables, Routes = routes, Missing = Missing(versions, processes) }, statuses);
+        var missing = Missing(versions, services);
+        return (new RegistryDocument
+        {
+            Contract = Contract(),
+            Snapshot = new RegistrySnapshot { GeneratedAt = now, Partial = missing.Count > 0 },
+            Services = services,
+            Routing = routes,
+            Diagnostics = new RegistryDiagnostics { MissingServices = missing },
+        }, statuses);
     }
 
-    // Unknown while not heard from since the watch resumed, for one lease after it; else by lease and health.
     private string StateOf(RegistryInstanceRecord instance, DateTimeOffset now, DateTimeOffset? resumed) =>
         resumed is { } since && instance.LastHeartbeatUtc < since && now < since + options.Lease
             ? RegistryInstanceStateNames.Unknown
@@ -162,116 +153,117 @@ internal sealed class StoreRegistrySource(
                 ? RegistryInstanceStateNames.Ready
                 : RegistryInstanceStateNames.NotReady;
 
-    private static RegistryServiceStatus StatusOf(string service, string version, List<(RegistryInstanceRecord Record, string State)> instances, IReadOnlyDictionary<string, string> currentVersions, IReadOnlyCollection<RegistryTransportRoute> transports)
+    private static RegistryServiceStatus StatusOf(string service, string version, List<(RegistryInstanceRecord Record, string State)> instances, IReadOnlyDictionary<string, string> currentVersions, RouteDefinition route)
     {
         var ready = instances.Count(x => string.Equals(x.State, RegistryInstanceStateNames.Ready, StringComparison.Ordinal));
         var unknown = instances.Count(x => string.Equals(x.State, RegistryInstanceStateNames.Unknown, StringComparison.Ordinal));
 
         return new RegistryServiceStatus
         {
-            ServiceName = service,
-            ServiceVersion = version,
+            Service = new ServiceReference { Name = service, Version = version },
             IsCurrent = currentVersions.TryGetValue(service, out var current) && string.Equals(current, version, StringComparison.Ordinal),
-            Transports = transports,
-            Status = instances.Count == 0 || transports.Count == 0 ? RegistryStatusNames.Unavailable
-                : ready == instances.Count ? RegistryStatusNames.Available
-                : ready > 0 ? RegistryStatusNames.Degraded
-                : unknown > 0 ? RegistryStatusNames.Unknown
-                : RegistryStatusNames.Unavailable,
+            Routing = [route],
+            Availability = new AvailabilityDefinition
+            {
+                Status = instances.Count == 0 || route.Transports.Count == 0 ? RegistryAvailabilityNames.Unavailable
+                : ready == instances.Count ? RegistryAvailabilityNames.Available
+                : ready > 0 ? RegistryAvailabilityNames.Degraded
+                : unknown > 0 ? RegistryAvailabilityNames.Unknown
+                : RegistryAvailabilityNames.Unavailable,
+            },
             ReadyInstances = ready,
             UnknownInstances = unknown,
-            Instances = [.. instances
-                .OrderBy(x => x.Record.InstanceId)
+            Instances = [.. instances.OrderBy(x => x.Record.InstanceId)
                 .Select(x => new RegistryInstanceStatus { InstanceId = x.Record.InstanceId, State = x.State, LastHeartbeatUtc = x.Record.LastHeartbeatUtc })],
         };
     }
 
-    // The registrations the instances run, oldest first; with no instance, every registration kept.
-    private static KaleidoRegistry Published(IEnumerable<RegistryRegistrationRecord> registrations, List<RegistryInstanceRecord> instances, IReadOnlyDictionary<(string Service, string Version, string Build), KaleidoRegistry> capabilities, string service, string version)
+    private static RegistryDocument Published(IEnumerable<RegistryRegistrationRecord> registrations, List<RegistryInstanceRecord> instances, IReadOnlyDictionary<(string Service, string Version, string Build), RegistryDocument> capabilities, string service, string version)
     {
         var running = instances.Select(x => x.BuildVersion).ToHashSet(StringComparer.Ordinal);
         var all = registrations.OrderBy(x => x.RegisteredUtc).ToList();
         var used = all.Where(x => running.Contains(x.BuildVersion)).ToList();
-
-        return Shared([.. (used.Count > 0 ? used : all).Select(x => capabilities.GetValueOrDefault((x.ServiceName, x.ServiceVersion, x.BuildVersion))).OfType<KaleidoRegistry>()], service, version);
+        return Shared([.. (used.Count > 0 ? used : all).Select(x => capabilities.GetValueOrDefault((x.ServiceName, x.ServiceVersion, x.BuildVersion))).OfType<RegistryDocument>()], service, version);
     }
 
-    // The rolling-deployment rule: a capability every live build has, as the oldest one defines it.
-    private static KaleidoRegistry Shared(List<KaleidoRegistry> builds, string service, string version)
+    private static RegistryDocument Shared(List<RegistryDocument> builds, string service, string version)
     {
-        var oldest = builds.FirstOrDefault() ?? new KaleidoRegistry();
-        var transports = TransportsOf(oldest, service, version)
-            .Where(x => builds.Skip(1).All(r => TransportsOf(r, service, version).Any(other => string.Equals(x.Transport, other.Transport, StringComparison.OrdinalIgnoreCase))))
+        var oldest = builds.FirstOrDefault();
+        var reference = new ServiceReference { Name = service, Version = version };
+        var transports = builds.Count == 0 ? [] : TransportsOf(oldest, service, version)
+            .Where(x => builds.Skip(1).All(r => TransportsOf(r, service, version).Any(other => SameName(x.Transport, other.Transport))))
             .ToArray();
-        var routes = new RegistryServiceRoute { ServiceName = service, ServiceVersion = version, Transports = transports };
-        if (builds.Count <= 1)
+        var route = new RouteDefinition { Service = reference, Transports = transports };
+        var baseService = oldest?.Services.FirstOrDefault(x => Is(x.Id.Name, x.Id.Version, service, version));
+        var publications = builds.Select(x => x.Services.FirstOrDefault(s => Is(s.Id.Name, s.Id.Version, service, version))).ToList();
+        var processes = baseService?.Processes ?? [];
+        var queryables = baseService?.Queryables ?? [];
+        if (builds.Count > 1)
         {
-            return oldest with { Routes = [routes] };
+            processes = [.. processes.Where(p => publications.TrueForAll(s => s?.Processes.Any(o => SameName(o.Id, p.Id)) == true))];
+            queryables = [.. queryables.Where(q => publications.TrueForAll(s => s?.Queryables.Any(o => SameName(o.Id, q.Id)) == true))
+                .Select(q => q with { Views = [.. q.Views.Where(v => publications.TrueForAll(s => s?.Queryables.First(o => SameName(o.Id, q.Id)).Views.Any(o => SameName(o.Id, v.Id)) == true))] })];
         }
 
-        var processes = oldest.Processes
-            .Where(p => builds.TrueForAll(r => r.Processes.Any(o => SameName(o.Name, p.Name))))
-            .Select(p => p with
+        processes = [.. processes.Select(p => IntersectProcess(p, publications))];
+        return new RegistryDocument
+        {
+            Contract = Contract(),
+            Snapshot = new RegistrySnapshot { GeneratedAt = oldest?.Snapshot.GeneratedAt ?? default },
+            Diagnostics = new RegistryDiagnostics(),
+            Routing = [route],
+            Services = [new ServiceDefinition
             {
-                InitialSteps = [.. p.InitialSteps.Where(s => builds.TrueForAll(r => ProcessorOf(r, p.Name).InitialSteps.Any(o => SameName(o.Name, s.Name))))],
-                Steps = p.Steps is null ? null : [.. p.Steps.Where(s => builds.TrueForAll(r => (ProcessorOf(r, p.Name).Steps ?? []).Any(o => SameName(o.Name, s.Name))))],
-            });
-
-        var queryables = oldest.Queryables
-            .Where(q => builds.TrueForAll(r => r.Queryables.Any(o => SameName(o.Name, q.Name))))
-            .Select(q => q with
-            {
-                Views = [.. q.Views.Where(v => builds.TrueForAll(r => SourceOf(r, q.Name).Views.Any(o => SameName(o.Name, v.Name))))],
-            });
-
-        return new KaleidoRegistry { Processes = [.. processes], Queryables = [.. queryables], Routes = [routes] };
+                Id = reference,
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+                Processes = processes,
+                Queryables = queryables,
+            }],
+        };
     }
 
-    private static IReadOnlyCollection<RegistryTransportRoute> TransportsOf(KaleidoRegistry registry, string service, string version) =>
-        registry.Routes.FirstOrDefault(x => Is(x.ServiceName, x.ServiceVersion, service, version))?.Transports is { Count: > 0 } declared
-            ? declared
-            : [];
+    private static ProcessDefinition IntersectProcess(ProcessDefinition process, List<ServiceDefinition?> publications)
+    {
+        var steps = process.Steps.Where(step => publications.TrueForAll(s => s?.Processes.First(p => SameName(p.Id, process.Id)).Steps.Any(other => SameName(other.Id, step.Id)) == true)).ToArray();
+        var ids = steps.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return process with
+        {
+            InitialSteps = [.. process.InitialSteps.Where(ids.Contains)],
+            Steps = [.. steps.Select(step => step with { Availability = step.Availability with
+            {
+                DependsOn = [.. step.Availability.DependsOn.Where(ids.Contains)],
+                AvailableAfter = [.. step.Availability.AvailableAfter.Where(ids.Contains)],
+                AvailableUntil = [.. step.Availability.AvailableUntil.Where(ids.Contains)],
+            }, })],
+        };
+    }
 
-    private List<RegistryMissingService> Missing(List<(string ServiceName, string ServiceVersion)> versions, List<ProcessRegistryItem> processes)
+    private static IReadOnlyList<TransportRouteDefinition> TransportsOf(RegistryDocument? registry, string service, string version) =>
+        registry?.Routing.FirstOrDefault(x => Is(x.Service.Name, x.Service.Version, service, version))?.Transports ?? [];
+
+    private List<MissingServiceDefinition> Missing(List<(string ServiceName, string ServiceVersion)> versions, List<ServiceDefinition> services)
     {
         var expected = options.Expected
             .SelectMany(x => x.Versions.Select(v => (x.ServiceName, Version: v)))
             .Where(x => !versions.Exists(v => Is(v.ServiceName, v.ServiceVersion, x.ServiceName, x.Version)))
-            .Select(x => new RegistryMissingService { ServiceName = x.ServiceName, ServiceVersion = x.Version, Reason = "expected" });
-
-        var lookups = processes
-            .SelectMany(p => p.Steps ?? [])
-            .SelectMany(s => s.Fields)
-            .Select(f => f.Lookup)
-            .OfType<ProcessFieldLookup>()
-            .Where(lookup => !versions.Exists(v => Is(v.ServiceName, v.ServiceVersion, lookup.ServiceName, lookup.ServiceVersion)))
-            .DistinctBy(lookup => $"{lookup.ServiceName.ToLowerInvariant()}/{lookup.ServiceVersion}", StringComparer.Ordinal)
-            .Select(lookup => new RegistryMissingService { ServiceName = lookup.ServiceName, ServiceVersion = lookup.ServiceVersion, Reason = "lookup" });
-
+            .Select(x => new MissingServiceDefinition { Service = new MissingServiceReference { Name = x.ServiceName, Version = x.Version }, Reason = "expected" });
+        var lookups = services.SelectMany(s => s.Processes).SelectMany(p => p.Steps).SelectMany(s => s.Inputs)
+            .Select(f => f.ValueSource?.Lookup.Service).OfType<ServiceReference>()
+            .Where(lookup => !versions.Exists(v => Is(v.ServiceName, v.ServiceVersion, lookup.Name, lookup.Version)))
+            .DistinctBy(lookup => $"{lookup.Name.ToLowerInvariant()}/{lookup.Version}", StringComparer.Ordinal)
+            .Select(lookup => new MissingServiceDefinition { Service = new MissingServiceReference { Name = lookup.Name, Version = lookup.Version }, Reason = "lookup" });
         return [.. expected.Concat(lookups)];
     }
 
-    private static ProcessRegistryItem ProcessorOf(KaleidoRegistry capabilities, string name) =>
-        capabilities.Processes.First(x => SameName(x.Name, name));
-
-    private static QueryableRegistryItem SourceOf(KaleidoRegistry capabilities, string name) =>
-        capabilities.Queryables.First(x => SameName(x.Name, name));
-
     private string[] CapabilityKey(RegistryStoreContents contents, DateTimeOffset now)
     {
-        var builds = contents.Registrations
-            .Select(x => $"{x.ServiceName}@{x.ServiceVersion}@{x.BuildVersion}")
-            .Order(StringComparer.Ordinal);
-        var selected = contents.Instances
-            .GroupBy(x => (x.ServiceName, x.ServiceVersion))
-            .SelectMany(group =>
-            {
-                var live = group.Where(x => !string.Equals(StateOf(x, now, contents.WatchResumedUtc), RegistryInstanceStateNames.NotReady, StringComparison.Ordinal)).ToArray();
-                IEnumerable<RegistryInstanceRecord> chosen = live.Length > 0 ? live : group;
-                return chosen.Select(x => $"{x.ServiceName}@{x.ServiceVersion}@{x.BuildVersion}");
-            })
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
+        var builds = contents.Registrations.Select(x => $"{x.ServiceName}@{x.ServiceVersion}@{x.BuildVersion}").Order(StringComparer.Ordinal);
+        var selected = contents.Instances.GroupBy(x => (x.ServiceName, x.ServiceVersion)).SelectMany(group =>
+        {
+            var live = group.Where(x => !string.Equals(StateOf(x, now, contents.WatchResumedUtc), RegistryInstanceStateNames.NotReady, StringComparison.Ordinal)).ToArray();
+            IEnumerable<RegistryInstanceRecord> chosen = live.Length > 0 ? live : group;
+            return chosen.Select(x => $"{x.ServiceName}@{x.ServiceVersion}@{x.BuildVersion}");
+        }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         return [.. builds, "selected", .. selected];
     }
 
@@ -280,16 +272,11 @@ internal sealed class StoreRegistrySource(
         var key = new List<string>();
         foreach (var service in statuses)
         {
-            key.Add(service.ServiceName);
-            key.Add(service.ServiceVersion);
+            key.Add(service.Service.Name);
+            key.Add(service.Service.Version);
             key.Add(service.IsCurrent ? "current" : "previous");
-            key.Add(service.Status);
-            key.Add(service.Transports.Count.ToString(CultureInfo.InvariantCulture));
-            foreach (var transport in service.Transports)
-            {
-                key.Add(transport.Transport);
-                key.Add(transport.GatewayRoute);
-            }
+            key.Add(service.Availability.Status);
+            key.Add(JsonSerializer.Serialize(service.Routing));
 
             if (includeInstances)
             {
@@ -323,7 +310,6 @@ internal sealed class StoreRegistrySource(
         SameName(service, otherService) && string.Equals(version, otherVersion, StringComparison.Ordinal);
 
     private static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-
 }
 
-internal sealed record RegistryView(KaleidoRegistry Capabilities, KaleidoRegistry Contents, KaleidoRegistryStatus Status, KaleidoRegistryAvailability Availability);
+internal sealed record RegistryView(RegistryDocument Capabilities, RegistryDocument Contents, RegistryStatusDocument Status, RegistryAvailabilityDocument Availability);

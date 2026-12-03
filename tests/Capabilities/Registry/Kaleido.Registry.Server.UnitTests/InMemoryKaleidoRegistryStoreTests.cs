@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Logging;
 using static Kaleido.Registry.Server.UnitTests.RegistryTestData;
 
@@ -19,7 +20,22 @@ public sealed class InMemoryKaleidoRegistryStoreTests
     public async Task Read_ReturnsACopy()
     {
         var read = await store.ReadAsync(Cancel);
-        var (registration, capabilities) = Registration("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []));
+        var registration = new RegistryRegistrationRecord
+        {
+            ServiceName = "radiology",
+            ServiceVersion = "1",
+            BuildVersion = "1.0.0-preview.1",
+            RegisteredUtc = Start,
+        };
+        var identity = new ServiceReference { Name = "radiology", Version = "1" };
+        var capabilities = new RegistryDocument
+        {
+            Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
+            Snapshot = new RegistrySnapshot { GeneratedAt = Start },
+            Diagnostics = new RegistryDiagnostics(),
+            Services = [new ServiceDefinition { Id = identity, Availability = new AvailabilityDefinition { Status = "notReported" } }],
+            Routing = [new RouteDefinition { Service = identity }],
+        };
 
         await store.AddRegistrationAsync(registration, capabilities, Cancel);
         await store.SaveInstanceAsync(Instance(registration, Start), Cancel);
