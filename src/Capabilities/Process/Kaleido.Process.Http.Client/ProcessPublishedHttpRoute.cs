@@ -1,11 +1,18 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Process.Http.Client;
 
 internal static class ProcessPublishedHttpRoute
 {
-    internal static string RequirePath(string? path, string gatewayRoute)
+    internal static string RequirePath(this TransportRouteDefinition route, string? path, string operation, string method, bool stepRoute = false)
     {
-        if (path is null || !string.Equals(gatewayRoute, "/", StringComparison.Ordinal) || !SafePath(path)
-            || !path.StartsWith("/processes/", StringComparison.Ordinal))
+        if (path is null || !string.Equals(route.Transport, "http", StringComparison.Ordinal)
+            || !string.Equals(route.Http?.BasePath, "/", StringComparison.Ordinal) || !SafePath(path)
+            || !(string.Equals(operation, "state", StringComparison.Ordinal) && string.Equals(method, "GET", StringComparison.Ordinal) && string.Equals(path, "/processes/{processId}", StringComparison.Ordinal)
+                || string.Equals(operation, "execute", StringComparison.Ordinal) && string.Equals(method, "POST", StringComparison.Ordinal) && (stepRoute
+                    ? path.StartsWith("/processes/steps/", StringComparison.Ordinal) && path.Split('/').Length == 4
+                        && path.IndexOfAny(['{', '}']) < 0
+                    : string.Equals(path, "/processes/execute", StringComparison.Ordinal))))
         {
             throw Unavailable();
         }
@@ -13,9 +20,9 @@ internal static class ProcessPublishedHttpRoute
         return path;
     }
 
-    internal static string ProcessState(string? template, Guid processId, string gatewayRoute)
+    internal static string ProcessState(this TransportRouteDefinition route, string? template, Guid processId)
     {
-        var safe = RequirePath(template, gatewayRoute);
+        var safe = route.RequirePath(template, "state", "GET");
         const string token = "{processId}";
         if (!string.Equals(safe.Split('/').LastOrDefault(), token, StringComparison.Ordinal)
             || safe.IndexOf(token, StringComparison.Ordinal) != safe.LastIndexOf(token, StringComparison.Ordinal))
@@ -23,7 +30,7 @@ internal static class ProcessPublishedHttpRoute
             throw Unavailable();
         }
 
-        return RequirePath(safe.Replace(token, processId.ToString("D"), StringComparison.Ordinal), gatewayRoute);
+        return safe.Replace(token, processId.ToString("D"), StringComparison.Ordinal);
     }
 
     private static bool SafePath(string? path) =>

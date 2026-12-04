@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Process.Http.Client.UnitTests;
 
@@ -38,35 +39,52 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         Target(Processor());
     }
 
-    private static RegistryTransportBindings Operations(string operation, string method, string path) => new()
+    private static BindingDefinition Operation(string operation, string method, string path) => new()
     {
-        Http = [new RegistryHttpOperation { Operation = operation, Method = method, Path = path }],
+        Transport = "http",
+        Operation = operation,
+        Http = new HttpBindingDefinition { Method = method, Path = path },
     };
 
-    private static ProcessRegistryItem Processor(string version = "1", RegistryTransportBindings? bindings = null,
-        RegistryTransportBindings? stepBindings = null) => new()
+    private static StepDefinition Step(string id, IReadOnlyList<BindingDefinition>? bindings = null) => new()
+    {
+        Id = id,
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+        Bindings = bindings ?? [Operation("execute", "POST", "/processes/steps/" + id.ToLowerInvariant())],
+    };
+
+    private static ProcessDefinition Processor(IReadOnlyList<BindingDefinition>? bindings = null,
+        IReadOnlyList<BindingDefinition>? stepBindings = null) => new()
         {
-            Name = "radiology",
-            ServiceName = "radiology",
-            ServiceVersion = version,
-            Bindings = bindings ?? new RegistryTransportBindings
-            {
-                Http =
-            [
-                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = $"/processes/execute" },
-                new RegistryHttpOperation { Operation = "state", Method = "GET", Path = $"/processes/{{processId}}" },
-            ],
-            },
-            Steps = [new ProcessStepResponse { Name = "MyStep", Bindings = stepBindings ?? Operations("execute", "POST", $"/processes/steps/published-step") },
-            new ProcessStepResponse { Name = "MirrorStep", Bindings = Operations("execute", "POST", $"/processes/steps/mirror") }],
+            Id = "radiology",
+            Bindings = bindings ?? [Operation("execute", "POST", "/processes/execute"), Operation("state", "GET", "/processes/{processId}")],
+            InitialSteps = ["MyStep"],
+            Steps = [Step("MyStep", stepBindings ?? [Operation("execute", "POST", "/processes/steps/published-step")]), Step("MirrorStep")],
         };
 
-    private void Target(ProcessRegistryItem published, Uri? origin = null)
+    private void Target(ProcessDefinition published, Uri? origin = null, string version = "1",
+        IReadOnlyList<ServiceDefinition>? services = null, TransportRouteDefinition? route = null)
     {
-        var route = new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" };
+        var transport = route ?? new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
         targets.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new KaleidoRegistryTarget(new KaleidoRegistry { Processes = [published] },
-                new RegistryServiceAvailability { ServiceName = "radiology", ServiceVersion = published.ServiceVersion ?? "1", IsCurrent = true, Transports = [route] }, route, origin));
+            .ReturnsAsync(new KaleidoRegistryTarget(new RegistryDocument
+            {
+                Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
+                Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.UtcNow },
+                Diagnostics = new RegistryDiagnostics(),
+                Services = services ?? [new ServiceDefinition
+                {
+                    Id = new ServiceReference { Name = "radiology", Version = version },
+                    Availability = new AvailabilityDefinition { Status = "available" },
+                    Processes = [published],
+                }],
+            }, new RegistryServiceAvailability
+            {
+                Service = new ServiceReference { Name = "radiology", Version = version },
+                Availability = new AvailabilityDefinition { Status = "available" },
+                IsCurrent = true,
+            }, transport, origin));
     }
 
     private KaleidoProcessorClient CreateSut(string? version = null) =>
@@ -294,12 +312,12 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     }
 
     [Fact]
-    public async Task ExecuteStepAsync_WhenOnlyAnInitialStepIsPublished_UsesItsBinding()
+    public async Task ExecuteStepAsync_InitialStepIdResolvesItsDefinitionBinding()
     {
         Target(Processor() with
         {
-            Steps = null,
-            InitialSteps = [new ProcessStepSummary { Name = "MyStep", Bindings = Operations("execute", "POST", "/processes/steps/initial") }],
+            InitialSteps = ["MyStep"],
+            Steps = [Step("MyStep", [Operation("execute", "POST", "/processes/steps/initial")])],
         });
 
         await CreateSut().ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel);
@@ -307,17 +325,28 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
         Assert.Equal("/processes/steps/initial", Assert.Single(sent).Path);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteStepAsync_MissingOrDuplicateStepId_FailsBeforeSending(bool duplicate)
+    {
+        Target(Processor() with { InitialSteps = ["MyStep"], Steps = duplicate ? [Step("MyStep"), Step("mystep")] : [] });
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() =>
+            CreateSut().ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(sent);
+    }
+
     [Fact]
     public async Task ExecuteAsync_WhenBindingsAreAmbiguous_FailsBeforeAnyCredentialBearingRequest()
     {
-        Target(Processor(bindings: new RegistryTransportBindings
-        {
-            Http =
-            [
-                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = "/processes/execute" },
-                new RegistryHttpOperation { Operation = "execute", Method = "POST", Path = "/processes/execute-other" },
-            ],
-        }));
+        Target(Processor(bindings:
+        [
+            Operation("execute", "POST", "/processes/execute"),
+            Operation("execute", "POST", "/processes/execute-other"),
+        ]));
 
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ExecuteAsync(
             new ProcessRequest { Processor = new ProcessorRequest() }, null, Cancel));
@@ -329,9 +358,25 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     [Fact]
     public async Task ExecuteStepAsync_WhenNoStepBindingExists_FailsBeforeAnyCredentialBearingRequest()
     {
-        Target(Processor(stepBindings: new RegistryTransportBindings()));
+        Target(Processor(stepBindings: []));
 
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(sent);
+    }
+
+    [Theory]
+    [InlineData("/processes/execute")]
+    [InlineData("/processes/steps/mystep/extra")]
+    [InlineData("/processes/steps/{wrong}")]
+    [InlineData("/processes/steps/%2e%2e")]
+    public async Task ExecuteStepAsync_UnsafeOrWrongSubtree_FailsBeforeSending(string path)
+    {
+        Target(Processor(stepBindings: [Operation("execute", "POST", path)]));
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() =>
+            CreateSut().ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel));
 
         Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
         Assert.Empty(sent);
@@ -340,7 +385,7 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     [Fact]
     public async Task ExecuteAsync_WhenTheRegistryPublishesAnUnsafePath_FailsBeforeSending()
     {
-        Target(Processor(bindings: Operations("execute", "POST", "/radiology/1/../registry")));
+        Target(Processor(bindings: [Operation("execute", "POST", "/radiology/1/../registry")]));
 
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ExecuteAsync(
             new ProcessRequest { Processor = new ProcessorRequest() }, null, Cancel));
@@ -350,9 +395,61 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     }
 
     [Fact]
+    public async Task ExecuteAsync_DuplicateSelectedService_FailsBeforeSending()
+    {
+        var service = new ServiceDefinition
+        {
+            Id = new ServiceReference { Name = "radiology", Version = "1" },
+            Availability = new AvailabilityDefinition { Status = "available" },
+            Processes = [Processor()],
+        };
+        Target(Processor(), services: [service, service]);
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() =>
+            CreateSut().ExecuteAsync(new ProcessRequest { Processor = new ProcessorRequest() }, null, Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task ExecuteStepAsync_PinnedVersion_SelectsItsOwnServiceDefinition()
+    {
+        var old = new ServiceDefinition
+        {
+            Id = new ServiceReference { Name = "radiology", Version = "1" },
+            Availability = new AvailabilityDefinition { Status = "available" },
+            Processes = [Processor() with { Steps = [Step("MyStep", [Operation("execute", "POST", "/processes/steps/old")])] }],
+        };
+        var selected = old with
+        {
+            Id = new ServiceReference { Name = "radiology", Version = "2" },
+            Processes = [Processor() with { Steps = [Step("MyStep", [Operation("execute", "POST", "/processes/steps/new")])] }],
+        };
+        Target(Processor(), version: "2", services: [old, selected]);
+        responseVersion = "2";
+
+        await CreateSut("2").ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel);
+
+        Assert.Equal("/processes/steps/new", Assert.Single(sent).Path);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MismatchedSelectedServiceVersion_FailsBeforeSending()
+    {
+        Target(Processor(), version: "2");
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() =>
+            CreateSut("1").ExecuteAsync(new ProcessRequest { Processor = new ProcessorRequest() }, null, Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
     public async Task ExecuteStepAsync_WhenAServiceVersionIsPinned_UsesThatVersionsPublishedBinding()
     {
-        Target(Processor(version: "2"));
+        Target(Processor(), version: "2");
         responseVersion = "2";
 
         var result = await CreateSut("2").ExecuteStepAsync(new MyStep("A-1"), ProcessId, null, Cancel);
@@ -367,7 +464,7 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     [Fact]
     public async Task ExecuteStepAsync_DirectTarget_UsesItsOriginWithoutGatewaySelectionHeaders()
     {
-        Target(Processor(version: "2"), new Uri("https://direct.test/base/"));
+        Target(Processor(), new Uri("https://direct.test/base/"), version: "2");
         responseVersion = "2";
 
         await CreateSut("2").ExecuteStepAsync(new MyStep("A-1"), null, null, Cancel);
@@ -381,7 +478,7 @@ public sealed class KaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture, 
     [Fact]
     public async Task ExecuteStepAsync_WhenGatewayReturnsAnotherVersion_RejectsTheResponse()
     {
-        Target(Processor(version: "2"));
+        Target(Processor(), version: "2");
         responseVersion = "3";
 
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() =>
