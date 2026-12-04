@@ -37,21 +37,21 @@ public sealed class McpContractTests(McpClinicFixture fixture)
         var operators = Enum(schema.GetProperty("filters").GetProperty("items").GetProperty("properties").GetProperty("operator"));
         var sortFields = Enum(schema.GetProperty("sort").GetProperty("items").GetProperty("properties").GetProperty("field"));
 
-        Assert.Contains("Ward", filterFields);
-        Assert.Contains("Age", filterFields);
+        Assert.Contains("ward", filterFields);
+        Assert.Contains("age", filterFields);
         Assert.Contains("in", operators);
         Assert.Contains("greaterThanOrEqual", operators);
-        Assert.Contains("Age", sortFields);
+        Assert.Contains("age", sortFields);
 
         // Wards A and B, aged 40 or more, oldest first, second page of two.
         var body = Body(await Call(client, "clinic_patient", new()
         {
             ["filters"] = new object[]
             {
-                new { field = "Ward", @operator = "in", values = WardsAAndB },
-                new { field = "Age", @operator = "greaterThanOrEqual", values = Forty },
+                new { field = "ward", @operator = "in", values = WardsAAndB },
+                new { field = "age", @operator = "greaterThanOrEqual", values = Forty },
             },
-            ["sort"] = new object[] { new { field = "Age", direction = "descending" } },
+            ["sort"] = new object[] { new { field = "age", direction = "descending" } },
             ["page"] = new { size = 2, offset = 1 },
         }));
 
@@ -66,7 +66,7 @@ public sealed class McpContractTests(McpClinicFixture fixture)
 
         var result = await Call(client, "clinic_patient", new()
         {
-            ["filters"] = new object[] { new { field = "Ward", @operator = "contains", values = WardA } },
+            ["filters"] = new object[] { new { field = "ward", @operator = "contains", values = WardA } },
         });
 
         Assert.True(result.IsError);

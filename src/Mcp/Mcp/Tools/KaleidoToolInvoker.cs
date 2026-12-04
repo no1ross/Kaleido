@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -567,7 +568,7 @@ internal sealed partial class KaleidoToolInvoker(
             {
                 ["processId"] = processId.ToString(),
                 ["service"] = service,
-                ["next"] = Next(service, version, pending.Step.Name, pending.Request, [], catalog,
+                ["next"] = Next(service, version, pending.Step.Id, pending.Request, [], catalog,
                     elicited: false, processId, merged),
             });
         }
@@ -591,7 +592,7 @@ internal sealed partial class KaleidoToolInvoker(
         Error(
             McpErrorCodes.InvalidArguments,
             $"The {AnswersTokenArgument} is missing, or not the one returned with these questions; nothing was submitted. Ask the user the questions below and answer with their {AnswersTokenArgument}, unchanged.",
-            Next(service, version, pending.Step.Name, pending.Request, [], catalog, elicited: false, processId));
+            Next(service, version, pending.Step.Id, pending.Request, [], catalog, elicited: false, processId));
 
     // The agent's answers as given (Kaleido judges their shape), after the earlier rounds' answers;
     // only answers to questions the answers disable are left out.
@@ -923,7 +924,7 @@ internal sealed partial class KaleidoToolInvoker(
         KaleidoToolCall call,
         string service,
         string? version,
-        ProcessStepResponse required,
+        StepDefinition required,
         InformationRequest pending,
         Guid processId,
         CancellationToken cancellationToken)
@@ -1046,7 +1047,7 @@ internal sealed partial class KaleidoToolInvoker(
     private Task<ProcessResult> SubmitAsync(
         string service,
         string? version,
-        ProcessStepResponse step,
+        StepDefinition step,
         InformationRequest request,
         string exchangeId,
         IReadOnlyList<InformationResponseItem> items,
@@ -1065,10 +1066,10 @@ internal sealed partial class KaleidoToolInvoker(
         // An information request is answered once: the same answers to the same request are one call,
         // however often the agent sends them (#440).
         return Processor(service, version).ExecuteStepAsync(
-            step.Name,
+            step.Id,
             body,
             processId,
-            IdempotencyKey(service, step.Name, processId, body.GetRawText()),
+            IdempotencyKey(service, step.Id, processId, body.GetRawText()),
             cancellationToken);
     }
 
@@ -1627,12 +1628,17 @@ internal sealed partial class KaleidoToolInvoker(
         string? Action);
 
     private sealed record PendingQuestions(
-        ProcessStepResponse Step,
+        StepDefinition Step,
         InformationRequest Request,
         CallToolResult? Error)
     {
         public static PendingQuestions Failed(CallToolResult error) =>
-            new(new ProcessStepResponse { Name = string.Empty }, new InformationRequest { InformationRequestId = string.Empty }, error);
+            new(new StepDefinition
+            {
+                Id = string.Empty,
+                Availability = new StepAvailabilityDefinition(),
+                Behavior = new StepBehaviorDefinition { Purpose = StepPurposeNames.Information },
+            }, new InformationRequest { InformationRequestId = string.Empty }, error);
     }
 
     // Debug: the Kaleido client already logged the service's non-success answer at Warning (one

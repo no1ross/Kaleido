@@ -21,6 +21,11 @@ internal static class ControlRegistryRoutePaths
     public const string Heartbeat = "/instances/{instanceId:guid}/heartbeat";
 }
 
+internal static class RegistryHttpContractHeaders
+{
+    public const string Version = "X-Kaleido-Registry-Contract-Version";
+}
+
 internal static class ControlRegistryContractUrls
 {
     public const string Registry = ControlRegistryRoutePaths.Group;

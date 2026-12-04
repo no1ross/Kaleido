@@ -13,7 +13,7 @@ namespace Kaleido.Mcp.Tools;
 /// names come from the hydrated full registry (<see cref="IKaleidoRegistrySource"/>), so what a
 /// caller may see never changes a name (#435); its revision is part of the key too. The translations
 /// are kept by this host's MCP registration (<see cref="IToolCatalogCache"/>, #464), whose settings are
-/// fixed, and a registry without a revision is translated every time.
+/// fixed; without both revisions the provider fails closed rather than caching unknown content.
 /// </remarks>
 internal interface IToolCatalogProvider
 {
@@ -41,11 +41,12 @@ internal sealed partial class ToolCatalogProvider(
         var response = document.Value ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.EmptyResponse,
             "The central Registry returned no caller-visible capability document.");
         var nameScope = await unfilteredRegistry.GetAsync(cancellationToken);
-        var revision = response.Revision ?? string.Empty;
+        var revision = response.Snapshot.Revision;
+        var nameRevision = nameScope.Snapshot.Revision;
 
-        // Both revisions hash what they describe; without one, the content is unknown and not kept.
-        var key = response.Revision is not null && nameScope.Revision is not null
-            ? $"{response.Revision}|{nameScope.Revision}"
+        // Without both revisions, translate the view but do not cache it.
+        var key = !string.IsNullOrWhiteSpace(revision) && !string.IsNullOrWhiteSpace(nameRevision)
+            ? $"{revision.Length}:{revision}{nameRevision.Length}:{nameRevision}"
             : null;
 
         if (key is not null && catalogs.TryGet(key, out var known))
@@ -62,7 +63,7 @@ internal sealed partial class ToolCatalogProvider(
             catalogs.Add(key, catalog);
         }
 
-        observability.RegistryRead(McpTelemetry.RegistryFetched, revision);
+        observability.RegistryRead(McpTelemetry.RegistryFetched, revision ?? string.Empty);
         Report(catalog);
 
         return catalog;

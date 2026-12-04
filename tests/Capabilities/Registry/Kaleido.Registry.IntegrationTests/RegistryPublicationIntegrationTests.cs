@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Registry.Control.Http.Server;
 using Microsoft.Extensions.Compliance.Classification;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Builder;
@@ -26,36 +28,47 @@ public sealed class RegistryPublicationIntegrationTests
         await registered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         using var response = await authority.GetTestClient().GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var registry = await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        var catalog = Assert.IsType<KaleidoRegistry>(registry);
-        var source = Assert.Single(catalog.Queryables);
-        Assert.Equal("CatalogSource", source.Name);
-        Assert.Equal("catalog", source.ServiceName);
+        var catalog = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (catalog.Contract.Name, catalog.Contract.Version));
+        Assert.False(catalog.Snapshot.Partial);
+        Assert.Empty(catalog.Diagnostics.Errors);
+        Assert.Empty(catalog.Diagnostics.MissingServices);
+        var service = Assert.Single(catalog.Services);
+        Assert.Equal(("catalog", "1"), (service.Id.Name, service.Id.Version));
+        Assert.Empty(service.Processes);
+        var source = Assert.Single(service.Queryables);
+        Assert.Equal("CatalogSource", source.Id);
         Assert.Equal("Catalog entries", source.Description);
-        var route = Assert.Single(catalog.Routes);
-        Assert.Equal(("catalog", "1"), (route.ServiceName, route.ServiceVersion));
-        Assert.Equal("/", Assert.Single(route.Transports).GatewayRoute);
-        Assert.Equal("/queryable/catalogsource/query", Assert.Single(source.Bindings.Http).Path);
-        var name = Assert.Single(source.Fields, field => field.Name == nameof(CatalogRecord.Name));
+        var route = Assert.Single(catalog.Routing);
+        Assert.Equal(service.Id, route.Service);
+        Assert.Equal("/", Assert.IsType<HttpRouteDefinition>(Assert.Single(route.Transports).Http).BasePath);
+        var sourceBinding = Assert.Single(source.Bindings);
+        Assert.Equal(("http", "query", "POST", "/queryable/catalogsource/query"),
+            (sourceBinding.Transport, sourceBinding.Operation, sourceBinding.Http?.Method, sourceBinding.Http?.Path));
+        var name = Assert.Single(source.Fields, field => field.Id == "name");
         Assert.Equal("The record's display name", name.Description);
-        Assert.Equal(["Catalog:Personal"], name.Classifications);
-        Assert.True(name.IsSearchable);
-        var amount = Assert.Single(source.Fields, field => field.Name == nameof(CatalogRecord.Amount));
-        Assert.Equal(["equals", "greaterThanOrEqual", "lessThan", "between"], amount.FilterOperators);
-        Assert.True(amount.IsSortable);
-        var region = Assert.Single(source.Fields, field => field.Name == nameof(CatalogRecord.Region));
-        Assert.False(region.IsFilterable);
-        Assert.False(region.IsSortable);
-        Assert.True(region.IsSearchable);
-        Assert.Equal(3, source.Pageable?.DefaultSize);
-        Assert.Equal(10, source.Pageable?.MaxSize);
+        Assert.Equal([new ClassificationDefinition { Namespace = "Catalog", Code = "Personal" }], name.Classifications);
+        Assert.NotNull(name.Capabilities?.Search);
+        var amount = Assert.Single(source.Fields, field => field.Id == "amount");
+        Assert.Equal(["equals", "greaterThanOrEqual", "lessThan", "between"], amount.Capabilities?.Filter?.Operators);
+        Assert.NotNull(amount.Capabilities?.Sort);
+        var region = Assert.Single(source.Fields, field => field.Id == "region");
+        Assert.Null(region.Capabilities?.Filter);
+        Assert.Null(region.Capabilities?.Sort);
+        Assert.NotNull(region.Capabilities?.Search);
+        Assert.Equal(3, source.Paging?.DefaultPageSize);
+        Assert.Equal(10, source.Paging?.MaximumPageSize);
         var view = Assert.Single(source.Views);
         Assert.Equal("Catalog view", view.DisplayName);
-        Assert.Equal("/queryable/catalogsource/catalogview/query", Assert.Single(view.Bindings.Http).Path);
-        Assert.Single(view.Parameters);
-        Assert.NotEmpty(view.OutputFields);
-        Assert.Equal(2, view.Pageable?.DefaultSize);
-        Assert.Equal(4, view.Pageable?.MaxSize);
+        Assert.Equal("/queryable/catalogsource/catalogview/query", Assert.Single(view.Bindings).Http?.Path);
+        var category = Assert.Single(view.Parameters);
+        Assert.Equal("category", category.Id);
+        Assert.True(category.Presence.Required);
+        Assert.Equal("string", category.Schema.Type);
+        Assert.NotNull(view.Result.ItemSchema.Properties);
+        Assert.NotEmpty(view.Result.ItemSchema.Properties);
+        Assert.Equal(2, view.Paging?.DefaultPageSize);
+        Assert.Equal(4, view.Paging?.MaximumPageSize);
 
         using var mapped = await publisher.GetTestClient().GetAsync("/queryable/catalogsource/query", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, mapped.StatusCode);
@@ -63,12 +76,14 @@ public sealed class RegistryPublicationIntegrationTests
 
         using var statusResponse = await authority.GetTestClient().GetAsync("/registry/status", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
-        var status = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await statusResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal("catalog", status.ServiceName);
+        var status = Assert.Single(Assert.IsType<RegistryStatusDocument>(await statusResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(service.Id, status.Service);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, status.Availability.Status);
         Assert.Empty(status.Instances);
         using var availabilityResponse = await authority.GetTestClient().GetAsync("/registry/availability", TestContext.Current.CancellationToken);
-        var availability = Assert.Single(Assert.IsType<KaleidoRegistryAvailability>(await availabilityResponse.Content.ReadFromJsonAsync<KaleidoRegistryAvailability>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Unavailable, availability.Status);
+        var availability = Assert.Single(Assert.IsType<RegistryAvailabilityDocument>(await availabilityResponse.Content.ReadFromJsonAsync<RegistryAvailabilityDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(service.Id, availability.Service);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, availability.Availability.Status);
     }
 
     [Fact]
@@ -88,8 +103,8 @@ public sealed class RegistryPublicationIntegrationTests
         await time.HeartbeatScheduled.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         using var client = authority.GetTestClient();
         using var before = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var available = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await before.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Available, available.Status);
+        var available = Assert.Single(Assert.IsType<RegistryStatusDocument>(await before.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(RegistryAvailabilityNames.Available, available.Availability.Status);
 
         for (var seconds = 0; seconds < 12 && !heartbeat.Task.IsCompleted; seconds++)
         {
@@ -101,8 +116,8 @@ public sealed class RegistryPublicationIntegrationTests
         await readsDrained.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         time.Advance(TimeSpan.FromSeconds(1) + TimeSpan.FromTicks(1));
         using var after = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-        var unavailable = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await after.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Unavailable, unavailable.Status);
+        var unavailable = Assert.Single(Assert.IsType<RegistryStatusDocument>(await after.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, unavailable.Availability.Status);
         Assert.Equal(RegistryInstanceStateNames.NotReady, Assert.Single(unavailable.Instances).State);
         await publisher.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -141,7 +156,7 @@ public sealed class RegistryPublicationIntegrationTests
         {
             await publisher.StopAsync(TestContext.Current.CancellationToken);
             using var status = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
-            var service = Assert.Single(Assert.IsType<KaleidoRegistryStatus>(await status.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+            var service = Assert.Single(Assert.IsType<RegistryStatusDocument>(await status.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
             Assert.Empty(service.Instances);
         }
         else
@@ -159,8 +174,8 @@ public sealed class RegistryPublicationIntegrationTests
         }
 
         using var availability = await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken);
-        var serviceAvailability = Assert.Single(Assert.IsType<KaleidoRegistryAvailability>(await availability.Content.ReadFromJsonAsync<KaleidoRegistryAvailability>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
-        Assert.Equal(RegistryStatusNames.Unavailable, serviceAvailability.Status);
+        var serviceAvailability = Assert.Single(Assert.IsType<RegistryAvailabilityDocument>(await availability.Content.ReadFromJsonAsync<RegistryAvailabilityDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, serviceAvailability.Availability.Status);
         expectedEtag = availability.Headers.ETag?.Tag;
         Assert.NotNull(expectedEtag);
         readerClock.Advance(TimeSpan.FromSeconds(10));

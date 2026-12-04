@@ -105,6 +105,11 @@ internal sealed class KaleidoHttpRegistryClient(
     private static HttpRequestMessage Own(HttpMethod method, string path)
     {
         var request = new HttpRequestMessage(method, path.TrimStart('/'));
+        if (method == HttpMethod.Get)
+        {
+            request.Headers.TryAddWithoutValidation(RegistryHttpContractHeaders.Version, RegistryContractNames.Version);
+        }
+
         KaleidoCallContext.MarkServiceOwn(request);
         return request;
     }

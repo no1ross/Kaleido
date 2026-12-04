@@ -111,6 +111,23 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void Describe_ExclusiveRangeFlags_PublishStrictV1Bounds()
+    {
+        var projector = CreateSut();
+        var lower = projector.Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.HigherThanOne))
+            ?? throw new InvalidOperationException("HigherThanOne was not found."));
+        var upper = projector.Describe(typeof(BoundedStep).GetProperty(nameof(BoundedStep.LowerThanTen))
+            ?? throw new InvalidOperationException("LowerThanTen was not found."));
+
+        Assert.Null(lower.Schema.Minimum);
+        Assert.Equal(1m, lower.Schema.ExclusiveMinimum);
+        Assert.Equal(10m, lower.Schema.Maximum);
+        Assert.Equal(1m, upper.Schema.Minimum);
+        Assert.Null(upper.Schema.Maximum);
+        Assert.Equal(10m, upper.Schema.ExclusiveMaximum);
+    }
+
+    [Fact]
     public void Describe_UnsupportedRegexAnnotation_WarnsWithoutAdvertisingAnUnprovenPattern()
     {
         var logger = new Mock<ILogger<RegistryV1ValueProjector>>();
@@ -154,6 +171,12 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
 
         [Range(1, 10)]
         public int Count { get; init; }
+
+        [Range(1, 10, MinimumIsExclusive = true)]
+        public int HigherThanOne { get; init; }
+
+        [Range(1, 10, MaximumIsExclusive = true)]
+        public int LowerThanTen { get; init; }
 
         [RegularExpression("^[a-z]+$")]
         public string Pattern { get; init; } = string.Empty;

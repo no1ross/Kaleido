@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kaleido.Contracts.Registry.V1;
 using ModelContextProtocol.Protocol;
 
 namespace Kaleido.Mcp.Tools;
@@ -22,7 +23,7 @@ internal interface IToolCatalogBuilder
     /// <paramref name="nameScope"/> (the unfiltered registry): a capability's tool name depends only on
     /// the capabilities that exist, never on which of them this caller sees (#435).
     /// </summary>
-    ToolCatalog Build(KaleidoRegistry registry, KaleidoRegistry nameScope);
+    ToolCatalog Build(RegistryDocument registry, RegistryDocument nameScope);
 }
 
 internal sealed partial class ToolCatalogBuilder(
@@ -52,33 +53,35 @@ internal sealed partial class ToolCatalogBuilder(
     private const int MaxListedOutputFields = 15;
 
     // The tools of a registry named within that registry alone (nothing hidden from the caller).
-    public ToolCatalog Build(KaleidoRegistry registry) =>
+    public ToolCatalog Build(RegistryDocument registry) =>
         Build(registry, registry);
 
-    public ToolCatalog Build(KaleidoRegistry registry, KaleidoRegistry nameScope)
+    public ToolCatalog Build(RegistryDocument registry, RegistryDocument nameScope)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(nameScope);
 
-        var processors = registry.Processes.OrderBy(x => x.ServiceName, StringComparer.Ordinal).ToArray();
-
-        var processServices = processors
-            .Where(x => (x.Steps ?? []).Count > 0)
-            .Select(x => x.ServiceName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var services = registry.Services.OrderBy(x => x.Id.Name, StringComparer.Ordinal).ThenBy(x => x.Id.Version, StringComparer.Ordinal).ToArray();
+        var processServices = services.Where(x => x.Processes.Any(p => p.Steps.Count > 0))
+            .Select(x => x.Id.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         // Queries take a processId only where processes exist: it records the query with the process.
         var context = new BuildContext { HasProcesses = processServices.Count > 0, AllocatedNames = AllocateNames(nameScope) };
 
-        AddQueryableTools(context, registry.Queryables);
-
-        foreach (var processor in processors)
+        foreach (var service in services)
         {
-            foreach (var step in (processor.Steps ?? []).Where(x => !x.IsInformationStep && HasHttpOperation(x.Bindings, "execute", "POST"))
-                         .OrderBy(x => x.Name, StringComparer.Ordinal))
+            AddQueryableTools(context, service);
+        }
+
+        foreach (var service in services)
+        {
+            foreach (var processor in service.Processes.OrderBy(x => x.Id, StringComparer.Ordinal))
             {
-                AddStepTool(context, processor, step);
+                foreach (var step in processor.Steps.Where(x => !string.Equals(x.Behavior.Purpose, StepPurposeNames.Information, StringComparison.Ordinal) && HasHttpOperation(x.Bindings, "execute", "POST"))
+                             .OrderBy(x => x.Id, StringComparer.Ordinal))
+                {
+                    AddStepTool(context, service, processor, step);
+                }
             }
         }
 
@@ -95,11 +98,11 @@ internal sealed partial class ToolCatalogBuilder(
             Tools = context.Tools,
             IsFrontDoor = frontDoor,
             UnknownListedTools = unknownListed,
-            Revision = registry.Revision,
-            IsPartial = registry.IsPartial || registry.Errors.Count > 0,
-            UnavailableServices = registry.Errors.Select(x => x.Source).ToArray(),
+            Revision = registry.Snapshot.Revision,
+            IsPartial = registry.Snapshot.Partial || registry.Diagnostics.Errors.Count > 0 || registry.Diagnostics.MissingServices.Count > 0,
+            UnavailableServices = registry.Diagnostics.Errors.Select(x => x.Source).Concat(registry.Diagnostics.MissingServices.Select(x => x.Service.Name)).ToArray(),
             ProcessServices = processServices,
-            Processes = registry.Processes,
+            Services = registry.Services,
             MissingDescriptions = context.MissingDescriptions,
             TruncatedNames = context.TruncatedNames,
             UnresolvedLookups = context.UnresolvedLookups,
@@ -107,40 +110,42 @@ internal sealed partial class ToolCatalogBuilder(
         };
     }
 
-    private void AddQueryableTools(BuildContext context, IReadOnlyCollection<QueryableRegistryItem> queryables)
+    private void AddQueryableTools(BuildContext context, ServiceDefinition service)
     {
-        foreach (var source in queryables.OrderBy(x => x.ServiceName, StringComparer.Ordinal).ThenBy(x => x.Name, StringComparer.Ordinal))
+        foreach (var source in service.Queryables.OrderBy(x => x.Id, StringComparer.Ordinal))
         {
             if (HasHttpOperation(source.Bindings, "query", "POST"))
             {
-                AddSourceTool(context, source);
+                AddSourceTool(context, service, source);
             }
 
             foreach (var view in source.Views.Where(x => HasHttpOperation(x.Bindings, "query", "POST"))
-                         .OrderBy(x => x.Name, StringComparer.Ordinal))
+                         .OrderBy(x => x.Id, StringComparer.Ordinal))
             {
-                AddViewTool(context, source, view);
+                AddViewTool(context, service, source, view);
             }
         }
     }
 
-    private static bool HasHttpOperation(RegistryTransportBindings bindings, string operation, string method) =>
-        bindings.Http.Where(x => string.Equals(x.Operation, operation, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.Method, method, StringComparison.OrdinalIgnoreCase)).Take(2).Count() == 1;
+    private static bool HasHttpOperation(IReadOnlyList<BindingDefinition> bindings, string operation, string method) =>
+        bindings.Where(x => string.Equals(x.Transport, "http", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Operation, operation, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Http?.Method, method, StringComparison.OrdinalIgnoreCase)).Take(2).Count() == 1;
 
     // ── Query tools ──────────────────────────────────────────────────────────
 
     private void AddSourceTool(
         BuildContext context,
-        QueryableRegistryItem source)
+        ServiceDefinition service,
+        QueryableDefinition source)
     {
-        var name = Name(context, source.ServiceName, source.Name, "source", serviceVersion: source.ServiceVersion);
-        var query = QuerySchema(context, name, FieldOwner(source), source.Fields, source.Parameters, source.Pageable);
+        var name = Name(context, service.Id.Name, source.Id, "source", serviceVersion: service.Id.Version);
+        var query = QuerySchema(context, name, FieldOwner(service, source), source.Fields, source.Parameters, source.Paging);
 
         var description =
             Describe(context, name, source.DisplayName, source.Description) +
-            (string.IsNullOrWhiteSpace(source.Source) ? string.Empty : $" Data source: {source.Source}.") +
-            Returns(source.OutputFields) +
+            (string.IsNullOrWhiteSpace(source.DataSourceDescription) ? string.Empty : $" Data source: {source.DataSourceDescription}.") +
+            Returns(source.Result?.ItemSchema.Properties?.Values.ToArray()) +
             ProcessIdHint(query) +
             " Read-only.";
 
@@ -148,31 +153,32 @@ internal sealed partial class ToolCatalogBuilder(
         {
             Definition = QueryDefinition(
                 name,
-                source.DisplayName ?? source.Name,
+                source.DisplayName ?? source.Id,
                 description,
                 query.Schema),
             Kind = KaleidoToolKind.Query,
-            Service = source.ServiceName,
-            ServiceVersion = source.ServiceVersion,
-            CapabilityName = source.Name,
-            SourceName = source.Name,
+            Service = service.Id.Name,
+            ServiceVersion = service.Id.Version,
+            CapabilityName = source.Id,
+            SourceName = source.Id,
             ParametersTakeProcessId = query.ParametersTakeProcessId,
-            OutputDescriptions = OutputDescriptions(source.OutputFields),
+            OutputDescriptions = OutputDescriptions(source.Result?.ItemSchema.Properties?.Values.ToArray()),
         });
     }
 
     private void AddViewTool(
         BuildContext context,
-        QueryableRegistryItem source,
-        QueryableRegistryViewItem view)
+        ServiceDefinition service,
+        QueryableDefinition source,
+        QueryableViewDefinition view)
     {
-        var name = Name(context, source.ServiceName, view.Name, "view", owner: source.Name, serviceVersion: source.ServiceVersion);
-        var query = QuerySchema(context, name, FieldOwner(source), source.Fields, view.Parameters, view.Pageable);
+        var name = Name(context, service.Id.Name, view.Id, "view", owner: source.Id, serviceVersion: service.Id.Version);
+        var query = QuerySchema(context, name, FieldOwner(service, source), source.Fields, view.Parameters, view.Paging);
 
         var description =
             Describe(context, name, view.DisplayName, view.Description) +
-            $" A view of {source.DisplayName ?? source.Name}." +
-            Returns(view.OutputFields) +
+            $" A view of {source.DisplayName ?? source.Id}." +
+            Returns(view.Result.ItemSchema.Properties?.Values.ToArray()) +
             ProcessIdHint(query) +
             " Read-only.";
 
@@ -180,17 +186,17 @@ internal sealed partial class ToolCatalogBuilder(
         {
             Definition = QueryDefinition(
                 name,
-                view.DisplayName ?? view.Name,
+                view.DisplayName ?? view.Id,
                 description,
                 query.Schema),
             Kind = KaleidoToolKind.Query,
-            Service = source.ServiceName,
-            ServiceVersion = source.ServiceVersion,
-            CapabilityName = view.Name,
-            SourceName = source.Name,
-            ViewName = view.Name,
+            Service = service.Id.Name,
+            ServiceVersion = service.Id.Version,
+            CapabilityName = view.Id,
+            SourceName = source.Id,
+            ViewName = view.Id,
             ParametersTakeProcessId = query.ParametersTakeProcessId,
-            OutputDescriptions = OutputDescriptions(view.OutputFields),
+            OutputDescriptions = OutputDescriptions(view.Result.ItemSchema.Properties?.Values.ToArray()),
         });
     }
 
@@ -224,16 +230,16 @@ internal sealed partial class ToolCatalogBuilder(
         BuildContext context,
         string toolName,
         string fieldOwner,
-        IReadOnlyCollection<QueryableRegistryField> fields,
-        IReadOnlyCollection<QueryableRegistryParameter> parameters,
-        QueryableRegistryPaging? pageable)
+        IReadOnlyCollection<ValueDefinition> fields,
+        IReadOnlyCollection<ValueDefinition> parameters,
+        PagingDefinition? pageable)
     {
         var properties = new JsonObject();
         var required = new List<string>();
         var parametersRequired = false;
 
-        var processIdParameter = parameters.FirstOrDefault(x => string.Equals(x.Name, ProcessIdArgument, StringComparison.OrdinalIgnoreCase));
-        var processIdRequired = processIdParameter is not null && schemaBuilder.IsRequired(processIdParameter.Constraints);
+        var processIdParameter = parameters.FirstOrDefault(x => string.Equals(x.Id, ProcessIdArgument, StringComparison.OrdinalIgnoreCase));
+        var processIdRequired = processIdParameter is not null && schemaBuilder.IsRequired(processIdParameter);
 
         if (context.HasProcesses || processIdParameter is not null)
         {
@@ -276,12 +282,12 @@ internal sealed partial class ToolCatalogBuilder(
         BuildContext context,
         string fieldOwner,
         JsonObject properties,
-        IReadOnlyCollection<QueryableRegistryField> fields,
-        QueryableRegistryPaging? pageable)
+        IReadOnlyCollection<ValueDefinition> fields,
+        PagingDefinition? pageable)
     {
-        var searchable = fields.Where(x => x.IsSearchable).OrderBy(x => x.SearchPriority ?? int.MaxValue).ToArray();
-        var filterable = fields.Where(x => x.IsFilterable && x.FilterOperators.Count > 0).ToArray();
-        var sortable = fields.Where(x => x.IsSortable).ToArray();
+        var searchable = fields.Where(x => x.Capabilities?.Search is not null).OrderBy(x => x.Capabilities?.Search?.Priority).ToArray();
+        var filterable = fields.Where(x => x.Capabilities?.Filter?.Operators.Count > 0).ToArray();
+        var sortable = fields.Where(x => x.Capabilities?.Sort?.Directions.Count > 0).ToArray();
 
         if (searchable.Length > 0)
         {
@@ -305,14 +311,14 @@ internal sealed partial class ToolCatalogBuilder(
 
         foreach (var field in filterable.Concat(searchable).Concat(sortable).Distinct().Where(x => string.IsNullOrWhiteSpace(x.Description)))
         {
-            context.ReportMissingDescription($"{fieldOwner}.{field.Name}");
+            context.ReportMissingDescription($"{fieldOwner}.{field.Id}");
         }
     }
 
-    private static string FieldOwner(QueryableRegistryItem source) =>
-        $"{source.ServiceName}.{source.Name}";
+    private static string FieldOwner(ServiceDefinition service, QueryableDefinition source) =>
+        $"{service.Id.Name}.{source.Id}";
 
-    private static JsonObject QueryProcessIdSchema(QueryableRegistryParameter? declared) =>
+    private static JsonObject QueryProcessIdSchema(ValueDefinition? declared) =>
         new()
         {
             ["type"] = "string",
@@ -334,67 +340,86 @@ internal sealed partial class ToolCatalogBuilder(
     private sealed record QueryToolSchema(JsonObject Schema, bool ParametersTakeProcessId, bool ProcessIdRequired);
 
     // Fields the filters already explain are only named here.
-    private static JsonObject SearchTextSchema(IEnumerable<QueryableRegistryField> searchable, IReadOnlyCollection<QueryableRegistryField> explained) =>
+    private static JsonObject SearchTextSchema(IEnumerable<ValueDefinition> searchable, IReadOnlyCollection<ValueDefinition> explained) =>
         new()
         {
             ["type"] = "string",
             ["description"] =
                 "Free-text search. Matches: " +
-                string.Join(", ", searchable.Select(x => $"{x.Name} ({Camel(x.MatchMode ?? "contains")}{(explained.Contains(x) ? string.Empty : Explain(x.Description))})")) + ".",
+                string.Join(", ", searchable.Select(x => $"{x.Id} ({x.Capabilities?.Search?.Match}{(explained.Contains(x) ? string.Empty : Explain(x.Description))})")) + ".",
         };
 
-    private static JsonObject FiltersSchema(QueryableRegistryField[] filterable) =>
+    private static JsonObject FiltersSchema(ValueDefinition[] filterable) =>
         new()
         {
             ["type"] = "array",
             ["description"] =
                 "Conditions, all of which must match. Fields and their operators: " +
-                string.Join("; ", filterable.Select(x => $"{x.Name} ({DescribeType(x.DataType)}{Explain(x.Description)}): {string.Join(", ", x.FilterOperators.Select(Camel))}")) +
+                string.Join("; ", filterable.Select(x => $"{x.Id} ({DescribeType(x.Schema)}{Explain(x.Description)}): {string.Join(", ", (x.Capabilities?.Filter?.Operators ?? []))}")) +
                 ". Pass values typed like the field (in/between take several values; isNull/isTrue take none).",
             ["items"] = new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["field"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(filterable.Select(x => x.Name)) },
-                    ["operator"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(filterable.SelectMany(x => x.FilterOperators).Select(Camel).Distinct(StringComparer.Ordinal)) },
+                    ["field"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(filterable.Select(x => x.Id)) },
+                    ["operator"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(filterable.SelectMany(x => x.Capabilities?.Filter?.Operators ?? []).Distinct(StringComparer.Ordinal)) },
                     ["values"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject() },
                 },
                 ["required"] = new JsonArray("field", "operator"),
+                ["oneOf"] = new JsonArray(filterable.Select(x => (JsonNode?)new JsonObject
+                {
+                    ["properties"] = new JsonObject
+                    {
+                        ["field"] = new JsonObject { ["const"] = x.Id },
+                        ["operator"] = new JsonObject { ["enum"] = Strings(x.Capabilities?.Filter?.Operators ?? []) },
+                    },
+                }).ToArray()),
             },
         };
 
     // A field's description is said once per tool, where it first appears (filters, then search),
     // so the sort list only explains fields that are sortable and nothing else.
-    private static JsonObject SortSchema(IEnumerable<QueryableRegistryField> sortable, IReadOnlyCollection<QueryableRegistryField> explained) =>
-        new()
+    private static JsonObject SortSchema(IEnumerable<ValueDefinition> sortable, IReadOnlyCollection<ValueDefinition> explained)
+    {
+        var fields = sortable.ToArray();
+        return new()
         {
             ["type"] = "array",
             ["description"] =
                 "Sort order, first entry first." +
-                (sortable.Where(x => !explained.Contains(x) && !string.IsNullOrWhiteSpace(x.Description)).ToArray() is { Length: > 0 } unexplained
-                    ? " Fields: " + string.Join("; ", unexplained.Select(x => $"{x.Name} ({x.Description?.Trim().TrimEnd('.')})")) + "."
+                (fields.Where(x => !explained.Contains(x) && !string.IsNullOrWhiteSpace(x.Description)).ToArray() is { Length: > 0 } unexplained
+                    ? " Fields: " + string.Join("; ", unexplained.Select(x => $"{x.Id} ({x.Description?.Trim().TrimEnd('.')})")) + "."
                     : string.Empty),
             ["items"] = new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["field"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(sortable.Select(x => x.Name)) },
-                    ["direction"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("ascending", "descending") },
+                    ["field"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(fields.Select(x => x.Id)) },
+                    ["direction"] = new JsonObject { ["type"] = "string", ["enum"] = Strings(fields.SelectMany(x => x.Capabilities?.Sort?.Directions ?? []).Distinct(StringComparer.Ordinal)) },
                 },
                 ["required"] = new JsonArray("field", "direction"),
+                ["oneOf"] = new JsonArray(fields.Select(x => (JsonNode?)new JsonObject
+                {
+                    ["properties"] = new JsonObject
+                    {
+                        ["field"] = new JsonObject { ["const"] = x.Id },
+                        ["direction"] = new JsonObject { ["enum"] = Strings(x.Capabilities?.Sort?.Directions ?? []) },
+                    },
+                }).ToArray()),
             },
         };
+    }
 
-    private static JsonObject PageSchema(QueryableRegistryPaging pageable) =>
+    private static JsonObject PageSchema(PagingDefinition pageable) =>
         new()
         {
             ["type"] = "object",
-            ["description"] = string.Create(CultureInfo.InvariantCulture, $"Paging. Default size {pageable.DefaultSize}; at most {pageable.MaxSize} results per page."),
+            ["description"] = string.Create(CultureInfo.InvariantCulture, $"Paging. Default size {pageable.DefaultPageSize}; at most {pageable.MaximumPageSize} results per page."),
             ["properties"] = new JsonObject
             {
-                ["size"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = pageable.MaxSize },
+                ["size"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = pageable.MaximumPageSize },
                 ["offset"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
             },
         };
@@ -403,23 +428,23 @@ internal sealed partial class ToolCatalogBuilder(
     private (JsonObject Schema, bool HasRequired) ParametersSchema(
         BuildContext context,
         string toolName,
-        IReadOnlyCollection<QueryableRegistryParameter> parameters)
+        IReadOnlyCollection<ValueDefinition> parameters)
     {
         var parameterProperties = new JsonObject();
         var requiredParameters = new List<string>();
 
         foreach (var parameter in parameters)
         {
-            var argument = Camel(parameter.Name);
+            var argument = Camel(parameter.Id);
 
             if (string.IsNullOrWhiteSpace(parameter.Description))
             {
                 context.ReportMissingDescription($"{toolName}.parameters.{argument}");
             }
 
-            parameterProperties[argument] = schemaBuilder.ForValue(parameter.DataType, WithSensitivity(parameter.Description, parameter.Classifications), parameter.Constraints);
+            parameterProperties[argument] = schemaBuilder.ForValue(parameter, WithSensitivity(parameter.Description, parameter.Classifications));
 
-            if (schemaBuilder.IsRequired(parameter.Constraints))
+            if (schemaBuilder.IsRequired(parameter))
             {
                 requiredParameters.Add(argument);
             }
@@ -444,56 +469,58 @@ internal sealed partial class ToolCatalogBuilder(
 
     private void AddStepTool(
         BuildContext context,
-        ProcessRegistryItem processor,
-        ProcessStepResponse step)
+        ServiceDefinition service,
+        ProcessDefinition processor,
+        StepDefinition step)
     {
-        var name = Name(context, processor.ServiceName, step.Name, "step", serviceVersion: processor.ServiceVersion);
+        var initial = processor.InitialSteps.Contains(step.Id, StringComparer.Ordinal);
+        var name = Name(context, service.Id.Name, step.Id, "step", serviceVersion: service.Id.Version);
 
-        var lookups = Lookups(context, name, step.Fields);
-        var schema = StepInputSchema(context, name, step, lookups);
+        var lookups = Lookups(context, name, step.Inputs);
+        var schema = StepInputSchema(context, name, step, initial, lookups);
 
         var description =
             Describe(context, name, step.DisplayName, step.Description) +
-            (step.IsInitial
+            (initial
                 ? " Can start a new process (call without processId) or continue one."
                 : " Continues an existing process: pass its processId.") +
             LookupSummary(lookups) +
-            Returns(step.Result?.OutputFields) +
+            Returns(step.Result?.Schema.Properties?.Values.ToArray()) +
             " Changes state." +
-            Behavior(step);
+            Behavior(step.Behavior);
 
         context.Add(new KaleidoTool
         {
             Definition = new Tool
             {
                 Name = name,
-                Title = step.DisplayName ?? step.Name,
+                Title = step.DisplayName ?? step.Id,
                 Description = description,
                 InputSchema = JsonSerializer.SerializeToElement(schema),
                 Annotations = new ToolAnnotations
                 {
-                    Title = step.DisplayName ?? step.Name,
+                    Title = step.DisplayName ?? step.Id,
                     ReadOnlyHint = false,
 
                     // Declared by the implementer. Idempotent only when calling again with the same
                     // arguments has no additional effect (#440): a non-repeatable step continuing a
                     // process is not run again once completed. An initial step may start a new process
                     // with each call, and a [Repeatable] step runs again, so neither is.
-                    DestructiveHint = step.Destructive,
-                    OpenWorldHint = step.External,
-                    IdempotentHint = !step.Repeatable && !step.IsInitial,
+                    DestructiveHint = step.Behavior.Destructive,
+                    OpenWorldHint = step.Behavior.External,
+                    IdempotentHint = !step.Behavior.Repeatable && !initial,
                 },
             },
             Kind = KaleidoToolKind.Step,
-            Service = processor.ServiceName,
-            ServiceVersion = processor.ServiceVersion,
-            CapabilityName = step.Name,
-            IsInitial = step.IsInitial,
-            Repeatable = step.Repeatable,
-            RequiresConfirmation = step.RequiresConfirmation,
+            Service = service.Id.Name,
+            ServiceVersion = service.Id.Version,
+            CapabilityName = step.Id,
+            IsInitial = initial,
+            Repeatable = step.Behavior.Repeatable,
+            RequiresConfirmation = step.Behavior.RequiresConfirmation,
             Lookups = lookups,
-            ClosedBy = step.AvailableUntil.Select(x => x.Name).ToArray(),
-            OutputDescriptions = OutputDescriptions(step.Result?.OutputFields),
+            ClosedBy = step.Availability.AvailableUntil.ToArray(),
+            OutputDescriptions = OutputDescriptions(step.Result?.Schema.Properties?.Values.ToArray()),
         });
     }
 
@@ -502,42 +529,42 @@ internal sealed partial class ToolCatalogBuilder(
     private static List<ToolLookup> Lookups(
         BuildContext context,
         string toolName,
-        IReadOnlyCollection<ProcessFieldMetadata> fields)
+        IReadOnlyCollection<ValueDefinition> fields)
     {
         var lookups = new List<ToolLookup>();
 
-        foreach (var group in fields.Where(x => x.Lookup is not null).GroupBy(x => x.Lookup?.Group ?? string.Empty, StringComparer.Ordinal))
+        foreach (var group in fields.Where(x => string.Equals(x.ValueSource?.Kind, "lookup", StringComparison.Ordinal)).GroupBy(x => x.ValueSource?.Lookup.Group ?? string.Empty, StringComparer.Ordinal))
         {
-            var first = group.Select(x => x.Lookup).OfType<ProcessFieldLookup>().First();
+            var first = group.First().ValueSource?.Lookup ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType, "Lookup group has no V1 source.");
 
             var query = context.Tools.Find(x =>
                 x.Kind == KaleidoToolKind.Query &&
-                string.Equals(x.Service, first.ServiceName, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(x.ServiceVersion, first.ServiceVersion, StringComparison.Ordinal) &&
-                string.Equals(x.SourceName, first.Source, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.Service, first.Service.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.ServiceVersion, first.Service.Version, StringComparison.Ordinal) &&
+                string.Equals(x.SourceName, first.Queryable, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(x.ViewName, first.View, StringComparison.OrdinalIgnoreCase));
 
             var inputs = group
-                .Select(x => (Argument: Camel(x.Name), Field: x.Lookup?.Field ?? string.Empty))
+                .Select(x => (Argument: Camel(x.Id), Field: x.ValueSource?.Lookup.ValueField ?? string.Empty))
                 .ToArray();
 
             if (query is null)
             {
                 context.UnresolvedLookups.AddRange(inputs.Select(x =>
-                    $"{toolName}.{x.Argument} -> {first.ServiceName}@{first.ServiceVersion}:{first.Source}{(first.View is null ? string.Empty : ":" + first.View)}"));
+                    $"{toolName}.{x.Argument} -> {first.Service.Name}@{first.Service.Version}:{first.Queryable}{(first.View is null ? string.Empty : ":" + first.View)}"));
             }
 
             lookups.Add(new ToolLookup
             {
                 Group = group.Key,
-                ServiceName = first.ServiceName,
-                ServiceVersion = first.ServiceVersion,
-                Source = first.Source,
+                ServiceName = first.Service.Name,
+                ServiceVersion = first.Service.Version,
+                Source = first.Queryable,
                 View = first.View,
                 QueryTool = query?.Definition.Name,
                 QueryTitle = query?.Definition.Title,
                 Inputs = inputs,
-                Display = first.Display,
+                Display = first.DisplayFields,
             });
         }
 
@@ -554,7 +581,7 @@ internal sealed partial class ToolCatalogBuilder(
     // Step fields carry [Display] hints next to the description; agents may phrase questions
     // their own way, so they are offered as hints. A lookup says exactly where the value comes from.
     private static string? FieldDescription(
-        ProcessFieldMetadata field,
+        ValueDefinition field,
         string argument,
         ToolLookup? lookup)
     {
@@ -586,11 +613,6 @@ internal sealed partial class ToolCatalogBuilder(
             hints.Add($"Label: {field.DisplayName}.");
         }
 
-        if (!string.IsNullOrWhiteSpace(field.Prompt))
-        {
-            hints.Add($"Ask: {field.Prompt}");
-        }
-
         if (Sensitivity(field.Classifications) is { } sensitivity)
         {
             hints.Add(sensitivity);
@@ -604,7 +626,7 @@ internal sealed partial class ToolCatalogBuilder(
     // ── Built-in tools ───────────────────────────────────────────────────────
 
     // The step's arguments: processId (required unless the step can start a process) and its fields.
-    private JsonObject StepInputSchema(BuildContext context, string name, ProcessStepResponse step, List<ToolLookup> lookups)
+    private JsonObject StepInputSchema(BuildContext context, string name, StepDefinition step, bool initial, List<ToolLookup> lookups)
     {
         var properties = new JsonObject
         {
@@ -612,7 +634,7 @@ internal sealed partial class ToolCatalogBuilder(
             {
                 ["type"] = "string",
                 ["format"] = "uuid",
-                ["description"] = step.IsInitial
+                ["description"] = initial
                     ? "The process to continue. Omit it to start a new process."
                     : "The process to continue (returned by an earlier step).",
             },
@@ -620,14 +642,14 @@ internal sealed partial class ToolCatalogBuilder(
 
         var required = new List<string>();
 
-        if (!step.IsInitial)
+        if (!initial)
         {
             required.Add("processId");
         }
 
-        foreach (var field in step.Fields)
+        foreach (var field in step.Inputs)
         {
-            var argument = Camel(field.Name);
+            var argument = Camel(field.Id);
 
             if (string.IsNullOrWhiteSpace(field.Description))
             {
@@ -636,9 +658,9 @@ internal sealed partial class ToolCatalogBuilder(
 
             var lookup = lookups.Find(x => x.Inputs.Any(i => string.Equals(i.Argument, argument, StringComparison.Ordinal)));
 
-            properties[argument] = schemaBuilder.ForValue(field.DataType, FieldDescription(field, argument, lookup), field.Constraints);
+            properties[argument] = schemaBuilder.ForValue(field, FieldDescription(field, argument, lookup));
 
-            if (schemaBuilder.IsRequired(field.Constraints))
+            if (schemaBuilder.IsRequired(field))
             {
                 required.Add(argument);
             }
@@ -795,25 +817,28 @@ internal sealed partial class ToolCatalogBuilder(
     // views of different sources) or by a built-in tool is used by none of them - each gets base_ plus a
     // hash of its own identity. A name therefore depends only on the capabilities that exist, never on
     // which ones a caller sees or their order, and a shared base never resolves to one of them.
-    private Dictionary<string, string> AllocateNames(KaleidoRegistry scope)
+    private Dictionary<string, string> AllocateNames(RegistryDocument scope)
     {
         var capabilities = new List<(string Identity, string Base)>();
 
-        foreach (var source in scope.Queryables)
+        foreach (var service in scope.Services)
         {
-            capabilities.Add((Identity(source.ServiceName, "source", source.Name, owner: null, serviceVersion: source.ServiceVersion), nameBuilder.Build(source.ServiceName, source.Name).Value));
-
-            foreach (var view in source.Views)
+            foreach (var source in service.Queryables)
             {
-                capabilities.Add((Identity(source.ServiceName, "view", view.Name, source.Name, source.ServiceVersion), nameBuilder.Build(source.ServiceName, view.Name).Value));
+                capabilities.Add((Identity(service.Id.Name, "source", source.Id, owner: null, serviceVersion: service.Id.Version), nameBuilder.Build(service.Id.Name, source.Id).Value));
+
+                foreach (var view in source.Views)
+                {
+                    capabilities.Add((Identity(service.Id.Name, "view", view.Id, source.Id, service.Id.Version), nameBuilder.Build(service.Id.Name, view.Id).Value));
+                }
             }
-        }
 
-        foreach (var processor in scope.Processes)
-        {
-            foreach (var step in (processor.Steps ?? []).Where(x => !x.IsInformationStep))
+            foreach (var processor in service.Processes)
             {
-                capabilities.Add((Identity(processor.ServiceName, "step", step.Name, owner: null, serviceVersion: processor.ServiceVersion), nameBuilder.Build(processor.ServiceName, step.Name).Value));
+                foreach (var step in processor.Steps.Where(x => !string.Equals(x.Behavior.Purpose, StepPurposeNames.Information, StringComparison.Ordinal)))
+                {
+                    capabilities.Add((Identity(service.Id.Name, "step", step.Id, owner: null, serviceVersion: service.Id.Version), nameBuilder.Build(service.Id.Name, step.Id).Value));
+                }
             }
         }
 
@@ -888,39 +913,24 @@ internal sealed partial class ToolCatalogBuilder(
     }
 
     // The described output fields by name (case-insensitive), for the results the agent receives.
-    private static Dictionary<string, string> OutputDescriptions<TField>(IReadOnlyCollection<TField>? fields)
-        where TField : class
+    private static Dictionary<string, string> OutputDescriptions(IReadOnlyCollection<ValueDefinition>? fields)
     {
         var descriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (name, description) in (fields ?? []).Select(x => x switch
-                 {
-                     QueryableRegistryOutputField p => (p.Name, p.Description),
-                     ProcessOutputFieldMetadata p => (p.Name, p.Description),
-                     _ => (string.Empty, null),
-                 }))
+        foreach (var field in fields ?? [])
         {
-            if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(description))
+            if (!string.IsNullOrWhiteSpace(field.Description))
             {
-                descriptions.TryAdd(name, description.Trim());
+                descriptions.TryAdd(field.Id, field.Description.Trim());
             }
         }
 
         return descriptions;
     }
 
-    private static string Returns<TField>(IReadOnlyCollection<TField>? fields)
-        where TField : class
+    private static string Returns(IReadOnlyCollection<ValueDefinition>? fields)
     {
-        var names = fields?
-            .Select(x => x switch
-            {
-                QueryableRegistryOutputField p => Classified(p.Name, p.Classifications),
-                ProcessOutputFieldMetadata p => Classified(p.Name, p.Classifications),
-                _ => null,
-            })
-            .OfType<string>()
-            .ToArray() ?? [];
+        var names = fields?.Select(x => Classified(x.Id, x.Classifications)).ToArray() ?? [];
 
         if (names.Length == 0)
         {
@@ -934,10 +944,10 @@ internal sealed partial class ToolCatalogBuilder(
 
     // What the implementer declared about the step's effects, for the agent deciding whether to call it.
     // A confirmation is the adapter's own form when RequireConfirmation is on (#439), a hint otherwise.
-    private string Behavior(ProcessStepResponse step) =>
-        (step.Destructive ? " Cannot be undone." : string.Empty) +
-        (step.External ? " Reaches outside systems." : string.Empty) +
-        (step.RequiresConfirmation
+    private string Behavior(StepBehaviorDefinition behavior) =>
+        (behavior.Destructive ? " Cannot be undone." : string.Empty) +
+        (behavior.External ? " Reaches outside systems." : string.Empty) +
+        (behavior.RequiresConfirmation
             ? options.RequireConfirmation
                 ? " The user is asked to confirm in a form before it runs; it runs only when they accept."
                 : " Ask the user to confirm before calling."
@@ -945,27 +955,32 @@ internal sealed partial class ToolCatalogBuilder(
 
     // "Sensitive (PHI, PII)." for classified values (e.g. "PriorAuth:PHI"), so an agent does not repeat
     // or store them carelessly; null when the value is not classified.
-    private static string? Sensitivity(IReadOnlyList<string> classifications) =>
+    private static string? Sensitivity(IReadOnlyList<ClassificationDefinition> classifications) =>
         classifications.Count == 0
             ? null
             : $"Sensitive ({string.Join(", ", classifications.Select(ClassificationValue))}).";
 
-    private static string? WithSensitivity(string? description, IReadOnlyList<string> classifications) =>
+    private static string? WithSensitivity(string? description, IReadOnlyList<ClassificationDefinition> classifications) =>
         Sensitivity(classifications) is { } sensitivity
             ? string.Join(' ', new[] { description?.Trim(), sensitivity }.Where(x => !string.IsNullOrWhiteSpace(x)))
             : description;
 
-    private static string Classified(string name, IReadOnlyList<string> classifications) =>
+    private static string Classified(string name, IReadOnlyList<ClassificationDefinition> classifications) =>
         classifications.Count == 0
             ? name
             : $"{name} ({string.Join(", ", classifications.Select(ClassificationValue))})";
 
-    private static string ClassificationValue(string classification) =>
-        classification[(classification.LastIndexOf(':') + 1)..];
+    private static string ClassificationValue(ClassificationDefinition classification) => classification.Code;
 
-    private static string DescribeType(DataTypeMetadata type) =>
-        type.EnumValues is { Count: > 0 } values
-            ? string.Join('|', values.Select(x => Camel(x.Name)))
+    private static string DescribeType(ValueSchema type) =>
+        type.AllowedValues is { Count: > 0 } values
+            ? string.Join('|', values.Select(x => x.Kind switch
+            {
+                "string" => x.StringValue,
+                "integer" or "number" => x.NumericValue?.ToString(CultureInfo.InvariantCulture),
+                "boolean" => x.BooleanValue?.ToString()?.ToLowerInvariant(),
+                _ => x.Kind,
+            }))
             : type.Format ?? type.Type;
 
     private static string Explain(string? description) =>

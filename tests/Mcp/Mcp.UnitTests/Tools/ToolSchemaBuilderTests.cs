@@ -1,293 +1,222 @@
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Exceptions;
+
 namespace Kaleido.Mcp.Tools.UnitTests;
 
-public sealed class ToolSchemaBuilderTests
-    : Kaleido.UnitTests.SutFixture
+public sealed class ToolSchemaBuilderTests : Kaleido.UnitTests.SutFixture
 {
     private static ToolSchemaBuilder CreateSut() => new();
 
-    private static ConstraintMetadata Constraint(string type, params (string Name, object? Value)[] parameters) =>
-        new()
-        {
-            Type = type,
-            Parameters = parameters.Select(x => new ConstraintParameterMetadata { Name = x.Name, Value = x.Value }).ToArray()
-        };
+    private static ValueDefinition Value(ValueSchema schema, bool required = false, bool nullable = false) => new()
+    {
+        Id = "field",
+        Presence = new PresenceDefinition { Required = required, Nullable = nullable },
+        Schema = schema,
+    };
 
     [Theory]
-    [InlineData("integer", null, "integer", null)]
-    [InlineData("number", "decimal", "number", null)]
-    [InlineData("boolean", null, "boolean", null)]
-    [InlineData("string", "uuid", "string", "uuid")]
-    [InlineData("string", "date", "string", "date")]
-    [InlineData("string", "date-time-offset", "string", "date-time")]
-    [InlineData("string", "duration", "string", "duration")]
-    public void ForValue_MapsTypesAndFormats(string type, string? format, string expectedType, string? expectedFormat)
+    [InlineData("integer", null)]
+    [InlineData("number", "decimal")]
+    [InlineData("boolean", null)]
+    [InlineData("string", "uuid")]
+    [InlineData("string", "date")]
+    [InlineData("string", "date-time-offset")]
+    [InlineData("string", "duration")]
+    [InlineData("string", "email")]
+    [InlineData("string", "uri")]
+    public void ForValue_PreservesPublishedTypesAndFormats(string type, string? format)
     {
-        var schema = CreateSut().ForValue(new DataTypeMetadata(type, format));
+        var schema = CreateSut().ForValue(Value(new ValueSchema { Type = type, Format = format }));
 
-        Assert.Equal(expectedType, schema["type"]?.GetValue<string>());
-        Assert.Equal(expectedFormat, schema["format"]?.GetValue<string>());
+        Assert.Equal(type, schema["type"]?.GetValue<string>());
+        Assert.Equal(format, schema["format"]?.GetValue<string>());
     }
 
     [Fact]
-    public void ForValue_AnEnum_ListsCamelCaseNames_AndDescribesThem()
+    public void ForValue_AllowedAndDeniedChoices_UseExactTypedValues()
     {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata(
-                "string",
-                EnumValues:
-                [
-                    new EnumValueMetadata(0, "Outpatient", "At a clinic"),
-                    new EnumValueMetadata(1, "Inpatient", null)
-                ]));
-
-        Assert.Equal(["outpatient", "inpatient"], schema["enum"]!.AsArray().Select(x => x!.GetValue<string>()));
-        Assert.Equal("outpatient: At a clinic", schema["description"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public void ForValue_AnArray_DescribesItsItems()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("array", ItemType: new DataTypeMetadata("string", "uuid")));
-
-        Assert.Equal("array", schema["type"]?.GetValue<string>());
-        Assert.Equal("uuid", schema["items"]?["format"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public void ForValue_CarriesTheDescription()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("string"), "  The member's id.  ");
-
-        Assert.Equal("The member's id.", schema["description"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public void ForValue_MapsConstraints_IncludingValuesRoundTrippedAsJson()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("string"),
-            constraints:
+        var schema = CreateSut().ForValue(Value(new ValueSchema
+        {
+            Type = "string",
+            AllowedValues =
             [
-                Constraint("StringLength", ("MaximumLength", JsonSerializer.SerializeToElement(20)), ("MinimumLength", 2)),
-                Constraint("RegularExpression", ("Pattern", JsonSerializer.SerializeToElement("^[A-Z]+$"))),
-                Constraint("Required")
-            ]);
+                new AllowedValueDefinition { Kind = "string", StringValue = "Outpatient", Id = "other", Description = "At a clinic" },
+                new AllowedValueDefinition { Kind = "string", StringValue = "INPATIENT" },
+            ],
+            DeniedValues = [new AllowedValueDefinition { Kind = "string", StringValue = "INPATIENT" }],
+        }));
 
-        Assert.Equal(20, schema["maxLength"]?.GetValue<long>());
-        Assert.Equal(2, schema["minLength"]?.GetValue<long>());
-        Assert.Equal("^[A-Z]+$", schema["pattern"]?.GetValue<string>());
+        Assert.Equal(["Outpatient", "INPATIENT"], schema["enum"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal("INPATIENT", schema["not"]?["enum"]?[0]?.GetValue<string>());
+        Assert.Null(schema["description"]);
     }
 
     [Fact]
-    public void ForValue_Range_SetsMinimumAndMaximum()
+    public void ForValue_NumericBoundsAndChoices_AreNotTurnedIntoStringsOrRounded()
     {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("number"),
-            constraints: [Constraint("Range", ("Minimum", 0.5m), ("Maximum", 10))]);
+        var schema = CreateSut().ForValue(Value(new ValueSchema
+        {
+            Type = "number",
+            Minimum = 0.5m,
+            Maximum = 10m,
+            ExclusiveMinimum = 1.25m,
+            ExclusiveMaximum = 9.5m,
+            AllowedValues =
+            [
+                new AllowedValueDefinition { Kind = "number", NumericValue = 1.25m },
+                new AllowedValueDefinition { Kind = "integer", NumericValue = 3m },
+            ],
+            DeniedValues = [new AllowedValueDefinition { Kind = "number", NumericValue = 3m }],
+        }));
 
         Assert.Equal(0.5m, schema["minimum"]?.GetValue<decimal>());
-        Assert.Equal(10, schema["maximum"]?.GetValue<long>());
+        Assert.Equal(10m, schema["maximum"]?.GetValue<decimal>());
+        Assert.Equal(1.25m, schema["exclusiveMinimum"]?.GetValue<decimal>());
+        Assert.Equal(9.5m, schema["exclusiveMaximum"]?.GetValue<decimal>());
+        Assert.Equal(1.25m, schema["enum"]?[0]?.GetValue<decimal>());
+        Assert.Equal(3m, schema["enum"]?[1]?.GetValue<decimal>());
+        Assert.Equal(3m, schema["not"]?["enum"]?[0]?.GetValue<decimal>());
     }
 
     [Fact]
-    public void ForValue_RequiredText_RejectsEmptyText_AndFormatsMapEmailAndUrl()
+    public void ForValue_TextBoundsPatternAndBooleanChoices()
     {
         var builder = CreateSut();
+        var text = builder.ForValue(Value(new ValueSchema
+        {
+            Type = "string",
+            MinLength = 0,
+            MaxLength = 20,
+            Pattern = "^[A-Z]+$",
+        }, required: true));
+        var boolean = builder.ForValue(Value(new ValueSchema
+        {
+            Type = "boolean",
+            AllowedValues = [new AllowedValueDefinition { Kind = "boolean", BooleanValue = false }],
+        }));
 
-        Assert.Equal(1, builder.ForValue(new DataTypeMetadata("string"), constraints: [Constraint("Required")])["minLength"]?.GetValue<int>());
-        Assert.Equal("email", builder.ForValue(new DataTypeMetadata("string"), constraints: [Constraint("EmailAddress")])["format"]?.GetValue<string>());
-        Assert.Equal("uri", builder.ForValue(new DataTypeMetadata("string"), constraints: [Constraint("Url")])["format"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public void ForValue_LengthOnAnArray_LimitsItems()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("array", ItemType: new DataTypeMetadata("string")),
-            constraints: [Constraint("MaxLength", ("Length", 3)), Constraint("MinLength", ("Length", 1))]);
-
-        Assert.Equal(3, schema["maxItems"]?.GetValue<long>());
-        Assert.Equal(1, schema["minItems"]?.GetValue<long>());
+        Assert.Equal(0, text["minLength"]?.GetValue<int>());
+        Assert.Equal(20, text["maxLength"]?.GetValue<int>());
+        Assert.Equal("^[A-Z]+$", text["pattern"]?.GetValue<string>());
+        Assert.False(boolean["enum"]?[0]?.GetValue<bool>());
     }
 
     [Theory]
-    [InlineData("time", "time")]
-    [InlineData("date-time", "date-time")]
-    [InlineData("byte", null)]
-    [InlineData(null, null)]
-    public void ForValue_AString_KeepsOnlyTheFormatsJsonSchemaKnows(string? format, string? expectedFormat)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ForValue_RequiredAndNullable_AreIndependent(bool required, bool nullable)
     {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("string", format));
+        var value = Value(new ValueSchema { Type = "string" }, required, nullable);
+        var schema = CreateSut().ForValue(value);
+
+        Assert.Equal(required, CreateSut().IsRequired(value));
+        if (nullable)
+        {
+            Assert.Equal(["string", "null"], schema["type"]!.AsArray().Select(x => x!.GetValue<string>()));
+        }
+        else
+        {
+            Assert.Equal("string", schema["type"]?.GetValue<string>());
+        }
+
+        Assert.Null(schema["minLength"]);
+    }
+
+    [Fact]
+    public void ForValue_NullChoice_IsGovernedByEnumAndDenial()
+    {
+        var schema = CreateSut().ForValue(Value(new ValueSchema
+        {
+            Type = "string",
+            AllowedValues = [new AllowedValueDefinition { Kind = "null" }, new AllowedValueDefinition { Kind = "string", StringValue = "yes" }],
+            DeniedValues = [new AllowedValueDefinition { Kind = "null" }],
+        }, nullable: true));
+
+        Assert.Null(schema["enum"]?[0]);
+        Assert.Equal("yes", schema["enum"]?[1]?.GetValue<string>());
+        Assert.Null(schema["not"]?["enum"]?[0]);
+    }
+
+    [Fact]
+    public void ForValue_NestedArraysMapsAndProperties_PreservePresenceAndItemNullability()
+    {
+        var property = Value(new ValueSchema { Type = "integer" }, required: true, nullable: true) with { Id = "count" };
+        var schema = CreateSut().ForValue(Value(new ValueSchema
+        {
+            Type = "object",
+            Properties = new Dictionary<string, ValueDefinition>
+            {
+                ["count"] = property,
+                ["tags"] = Value(new ValueSchema { Type = "array", Items = new ValueSchema { Type = "string", Nullable = true, Format = "uuid" }, MinItems = 1, MaxItems = 3 }) with { Id = "tags" },
+            },
+            AdditionalProperties = new ValueSchema
+            {
+                Type = "array",
+                Nullable = true,
+                Items = new ValueSchema { Type = "boolean", Nullable = true },
+            },
+        }));
+
+        Assert.Equal("object", schema["type"]?.GetValue<string>());
+        Assert.Equal("count", schema["required"]?[0]?.GetValue<string>());
+        Assert.Single(schema["required"]!.AsArray());
+        Assert.Equal(["integer", "null"], schema["properties"]?["count"]?["type"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal(1, schema["properties"]?["tags"]?["minItems"]?.GetValue<int>());
+        Assert.Equal(3, schema["properties"]?["tags"]?["maxItems"]?.GetValue<int>());
+        Assert.Equal("uuid", schema["properties"]?["tags"]?["items"]?["format"]?.GetValue<string>());
+        Assert.Equal(["string", "null"], schema["properties"]?["tags"]?["items"]?["type"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal(["array", "null"], schema["additionalProperties"]?["type"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal(["boolean", "null"], schema["additionalProperties"]?["items"]?["type"]!.AsArray().Select(x => x!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void ForValue_BinaryBytes_DoNotClaimAnEncoding()
+    {
+        var schema = CreateSut().ForValue(Value(new ValueSchema { Type = "binary" }));
 
         Assert.Equal("string", schema["type"]?.GetValue<string>());
-        Assert.Equal(expectedFormat, schema["format"]?.GetValue<string>());
-        Assert.Null(schema["description"]);
+        Assert.Null(schema["format"]);
     }
 
     [Fact]
-    public void ForValue_ADuration_SaysHowToWriteIt()
+    public void ForValue_DescriptionOverrideAndPrompt_ArePresentationOnly()
     {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("string", "duration"));
+        var value = Value(new ValueSchema { Type = "string" }) with
+        {
+            Description = "Published meaning",
+            Prompt = "Please enter it.",
+        };
 
-        Assert.Equal("An ISO 8601 duration, e.g. PT30M.", schema["description"]?.GetValue<string>());
+        Assert.Equal("Published meaning Please enter it.", CreateSut().ForValue(value)["description"]?.GetValue<string>());
+        Assert.Equal("Overridden meaning Please enter it.", CreateSut().ForValue(value, "  Overridden meaning  ")["description"]?.GetValue<string>());
+        Assert.Equal("Please enter it.", CreateSut().ForValue(value, "  ")["description"]?.GetValue<string>());
     }
 
     [Fact]
-    public void ForValue_AnArrayOfUnknownItems_AcceptsAnyItem()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("array"));
-
-        Assert.Equal("array", schema["type"]?.GetValue<string>());
-        Assert.Empty(Assert.IsType<JsonObject>(schema["items"]));
-    }
-
-    // #446: a dictionary is an object whose properties all have the value type.
-    [Fact]
-    public void ForValue_AnObjectWithAValueType_DescribesItsAdditionalProperties()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("object", ItemType: new DataTypeMetadata("string", "uuid")));
-
-        Assert.Equal("object", schema["type"]?.GetValue<string>());
-        Assert.Equal("uuid", schema["additionalProperties"]?["format"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public void ForValue_AnObject_KeepsItsType()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("object"));
-
-        Assert.Equal(["type"], schema.Select(x => x.Key));
-        Assert.Equal("object", schema["type"]?.GetValue<string>());
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void ForValue_AnUntypedValue_AcceptsAnyValue(string type)
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata(type));
-
-        Assert.Empty(schema);
-    }
-
-    [Fact]
-    public void ForValue_AnEnumWithoutDescriptions_HasNoDescription()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("string", EnumValues: [new EnumValueMetadata(0, "Outpatient", " ")]));
-
-        Assert.Equal(["outpatient"], schema["enum"]!.AsArray().Select(x => x!.GetValue<string>()));
-        Assert.Null(schema["description"]);
-    }
-
-    [Fact]
-    public void ForValue_LengthOnAString_LimitsItsLength()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("string"),
-            constraints: [Constraint("MaxLength", ("Length", 30)), Constraint("MinLength", ("Length", 2))]);
-
-        Assert.Equal(30, schema["maxLength"]?.GetValue<long>());
-        Assert.Equal(2, schema["minLength"]?.GetValue<long>());
-        Assert.Null(schema["maxItems"]);
-    }
-
-    [Fact]
-    public void ForValue_LengthOnAnUntypedValue_LimitsItsLength()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata(string.Empty),
-            constraints: [Constraint("MaxLength", ("Length", 4)), Constraint("Required")]);
-
-        Assert.Equal(4, schema["maxLength"]?.GetValue<long>());
-        Assert.Null(schema["minLength"]);
-    }
-
-    [Fact]
-    public void ForValue_AStringLengthWithoutAMinimum_SetsOnlyTheMaximum()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("string"),
-            constraints: [Constraint("StringLength", ("MaximumLength", 10), ("MinimumLength", 0))]);
-
-        Assert.Equal(10, schema["maxLength"]?.GetValue<long>());
-        Assert.Null(schema["minLength"]);
-    }
-
-    [Fact]
-    public void ForValue_RequiredText_KeepsALongerMinimumLength()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("string"),
-            constraints: [Constraint("StringLength", ("MaximumLength", 10), ("MinimumLength", 3)), Constraint("Required")]);
-
-        Assert.Equal(3, schema["minLength"]?.GetValue<long>());
-    }
-
-    [Fact]
-    public void ForValue_ARequiredNumber_HasNoLengthLimit()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("integer"), constraints: [Constraint("Required")]);
-
-        Assert.Equal(["type"], schema.Select(x => x.Key));
-    }
-
-    [Fact]
-    public void ForValue_ConstraintParameters_AreReadFromEveryShape()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("number"),
-            constraints:
-            [
-                Constraint("Range", ("Minimum", "1.25"), ("Maximum", JsonSerializer.SerializeToElement(99.5))),
-                Constraint("StringLength", ("MaximumLength", new Uri("https://example.org/7"))),
-                Constraint("MinLength", ("Length", JsonSerializer.SerializeToElement("12")))
-            ]);
-
-        Assert.Equal(1.25m, schema["minimum"]?.GetValue<decimal>());
-        Assert.Equal(99.5m, schema["maximum"]?.GetValue<decimal>());
-        Assert.Null(schema["maxLength"]);
-        Assert.Equal(12, schema["minLength"]?.GetValue<long>());
-    }
-
-    [Fact]
-    public void ForValue_MissingOrEmptyConstraintParameters_SetNothing()
-    {
-        var schema = CreateSut().ForValue(
-            new DataTypeMetadata("string"),
-            constraints:
-            [
-                Constraint("Range"),
-                Constraint("StringLength", ("MaximumLength", null), ("MinimumLength", JsonSerializer.SerializeToElement<object?>(null))),
-                Constraint("MaxLength", ("Length", "many")),
-                Constraint("RegularExpression", ("Pattern", "  ")),
-                Constraint("RegularExpression"),
-                Constraint("Compare", ("OtherProperty", "Name"))
-            ]);
-
-        Assert.Equal(["type"], schema.Select(x => x.Key));
-    }
-
-    [Fact]
-    public void ForValue_WithoutADataType_Throws()
-    {
-        Assert.Throws<ArgumentNullException>(() => CreateSut().ForValue(null!));
-    }
-
-    [Fact]
-    public void ForValue_ABlankDescription_IsLeftOut()
-    {
-        var schema = CreateSut().ForValue(new DataTypeMetadata("boolean"), "   ");
-
-        Assert.Null(schema["description"]);
-    }
-
-    [Fact]
-    public void IsRequired_IsTrueOnlyForARequiredConstraint()
+    public void ForValue_UnsupportedOrIncompleteShapes_FailClosed()
     {
         var builder = CreateSut();
 
-        Assert.True(builder.IsRequired([Constraint("Required")]));
-        Assert.False(builder.IsRequired([Constraint("StringLength")]));
-        Assert.False(builder.IsRequired(null));
+        Assert.Throws<KaleidoFrameworkException>(() => builder.ForValue(Value(new ValueSchema { Type = "unknown" })));
+        Assert.Throws<KaleidoFrameworkException>(() => builder.ForValue(Value(new ValueSchema { Type = "array" })));
+        Assert.Throws<KaleidoFrameworkException>(() => builder.ForValue(Value(new ValueSchema { Type = "object" })));
+        Assert.Throws<KaleidoFrameworkException>(() => builder.ForValue(Value(new ValueSchema
+        {
+            Type = "object",
+            Properties = new Dictionary<string, ValueDefinition> { ["wrong"] = Value(new ValueSchema { Type = "string" }) },
+        })));
+        Assert.Throws<KaleidoFrameworkException>(() => builder.ForValue(Value(new ValueSchema
+        {
+            Type = "string",
+            AllowedValues = [new AllowedValueDefinition { Kind = "unsupported" }],
+        })));
+    }
+
+    [Fact]
+    public void ForValue_NullValue_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => CreateSut().ForValue(null!));
     }
 }

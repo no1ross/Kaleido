@@ -34,5 +34,6 @@
 	</ItemGroup>
 	<ItemGroup>
 	  <ProjectReference Include="..\..\..\..\docs\guide\examples\Kaleido.Guide.Examples.csproj" />
+	  <ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Control.Http.Server\Kaleido.Registry.Control.Http.Server.csproj" />
 	</ItemGroup>
 </Project>

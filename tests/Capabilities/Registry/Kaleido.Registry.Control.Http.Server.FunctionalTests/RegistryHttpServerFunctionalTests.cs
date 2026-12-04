@@ -65,6 +65,29 @@ public sealed class RegistryHttpServerFunctionalTests
     }
 
     [Theory]
+    [InlineData("/registry")]
+    [InlineData("/registry/status")]
+    [InlineData("/registry/availability")]
+    [InlineData("/registry/capabilities")]
+    public async Task RegistryGet_PinsTheSupportedContractAndRejectsAnUnknownVersion(string path)
+    {
+        await using var app = await StartAsync();
+        using var client = app.GetTestClient();
+        using var supported = new HttpRequestMessage(HttpMethod.Get, path);
+        supported.Headers.TryAddWithoutValidation("X-Kaleido-Registry-Contract-Version", RegistryContractNames.Version);
+        using var current = await client.SendAsync(supported, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+
+        using var unsupported = new HttpRequestMessage(HttpMethod.Get, path);
+        unsupported.Headers.TryAddWithoutValidation("X-Kaleido-Registry-Contract-Version", "2.0");
+        using var refused = await client.SendAsync(unsupported, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotAcceptable, refused.StatusCode);
+        var error = Assert.IsType<RegistryErrorResponse>(await refused.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(RegistryContractNames.Version, error.Contract.Version);
+        Assert.Equal(RegistryErrorCodes.UnsupportedContractVersion, Assert.Single(error.Errors).Code);
+    }
+
+    [Theory]
     [InlineData("anonymous")]
     [InlineData("user")]
     [InlineData("wrong-app")]

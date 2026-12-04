@@ -88,6 +88,7 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         Assert.Equal(RegistryContractNames.Version, target.Registry.Contract.Version);
         Assert.Equal(new Uri("https://member.test/"), target.Origin);
         Assert.Equal("https://member.test/registry", Assert.Single(requests).RequestUri?.AbsoluteUri);
+        Assert.Equal(RegistryContractNames.Version, Assert.Single(Assert.Single(requests).Headers.GetValues("X-Kaleido-Registry-Contract-Version")));
     }
 
     [Fact]

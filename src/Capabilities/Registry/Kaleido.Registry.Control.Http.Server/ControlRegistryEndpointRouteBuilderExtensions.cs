@@ -139,6 +139,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "Send the ETag back as If-None-Match to get 304 while nothing changed; ?strict answers 502 when the registry is partial.")
             .Produces<RegistryDocument>()
             .Produces(StatusCodes.Status304NotModified)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status406NotAcceptable)
             .Produces<RegistryDocument>(StatusCodes.Status502BadGateway)
             .ProducesKaleidoErrors();
 
@@ -150,6 +151,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "Its ETag changes with a state, not with a heartbeat alone.")
             .Produces<RegistryStatusDocument>()
             .Produces(StatusCodes.Status304NotModified)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status406NotAcceptable)
             .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
             .ProducesKaleidoErrors();
 
@@ -161,6 +163,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "Its ETag changes only when one of those does, not when instances come and go within the same status.")
             .Produces<RegistryAvailabilityDocument>()
             .Produces(StatusCodes.Status304NotModified)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status406NotAcceptable)
             .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
             .ProducesKaleidoErrors();
 
@@ -172,6 +175,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
                 "Its ETag changes only with a deployment.")
             .Produces<RegistryDocument>()
             .Produces(StatusCodes.Status304NotModified)
+            .Produces<RegistryErrorResponse>(StatusCodes.Status406NotAcceptable)
             .Produces<RegistryErrorResponse>(StatusCodes.Status403Forbidden)
             .ProducesKaleidoErrors();
     }
@@ -195,9 +199,23 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
     private static readonly RegistryAnswer RegistrantNotAllowed =
         RegistryAnswer.Failed(RegistryAnswerKind.NotAllowed, RegistryErrorCodes.RegistrantNotAllowed, "Only service applications register with the control registry (Kaleido:Registry:RegistrantPolicy).");
 
+    private static bool SupportedContractVersion(HttpContext context) =>
+        !context.Request.Headers.TryGetValue(RegistryHttpContractHeaders.Version, out var versions)
+        || (versions.Count == 1 && string.Equals(versions[0], RegistryContractNames.Version, StringComparison.Ordinal));
+
+    private static IResult UnsupportedVersion() => Results.Json(
+        ControlError(RegistryErrorCodes.UnsupportedContractVersion, "This Registry listener does not support the requested contract version."),
+        KaleidoJsonOptions.Options,
+        statusCode: StatusCodes.Status406NotAcceptable);
+
     // Readers (the reader policy) get the full registry, unfiltered; they filter for their own callers.
     private static async Task<IResult> ReadAsync(HttpContext httpContext, [FromServices] KaleidoRegistryOptions options, CancellationToken cancellationToken)
     {
+        if (!SupportedContractVersion(httpContext))
+        {
+            return UnsupportedVersion();
+        }
+
         // A Kaleido host filters for its own callers; anyone else (the UI, a user) is filtered here, by each
         // capability's published authorization - discovery only: every service still enforces its own.
         var registry = await IsReaderAsync(httpContext, options)
@@ -214,6 +232,11 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             return ReaderNotAllowed();
         }
 
+        if (!SupportedContractVersion(httpContext))
+        {
+            return UnsupportedVersion();
+        }
+
         var status = await statuses.GetStatusAsync(cancellationToken);
 
         return Revisioned(httpContext, status.Snapshot.Revision, status);
@@ -227,6 +250,11 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             return ReaderNotAllowed();
         }
 
+        if (!SupportedContractVersion(httpContext))
+        {
+            return UnsupportedVersion();
+        }
+
         var availability = await registry.GetAvailabilityAsync(cancellationToken);
 
         return Revisioned(httpContext, availability.Snapshot.Revision, availability);
@@ -238,6 +266,11 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
         if (!await IsReaderAsync(httpContext, options))
         {
             return ReaderNotAllowed();
+        }
+
+        if (!SupportedContractVersion(httpContext))
+        {
+            return UnsupportedVersion();
         }
 
         var capabilities = await registry.GetCapabilitiesAsync(cancellationToken);

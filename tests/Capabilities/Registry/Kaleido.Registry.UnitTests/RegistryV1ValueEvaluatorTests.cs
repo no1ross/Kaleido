@@ -46,6 +46,18 @@ public sealed class RegistryV1ValueEvaluatorTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void Validate_ExclusiveBoundsRejectTheirEndpoints()
+    {
+        var definition = Value("number", new ValueSchema { Type = "integer", ExclusiveMinimum = 1m, ExclusiveMaximum = 10m });
+        var evaluator = CreateSut();
+
+        Assert.Equal(RegistryV1ViolationKind.Range, Assert.Single(evaluator.Validate(definition, 1, supplied: true)).Kind);
+        Assert.Equal(RegistryV1ViolationKind.Range, Assert.Single(evaluator.Validate(definition, 10, supplied: true)).Kind);
+        Assert.Empty(evaluator.Validate(definition, 2, supplied: true));
+        Assert.Empty(evaluator.Validate(definition, 9, supplied: true));
+    }
+
+    [Fact]
     public void Validate_DeniedChoicesTakePrecedenceOverAllowedChoices()
     {
         var choice = new AllowedValueDefinition { Kind = "string", StringValue = "blocked" };

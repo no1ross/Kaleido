@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Guide.Examples.GettingStarted;
 using Kaleido.Guide.Examples.Queries;
 using Kaleido.Testing.Identity;
@@ -75,34 +76,36 @@ public sealed class GettingStartedTests : IAsyncLifetime
     {
         using var client = _host!.GetTestClient();
         using var response = await client.GetAsync("/registry", Cancel);
-        var body = await response.Content.ReadAsStringAsync(Cancel);
-
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("PlaceOrderStep", body, StringComparison.Ordinal);
-        Assert.Contains("ConfirmOrderStep", body, StringComparison.Ordinal);
-        Assert.Contains("OrderSource", body, StringComparison.Ordinal);
-        var registry = Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, Cancel));
-        var process = Assert.Single(registry.Processes);
-        Assert.Equal("orders", process.ServiceName);
-        Assert.Equal("1", process.ServiceVersion);
-        Assert.Contains(registry.Queryables, queryable => queryable.Name == "OrderSource");
-        Assert.All(registry.Queryables, queryable =>
-        {
-            Assert.Equal("orders", queryable.ServiceName);
-            Assert.Equal("1", queryable.ServiceVersion);
-        });
-        var route = Assert.Single(registry.Routes);
-        Assert.Equal("orders", route.ServiceName);
-        Assert.Equal("1", route.ServiceVersion);
-        Assert.Equal("/", Assert.Single(route.Transports).GatewayRoute);
+        var registry = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
+        Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (registry.Contract.Name, registry.Contract.Version));
+        var service = Assert.Single(registry.Services);
+        Assert.Equal(("orders", "1"), (service.Id.Name, service.Id.Version));
+        var process = Assert.Single(service.Processes);
+        var steps = process.Steps;
+        Assert.Contains(steps, step => step.Id == "PlaceOrderStep");
+        Assert.Contains(steps, step => step.Id == "ConfirmOrderStep");
+        Assert.Contains(process.Bindings, binding => binding is { Transport: "http", Operation: "execute", Http.Method: "POST", Http.Path: "/processes/execute" });
+        Assert.Contains(process.Bindings, binding => binding is { Transport: "http", Operation: "state", Http.Method: "GET", Http.Path: "/processes/{processId}" });
+        Assert.Contains(Assert.Single(steps, step => step.Id == "PlaceOrderStep").Bindings,
+            binding => binding is { Transport: "http", Operation: "execute", Http.Method: "POST", Http.Path: "/processes/steps/placeorderstep" });
+        var answer = Assert.Single(steps, step => step.Id == "GiftWrapAnswersStep");
+        Assert.Equal("information", answer.Behavior.Purpose);
+        Assert.Empty(answer.Inputs);
+        Assert.Equal("operation", Assert.Single(steps, step => step.Id == "GiftWrapStep").Behavior.Purpose);
+        var orders = Assert.Single(service.Queryables, queryable => queryable.Id == "OrderSource");
+        Assert.Contains(orders.Bindings, binding => binding is { Transport: "http", Operation: "query", Http.Method: "POST", Http.Path: "/queryable/ordersource/query" });
+        var orderLine = Assert.Single(orders.Views, view => view.Id == "OrderLineView");
+        Assert.Contains(orderLine.Bindings, binding => binding is { Transport: "http", Operation: "query", Http.Method: "POST", Http.Path: "/queryable/ordersource/orderlineview/query" });
+        var shipping = Assert.Single(service.Queryables, queryable => queryable.Id == "ShippingRateSource");
+        Assert.Contains(shipping.Bindings, binding => binding is { Transport: "http", Operation: "query", Http.Method: "POST", Http.Path: "/queryable/shippingratesource/query" });
+        var route = Assert.Single(registry.Routing);
+        Assert.Equal(service.Id, route.Service);
+        var transport = Assert.Single(route.Transports);
+        Assert.Equal("http", transport.Transport);
+        Assert.Equal("/", transport.Http?.BasePath);
         using var availability = await client.GetAsync("/registry/availability", Cancel);
         Assert.Equal(HttpStatusCode.NotFound, availability.StatusCode);
-        var steps = process.Steps;
-        Assert.NotNull(steps);
-        var answer = Assert.Single(steps, step => step.Name == "GiftWrapAnswersStep");
-        Assert.True(answer.IsInformationStep);
-        Assert.Empty(answer.Fields);
-        Assert.False(Assert.Single(steps, step => step.Name == "GiftWrapStep").IsInformationStep);
     }
 
     [Fact]

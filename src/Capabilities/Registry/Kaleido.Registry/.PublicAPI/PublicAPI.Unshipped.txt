@@ -3,6 +3,7 @@ const Kaleido.Registry.RegistryErrorCodes.InstanceUnknown = "registry_instance_u
 const Kaleido.Registry.RegistryErrorCodes.InvalidRegistration = "registry_invalid_registration" -> string!
 const Kaleido.Registry.RegistryErrorCodes.ReaderNotAllowed = "registry_reader_not_allowed" -> string!
 const Kaleido.Registry.RegistryErrorCodes.RegistrantNotAllowed = "registry_registrant_not_allowed" -> string!
+const Kaleido.Registry.RegistryErrorCodes.UnsupportedContractVersion = "registry_unsupported_contract_version" -> string!
 const Kaleido.Registry.RegistryInstanceStateNames.NotReady = "notReady" -> string!
 const Kaleido.Registry.RegistryInstanceStateNames.Ready = "ready" -> string!
 const Kaleido.Registry.RegistryInstanceStateNames.Unknown = "unknown" -> string!

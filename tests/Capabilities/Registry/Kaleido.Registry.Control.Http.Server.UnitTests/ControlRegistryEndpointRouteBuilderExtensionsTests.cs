@@ -153,10 +153,10 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
         { ControlRegistryEndpointNames.Register, typeof(RegistryRegistration), "200 RegistryLease, 400 RegistryErrorResponse, 403 RegistryErrorResponse, 415, 500" },
         { ControlRegistryEndpointNames.Heartbeat, typeof(RegistryHeartbeat), "200 RegistryLease, 400 RegistryErrorResponse, 403 RegistryErrorResponse, 404 RegistryErrorResponse, 415, 500" },
         { ControlRegistryEndpointNames.Deregister, null, "204, 403 RegistryErrorResponse, 404 RegistryErrorResponse, 500" },
-        { ControlRegistryEndpointNames.Read, null, "200 RegistryDocument, 304, 500, 502 RegistryDocument" },
-        { ControlRegistryEndpointNames.Status, null, "200 RegistryStatusDocument, 304, 403 RegistryErrorResponse, 500" },
-        { ControlRegistryEndpointNames.Availability, null, "200 RegistryAvailabilityDocument, 304, 403 RegistryErrorResponse, 500" },
-        { ControlRegistryEndpointNames.Capabilities, null, "200 RegistryDocument, 304, 403 RegistryErrorResponse, 500" },
+        { ControlRegistryEndpointNames.Read, null, "200 RegistryDocument, 304, 406 RegistryErrorResponse, 500, 502 RegistryDocument" },
+        { ControlRegistryEndpointNames.Status, null, "200 RegistryStatusDocument, 304, 403 RegistryErrorResponse, 406 RegistryErrorResponse, 500" },
+        { ControlRegistryEndpointNames.Availability, null, "200 RegistryAvailabilityDocument, 304, 403 RegistryErrorResponse, 406 RegistryErrorResponse, 500" },
+        { ControlRegistryEndpointNames.Capabilities, null, "200 RegistryDocument, 304, 403 RegistryErrorResponse, 406 RegistryErrorResponse, 500" },
     };
 
     // #553, #564: each endpoint is described for OpenAPI as the process endpoints are - tag, summary,

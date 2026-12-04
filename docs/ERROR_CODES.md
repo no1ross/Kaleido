@@ -208,7 +208,7 @@ The reference provider owns its own code; core knows nothing about it.
 
 ## `RegistryErrorCodes` - control registry (`Kaleido.Registry`)
 
-Answered by the central HTTP listener (`Kaleido.Registry.Http.Server`) in a `KaleidoErrorResponse` (#553), and shared so participants recognize them; see [the authority README](../src/Capabilities/Registry/Kaleido.Registry.Server/README.md).
+Answered by the separate central HTTP listener (`Kaleido.Registry.Control.Http.Server`) or local Registry HTTP listener in a V1 `RegistryErrorResponse`, and shared so participants recognize them; see [the authority README](../src/Capabilities/Registry/Kaleido.Registry.Server/README.md).
 
 | Constant | Code | Meaning |
 | --- | --- | --- |
@@ -216,6 +216,7 @@ Answered by the central HTTP listener (`Kaleido.Registry.Http.Server`) in a `Kal
 | `ReaderNotAllowed` | `registry_reader_not_allowed` | 403: only Kaleido hosts (`Kaleido:Registry:ReaderPolicy`) read the documents for keeping a copy fresh (`/registry/capabilities`, `/registry/availability`) and the status (`/registry/status`); anyone else reads `GET /registry`, filtered for them |
 | `InstanceUnknown` | `registry_instance_unknown` | 404: the registry does not know the instance (it restarted, failed over or removed it); the instance registers again |
 | `InvalidRegistration` | `registry_invalid_registration` | 400: invalid service identity/version or instance id, a capability of another service, or an unsupported transport or unsafe published logical route |
+| `UnsupportedContractVersion` | `registry_unsupported_contract_version` | 406: a local or central Registry GET pins a contract version this listener does not support; no catalog or authority data is returned |
 
 ## `McpErrorCodes` - MCP adapter (`Kaleido.Mcp`)
 

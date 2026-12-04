@@ -77,6 +77,7 @@ $libraries = @(
     "Kaleido.Registry.Client",
     "Kaleido.Registry.Http",
     "Kaleido.Registry.Http.Server",
+    "Kaleido.Registry.Control.Http.Server",
     "Kaleido.Registry.Http.Client",
     "Kaleido.Hosting",
     "Kaleido.Hosting.Http",
@@ -298,6 +299,7 @@ using Kaleido.Process.Http.Server;
 using Kaleido.Provider.SQLite;
 using Kaleido.Queryable.Http.Client;
 using Kaleido.Registry;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Registry.Http.Client;
 using Kaleido.Registry.Http.Server;
 using Kaleido.Registry.Server;

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kaleido.Contracts.Registry.V1;
 using ModelContextProtocol.Protocol;
 
 namespace Kaleido.Mcp.Tools;
@@ -112,13 +113,13 @@ internal sealed partial class KaleidoToolInvoker
     // Null when the answers may be submitted now; otherwise what the caller gets instead (#516): the
     // same decision and the same form as for any step, before anything is submitted.
     private async Task<ToolOutcome?> ConfirmAnswersAsync(
-        ProcessStepResponse step,
+        StepDefinition step,
         Guid processId,
         ConfirmedAnswers answers,
         KaleidoToolCall call,
         CancellationToken cancellationToken)
     {
-        if (!NeedsConfirmation(step.RequiresConfirmation))
+        if (!NeedsConfirmation(step.Behavior.RequiresConfirmation))
         {
             return null;
         }
@@ -163,12 +164,12 @@ internal sealed partial class KaleidoToolInvoker
     // the note for the step's summary. A form that cannot be shown is a note too, never the step failing.
     private async Task<string?> ConfirmAnswersInSessionAsync(
         KaleidoToolCall call,
-        ProcessStepResponse step,
+        StepDefinition step,
         InformationResponseItem[] items,
         Guid processId,
         CancellationToken cancellationToken)
     {
-        if (!NeedsConfirmation(step.RequiresConfirmation))
+        if (!NeedsConfirmation(step.Behavior.RequiresConfirmation))
         {
             return null;
         }
@@ -240,15 +241,15 @@ internal sealed partial class KaleidoToolInvoker
             answers.ServiceVersion);
     }
 
-    private static CallToolResult AnswersNotConfirmed(ProcessStepResponse step, string action) =>
+    private static CallToolResult AnswersNotConfirmed(StepDefinition step, string action) =>
         Success(new JsonObject
         {
-            ["step"] = step.Name,
+            ["step"] = step.Id,
             ["outcome"] = "notRun",
             ["note"] = $"The user did not confirm submitting the answers to {StepTitle(step)} ({action}). Nothing was submitted; the process is still waiting for them.",
         });
 
-    private static string StepTitle(ProcessStepContract step) => step.DisplayName ?? step.Name;
+    private static string StepTitle(StepDefinition step) => step.DisplayName ?? step.Id;
 
     // Accepted, with the confirmation checked: nothing else counts (decline, cancel, unchecked, missing).
     private static bool Confirmed(ElicitResult? answer) =>
@@ -279,10 +280,10 @@ internal sealed partial class KaleidoToolInvoker
                 .Select(x => $"{x.Key}: {x.Value.GetRawText()}"));
 
     // The information step and the answers that will be submitted.
-    private static ElicitRequestParams AnswersConfirmationForm(ProcessStepResponse step, IEnumerable<InformationResponseItem> items) =>
+    private static ElicitRequestParams AnswersConfirmationForm(StepDefinition step, IEnumerable<InformationResponseItem> items) =>
         ConfirmationForm(
             $"submit the answers to {StepTitle(step)}",
-            step.Destructive,
+            step.Behavior.Destructive,
             "Answers",
             items.Select(x => $"{x.ItemId}: {string.Join(" / ", x.Answers.Select(a => a.Value))}"));
 

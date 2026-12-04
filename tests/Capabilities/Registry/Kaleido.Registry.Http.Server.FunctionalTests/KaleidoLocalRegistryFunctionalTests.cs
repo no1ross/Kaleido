@@ -44,6 +44,19 @@ public sealed class KaleidoLocalRegistryFunctionalTests
         Assert.Empty(route.Transports);
         Assert.NotNull(response.Headers.ETag);
 
+        using var pinned = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        pinned.Headers.TryAddWithoutValidation("X-Kaleido-Registry-Contract-Version", RegistryContractNames.Version);
+        using var pinnedResponse = await client.SendAsync(pinned, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, pinnedResponse.StatusCode);
+
+        using var unsupported = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        unsupported.Headers.TryAddWithoutValidation("X-Kaleido-Registry-Contract-Version", "2.0");
+        using var refused = await client.SendAsync(unsupported, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotAcceptable, refused.StatusCode);
+        var error = Assert.IsType<RegistryErrorResponse>(await refused.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(RegistryContractNames.Version, error.Contract.Version);
+        Assert.Equal("registry_unsupported_contract_version", Assert.Single(error.Errors).Code);
+
         using var previous = new HttpRequestMessage(HttpMethod.Get, "/registry");
         previous.Headers.IfNoneMatch.Add(response.Headers.ETag);
         using var unchanged = await client.SendAsync(previous, TestContext.Current.CancellationToken);

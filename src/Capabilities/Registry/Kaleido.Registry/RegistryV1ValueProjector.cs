@@ -100,7 +100,13 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
                 case RangeAttribute range when schema.Type is "integer" or "number"
                     && (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) == range.OperandType
                     && TryDecimal(range.Minimum, out var lower) && TryDecimal(range.Maximum, out var upper):
-                    schema = schema with { Minimum = lower, Maximum = upper };
+                    schema = schema with
+                    {
+                        Minimum = range.MinimumIsExclusive ? null : lower,
+                        ExclusiveMinimum = range.MinimumIsExclusive ? lower : null,
+                        Maximum = range.MaximumIsExclusive ? null : upper,
+                        ExclusiveMaximum = range.MaximumIsExclusive ? upper : null,
+                    };
                     break;
                 default:
                     LogUnsupportedAnnotation(logger, attribute.GetType().Name, property.Name);

@@ -89,6 +89,7 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
     private async Task<CachedLocalRegistryDocument> FetchAsync(Uri origin, string serviceName, string version, CachedLocalRegistryDocument? cached, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "registry"));
+        request.Headers.TryAddWithoutValidation(RegistryHttpContractHeaders.Version, RegistryContractNames.Version);
         KaleidoCallContext.MarkServiceOwn(request);
         request.Options.Set(KaleidoClientCallLoggingHandler.TargetService, serviceName);
         request.StampKaleidoCorrelation(correlation.Current, localServiceName: ownService.ServiceName);

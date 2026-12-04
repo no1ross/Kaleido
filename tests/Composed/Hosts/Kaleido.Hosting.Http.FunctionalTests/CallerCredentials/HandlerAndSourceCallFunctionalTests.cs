@@ -8,6 +8,7 @@ using Kaleido.Http.Client.Registration;
 using Kaleido.Process.Client;
 using Kaleido.Process.Http.Client;
 using Kaleido.Queryable.Http;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Registry.Http.Client;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;

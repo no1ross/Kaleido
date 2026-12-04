@@ -95,6 +95,7 @@ public sealed class KaleidoHttpRegistryClientTests : Kaleido.UnitTests.SutFixtur
         };
 
         Assert.Equal(path, Assert.Single(requests).RequestUri?.AbsolutePath);
+        Assert.Equal(RegistryContractNames.Version, Assert.Single(Assert.Single(requests).Headers.GetValues("X-Kaleido-Registry-Contract-Version")));
         Assert.Equal("\"rev-1\"", Assert.Single(requests).Headers.IfNoneMatch.Single().ToString());
         Assert.NotNull(result);
     }
