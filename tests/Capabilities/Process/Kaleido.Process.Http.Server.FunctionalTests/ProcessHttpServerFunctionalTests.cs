@@ -43,6 +43,22 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Equal(1, app.Services.GetRequiredService<ReviewRuns>().Count);
     }
 
+    [Theory]
+    [InlineData("{\"processStep\":{}}")]
+    [InlineData("{\"processStep\":{\"side\":null}}")]
+    [InlineData("{\"processStep\":{\"side\":\"left\"}}")]
+    public async Task OptionalEnumStep_AcceptsOmittedNullAndNamedChoices(string body)
+    {
+        await using var app = await StartAsync(includeOptionalEnumStep: true);
+        using var client = Client(app);
+        using var response = await client.PostAsync("/processes/steps/optionalenumstep",
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = Assert.IsType<ProcessResult>(await response.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(StepExecutionStatus.Completed, Assert.Single(result.Steps).ExecutionStatus);
+    }
+
     [Fact]
     public async Task AnAuthenticatedCaller_KeepsItsInboundRequestId()
     {
@@ -665,7 +681,7 @@ public sealed class ProcessHttpServerFunctionalTests
 
     private static async Task<WebApplication> StartAsync(bool handOff = false, KaleidoAuthorizationMode authorizationMode = KaleidoAuthorizationMode.Authenticated,
         bool includePolicyStep = false, bool superuserHandler = false, bool includeAnonymousStep = false, bool includeOpenStep = false,
-        bool includeVisibility = false, bool includeFrameworkMessages = false)
+        bool includeVisibility = false, bool includeFrameworkMessages = false, bool includeOptionalEnumStep = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -702,7 +718,8 @@ public sealed class ProcessHttpServerFunctionalTests
                     || type == typeof(AdminOnlyStep) || type == typeof(AdminOnlyHandler)
                     || (includePolicyStep && (type == typeof(ClinicianStep) || type == typeof(ClinicianHandler)))
                     || (includeAnonymousStep && (type == typeof(PublicReviewStep) || type == typeof(PublicReviewHandler)))
-                    || (includeOpenStep && (type == typeof(OpenFollowUpStep) || type == typeof(OpenFollowUpHandler))),
+                    || (includeOpenStep && (type == typeof(OpenFollowUpStep) || type == typeof(OpenFollowUpHandler)))
+                    || (includeOptionalEnumStep && (type == typeof(OptionalEnumStep) || type == typeof(OptionalEnumHandler))),
         })
             .AddEventing()
             .AddProcess()
@@ -726,6 +743,21 @@ public sealed class ProcessHttpServerFunctionalTests
         private int _count;
         public int Count => Volatile.Read(ref _count);
         public void Increment() => Interlocked.Increment(ref _count);
+    }
+
+    public enum BodySide { Left, Right }
+
+    [ProcessStep(DisplayName = "Optional enum", Description = "Accepts optional enum input")]
+    [KaleidoAuthorization(Roles = "reviewer")]
+    public sealed record OptionalEnumStep : IProcessStep
+    {
+        public BodySide? Side { get; init; }
+    }
+
+    public sealed class OptionalEnumHandler : IProcessStepHandler<OptionalEnumStep>
+    {
+        public Task<ProcessStepHandlerResult> ExecuteAsync(OptionalEnumStep step, ProcessStepContext context, CancellationToken cancellationToken) =>
+            Task.FromResult(ProcessStepHandlerResult.Success());
     }
 
     [ProcessStep(DisplayName = "Review order", Description = "Reviews an order")]

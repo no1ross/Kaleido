@@ -149,16 +149,17 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
 
         if (type.IsEnum)
         {
-            return new ValueSchema
+            var values = Enum.GetNames(type).Select(name => new AllowedValueDefinition
             {
-                Type = "string",
-                Nullable = nullable,
-                AllowedValues = [.. Enum.GetNames(type).Select(name => new AllowedValueDefinition
-                {
-                    Kind = "string",
-                    StringValue = Name(name),
-                })],
-            };
+                Kind = "string",
+                StringValue = Name(name),
+            }).ToList();
+            if (Nullable.GetUnderlyingType(declaredType) is not null)
+            {
+                values.Add(new AllowedValueDefinition { Kind = "null" });
+            }
+
+            return new ValueSchema { Type = "string", Nullable = nullable, AllowedValues = values };
         }
 
         if (Scalar(type) is { } scalar)

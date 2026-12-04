@@ -85,6 +85,37 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void Describe_NullableEnums_PublishNullAlongsideNamedChoicesAtEveryDepth()
+    {
+        var projector = CreateSut();
+        var optional = projector.Describe(typeof(EnumStep).GetProperty(nameof(EnumStep.OptionalSide))
+            ?? throw new InvalidOperationException("OptionalSide was not found."));
+        var required = projector.Describe(typeof(EnumStep).GetProperty(nameof(EnumStep.RequiredSide))
+            ?? throw new InvalidOperationException("RequiredSide was not found."));
+        var items = projector.Describe(typeof(EnumStep).GetProperty(nameof(EnumStep.Sides))
+            ?? throw new InvalidOperationException("Sides was not found."));
+        var map = projector.Describe(typeof(EnumStep).GetProperty(nameof(EnumStep.ByName))
+            ?? throw new InvalidOperationException("ByName was not found."));
+        var result = projector.DescribeType(typeof(BodySide?), "result");
+
+        Assert.True(optional.Presence.Nullable);
+        Assert.Equal(["left", "right", null], optional.Schema.AllowedValues.Select(Choice));
+        Assert.Equal("null", optional.Schema.AllowedValues[^1].Kind);
+        Assert.False(required.Presence.Nullable);
+        Assert.Equal(["left", "right"], required.Schema.AllowedValues.Select(Choice));
+        var item = Assert.IsType<ValueSchema>(items.Schema.Items);
+        Assert.True(item.Nullable);
+        Assert.Equal(["left", "right", null], item.AllowedValues.Select(Choice));
+        var value = Assert.IsType<ValueSchema>(map.Schema.AdditionalProperties);
+        Assert.True(value.Nullable);
+        Assert.Equal(["left", "right", null], value.AllowedValues.Select(Choice));
+        Assert.True(result.Presence.Nullable);
+        Assert.Equal(["left", "right", null], result.Schema.AllowedValues.Select(Choice));
+    }
+
+    private static string? Choice(AllowedValueDefinition choice) => choice.Kind is "null" ? null : choice.StringValue;
+
+    [Fact]
     public void Describe_RecursiveBusinessType_RefusesAnIncompleteObjectDescription()
     {
         var property = typeof(ComplexStep).GetProperty(nameof(ComplexStep.Root))
@@ -158,6 +189,19 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
     [InlineData("ID", "id")]
     public void Name_PreservesCanonicalAcronymBoundaries(string source, string expected) =>
         Assert.Equal(expected, RegistryV1ValueProjector.Name(source));
+
+    private enum BodySide { Left, Right }
+
+    private sealed record EnumStep
+    {
+        public BodySide? OptionalSide { get; init; }
+
+        public BodySide RequiredSide { get; init; }
+
+        public List<BodySide?> Sides { get; init; } = [];
+
+        public Dictionary<string, BodySide?> ByName { get; init; } = [];
+    }
 
     private sealed record BoundedStep
     {

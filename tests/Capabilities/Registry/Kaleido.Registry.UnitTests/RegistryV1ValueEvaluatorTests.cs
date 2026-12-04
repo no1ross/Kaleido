@@ -93,6 +93,30 @@ public sealed class RegistryV1ValueEvaluatorTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void Validate_NullableEnumChoices_WorkInsideArraysAndMaps()
+    {
+        var side = new ValueSchema
+        {
+            Type = "string",
+            Nullable = true,
+            AllowedValues =
+            [
+                new AllowedValueDefinition { Kind = "string", StringValue = "left" },
+                new AllowedValueDefinition { Kind = "null" },
+            ],
+        };
+        var array = Value("sides", new ValueSchema { Type = "array", Items = side });
+        var map = Value("byName", new ValueSchema { Type = "object", AdditionalProperties = side });
+        var evaluator = CreateSut();
+
+        Assert.Empty(evaluator.Validate(array, new string?[] { "left", null }, supplied: true));
+        Assert.Empty(evaluator.Validate(map, new Dictionary<string, string?> { ["unknown"] = null }, supplied: true));
+        string[] unknown = ["right"];
+        var violation = Assert.Single(evaluator.Validate(array, unknown, supplied: true));
+        Assert.Equal(("sides[0]", RegistryV1ViolationKind.Choice), (violation.Path, violation.Kind));
+    }
+
+    [Fact]
     public void Validate_ObjectMemberUsesProvidedClrBindingWithoutInspectingAttributes()
     {
         var definition = Value("address", new ValueSchema
@@ -110,6 +134,30 @@ public sealed class RegistryV1ValueEvaluatorTests : Kaleido.UnitTests.SutFixture
 
         Assert.Equal(("address.code", RegistryV1ViolationKind.Length), (violation.Path, violation.Kind));
         binding.Verify(x => x.Read(It.IsAny<object>(), "code"), Times.Once);
+    }
+
+    [Fact]
+    public void Validate_NullableEnumChoices_AllowNullAndNamedValuesButNotOtherValues()
+    {
+        var definition = Value("bodySide", new ValueSchema
+        {
+            Type = "string",
+            AllowedValues =
+            [
+                new AllowedValueDefinition { Kind = "string", StringValue = "left" },
+                new AllowedValueDefinition { Kind = "string", StringValue = "right" },
+                new AllowedValueDefinition { Kind = "null" },
+            ],
+        }) with
+        { Presence = new PresenceDefinition { Required = false, Nullable = true } };
+        var evaluator = CreateSut();
+
+        Assert.Empty(evaluator.Validate(definition, null, supplied: false));
+        Assert.Empty(evaluator.Validate(definition, null, supplied: true));
+        Assert.Empty(evaluator.Validate(definition, "left", supplied: true));
+        Assert.Equal(RegistryV1ViolationKind.Choice, Assert.Single(evaluator.Validate(definition, "unknown", supplied: true)).Kind);
+        Assert.Equal(RegistryV1ViolationKind.Choice,
+            Assert.Single(evaluator.Validate(definition with { Schema = definition.Schema with { AllowedValues = definition.Schema.AllowedValues.Take(2).ToArray() } }, null, supplied: true)).Kind);
     }
 
     [Fact]
