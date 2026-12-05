@@ -1,0 +1,3 @@
+#nullable enable
+Kaleido.Process.Grpc.ProcessGrpcRegistryBindingServiceCollectionExtensions
+static Kaleido.Process.Grpc.ProcessGrpcRegistryBindingServiceCollectionExtensions.AddProcessGrpcBindings(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

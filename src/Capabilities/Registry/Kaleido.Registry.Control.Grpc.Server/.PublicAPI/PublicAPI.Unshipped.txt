@@ -1,0 +1,3 @@
+#nullable enable
+Kaleido.Registry.Control.Grpc.Server.GrpcRegistryPublicationServiceCollectionExtensions
+static Kaleido.Registry.Control.Grpc.Server.GrpcRegistryPublicationServiceCollectionExtensions.AddGrpcRegistryPublicationValidation(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

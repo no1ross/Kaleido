@@ -15,8 +15,8 @@ public sealed record RouteDefinition
 /// <summary>One named transport and the routing details specific to that transport.</summary>
 public sealed record TransportRouteDefinition
 {
-    /// <summary>The transport identifier; V1 currently defines <c>http</c>.</summary>
-    /// <remarks>Its value tells a consumer which transport detail it may interpret; no gRPC detail shape has been defined in V1.</remarks>
+    /// <summary>The transport identifier; V1 defines <c>http</c> and <c>grpc</c>.</summary>
+    /// <remarks>gRPC methods are named by the capability bindings and need no route-specific detail or origin.</remarks>
     public required string Transport { get; init; }
 
     /// <summary>The HTTP routing root when <see cref="Transport"/> is <c>http</c>.</summary>

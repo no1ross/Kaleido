@@ -1,5 +1,7 @@
 # Queryable modification rules
 
+The #560 `Kaleido.Queryable.Grpc` project is currently non-packable and contributes only logical query bindings; its gRPC server/client are not installed. Do not publish those bindings from a host until the matching Queryable RPC is actually mapped. The committed shared-proto spike is test-only; Queryable will own its protobuf wire when extracted.
+
 Inherit root, `src/` and `src/Capabilities/` guidance. Read [Queryable architecture](../../../docs/architecture/capabilities/queryable.md), [source/view authoring](../../../docs/architecture/capabilities/queryable-authoring.md) and the [package README](Kaleido.Queryable/README.md).
 
 - Source interfaces identify a query capability; `[QuerySource]` / `[QueryView]` describe it with nonempty display/description. A type has exactly one source shape (sync xor async, one query context, local xor delegated) or one view shape; a view references a registered local source. Source names are unique per service, view names per source, and a context may back several sources. Register/resolve concrete source types, not `IQuerySource<T>` registrations.

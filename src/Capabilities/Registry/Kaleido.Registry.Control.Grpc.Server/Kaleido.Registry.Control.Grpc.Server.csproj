@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<IsPackable>false</IsPackable>
+		<Description>Central Registry gRPC publication validation and server adapter.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+	</ItemGroup>
+</Project>

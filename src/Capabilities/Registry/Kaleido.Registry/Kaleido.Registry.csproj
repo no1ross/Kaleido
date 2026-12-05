@@ -26,7 +26,9 @@
 		<InternalsVisibleTo Include="Kaleido.Queryable" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Process.Http" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Http" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Client" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Client.UnitTests" />
 		<!-- MCP reads the participant's internal hydrated source for stable tool metadata and client routing. -->

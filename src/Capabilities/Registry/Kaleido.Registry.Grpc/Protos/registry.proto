@@ -1,0 +1,289 @@
+syntax = "proto3";
+
+package kaleido.registry.v1;
+
+option csharp_namespace = "Kaleido.Registry.Grpc.V1";
+
+message RegistryReadRequest {
+  string contract_version = 1;
+  string revision = 2;
+}
+
+message RegistryReadReply {
+  RegistryDocumentV1 document = 1;
+  string revision = 2;
+  bool not_modified = 3;
+}
+
+message RegistryDocumentV1 {
+  RegistryContractV1 contract = 1;
+  RegistrySnapshotV1 snapshot = 2;
+  repeated ServiceV1 services = 3;
+  repeated RouteV1 routing = 4;
+  RegistryDiagnosticsV1 diagnostics = 5;
+}
+
+message RegistryContractV1 {
+  string name = 1;
+  string version = 2;
+}
+
+message RegistrySnapshotV1 {
+  string generated_at = 1;
+  optional string revision = 2;
+  bool partial = 3;
+}
+
+message ServiceReferenceV1 {
+  string name = 1;
+  string version = 2;
+}
+
+message ServiceV1 {
+  ServiceReferenceV1 id = 1;
+  AvailabilityV1 availability = 2;
+  repeated ProcessV1 processes = 3;
+  repeated QueryableV1 queryables = 4;
+}
+
+message AvailabilityV1 {
+  string status = 1;
+}
+
+message ProcessV1 {
+  string id = 1;
+  optional string display_name = 2;
+  optional string description = 3;
+  bool entry_point = 4;
+  repeated string initial_steps = 5;
+  repeated StepV1 steps = 6;
+  repeated BindingV1 bindings = 7;
+}
+
+message StepV1 {
+  string id = 1;
+  optional string display_name = 2;
+  optional string description = 3;
+  StepAvailabilityV1 availability = 4;
+  StepBehaviorV1 behavior = 5;
+  AccessV1 access = 6;
+  repeated ValueV1 inputs = 7;
+  ValueV1 result = 8;
+  repeated BindingV1 bindings = 9;
+}
+
+message StepAvailabilityV1 {
+  repeated string depends_on = 1;
+  repeated string available_after = 2;
+  repeated string available_until = 3;
+}
+
+message StepBehaviorV1 {
+  string purpose = 1;
+  bool repeatable = 2;
+  bool destructive = 3;
+  bool external = 4;
+  bool requires_confirmation = 5;
+}
+
+message QueryableV1 {
+  string id = 1;
+  optional string display_name = 2;
+  optional string description = 3;
+  optional string data_source_description = 4;
+  AccessV1 access = 5;
+  repeated ValueV1 fields = 6;
+  repeated ValueV1 parameters = 7;
+  QueryResultV1 result = 8;
+  PagingV1 paging = 9;
+  repeated QueryableViewV1 views = 10;
+  repeated BindingV1 bindings = 11;
+}
+
+message QueryableViewV1 {
+  string id = 1;
+  optional string display_name = 2;
+  optional string description = 3;
+  AccessV1 access = 4;
+  repeated ValueV1 parameters = 5;
+  QueryResultV1 result = 6;
+  PagingV1 paging = 7;
+  repeated BindingV1 bindings = 8;
+}
+
+message QueryResultV1 {
+  string kind = 1;
+  ValueSchemaV1 item_schema = 2;
+}
+
+message PagingV1 {
+  int32 default_page_size = 1;
+  int32 maximum_page_size = 2;
+  repeated SortV1 default_sort = 3;
+}
+
+message SortV1 {
+  string field = 1;
+  string direction = 2;
+}
+
+message AccessV1 {
+  string mode = 1;
+  repeated AccessRequirementV1 requirements = 2;
+}
+
+message AccessRequirementV1 {
+  string type = 1;
+  optional string namespace = 2;
+  repeated string values = 3;
+  string match = 4;
+}
+
+message BindingV1 {
+  string transport = 1;
+  string operation = 2;
+  HttpBindingV1 http = 3;
+  GrpcBindingV1 grpc = 4;
+}
+
+message HttpBindingV1 {
+  string method = 1;
+  string path = 2;
+}
+
+message GrpcBindingV1 {
+  string service = 1;
+  string method = 2;
+}
+
+message RouteV1 {
+  ServiceReferenceV1 service = 1;
+  repeated TransportRouteV1 transports = 2;
+}
+
+message TransportRouteV1 {
+  string transport = 1;
+  HttpRouteV1 http = 2;
+}
+
+message HttpRouteV1 {
+  string base_path = 1;
+}
+
+message ValueV1 {
+  string id = 1;
+  optional string display_name = 2;
+  optional string description = 3;
+  optional string prompt = 4;
+  PresenceV1 presence = 5;
+  ValueSchemaV1 schema = 6;
+  ValueSourceV1 value_source = 7;
+  NoticeV1 notice = 8;
+  FieldCapabilitiesV1 capabilities = 9;
+  repeated ClassificationV1 classifications = 10;
+}
+
+message PresenceV1 {
+  bool required = 1;
+  bool nullable = 2;
+}
+
+message ValueSchemaV1 {
+  string type = 1;
+  optional bool nullable = 2;
+  optional string format = 3;
+  optional int32 min_length = 4;
+  optional int32 max_length = 5;
+  optional string pattern = 6;
+  optional string minimum = 7;
+  optional string maximum = 8;
+  optional string exclusive_minimum = 9;
+  optional string exclusive_maximum = 10;
+  optional int32 min_items = 11;
+  optional int32 max_items = 12;
+  ValueSchemaV1 items = 13;
+  map<string, ValueV1> properties = 14;
+  ValueSchemaV1 additional_properties = 15;
+  repeated AllowedValueV1 allowed_values = 16;
+  repeated AllowedValueV1 denied_values = 17;
+  bool properties_present = 18;
+}
+
+message AllowedValueV1 {
+  string kind = 1;
+  optional string string_value = 2;
+  optional string numeric_value = 3;
+  optional bool boolean_value = 4;
+  optional string id = 5;
+  optional string display_name = 6;
+  optional string description = 7;
+}
+
+message ValueSourceV1 {
+  string kind = 1;
+  LookupSourceV1 lookup = 2;
+}
+
+message LookupSourceV1 {
+  ServiceReferenceV1 service = 1;
+  string queryable = 2;
+  optional string view = 3;
+  string value_field = 4;
+  repeated string display_fields = 5;
+  string group = 6;
+}
+
+message NoticeV1 {
+  string code = 1;
+  string message = 2;
+}
+
+message FieldCapabilitiesV1 {
+  FilterCapabilityV1 filter = 1;
+  SearchCapabilityV1 search = 2;
+  SortCapabilityV1 sort = 3;
+}
+
+message FilterCapabilityV1 {
+  repeated string operators = 1;
+}
+
+message SearchCapabilityV1 {
+  int32 priority = 1;
+  string match = 2;
+}
+
+message SortCapabilityV1 {
+  repeated string directions = 1;
+}
+
+message ClassificationV1 {
+  string namespace = 1;
+  string code = 2;
+}
+
+message RegistryDiagnosticsV1 {
+  repeated RegistryErrorV1 errors = 1;
+  repeated MissingServiceV1 missing_services = 2;
+}
+
+message RegistryErrorV1 {
+  string code = 1;
+  string source = 2;
+  optional string message = 3;
+}
+
+message MissingServiceV1 {
+  MissingServiceReferenceV1 service = 1;
+  string reason = 2;
+  optional string message = 3;
+}
+
+message MissingServiceReferenceV1 {
+  string name = 1;
+  optional string version = 2;
+}
+
+service KaleidoLocalRegistry {
+  rpc Read(RegistryReadRequest) returns (RegistryReadReply);
+}

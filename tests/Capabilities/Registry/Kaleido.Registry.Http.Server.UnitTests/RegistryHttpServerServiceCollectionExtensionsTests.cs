@@ -24,6 +24,17 @@ public sealed class RegistryHttpServerServiceCollectionExtensionsTests : SutFixt
     }
 
     [Fact]
+    public void LocalHttpServer_ContributesOnlyItsHttpRouteOnce()
+    {
+        var builder = Builder();
+        builder.AddLocalRegistryHttpServer().AddLocalRegistryHttpServer();
+
+        Assert.Single(builder.Services, service => service.ServiceType == typeof(IRegistryV1RouteContributor)
+            && service.ImplementationType == typeof(HttpRegistryRouteContributor));
+        Assert.Single(builder.Services, service => service.ServiceType == typeof(IRegistryV1RouteSource));
+    }
+
+    [Fact]
     public void BlankLocalReaderPolicy_RejectsConfiguration()
     {
         var builder = Builder(new Dictionary<string, string?> { ["Kaleido:Registry:LocalReaderPolicy"] = " " });

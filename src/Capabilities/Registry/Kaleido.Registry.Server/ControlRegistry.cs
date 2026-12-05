@@ -229,7 +229,13 @@ internal sealed class ControlRegistry(
             }
         }
 
-        return null;
+        var bindings = registration.Processes.SelectMany(process => (process.Bindings ?? [])
+                .Concat((process.Steps ?? []).Where(step => step is not null).SelectMany(step => step.Bindings ?? [])))
+            .Concat(registration.Queryables.SelectMany(queryable => (queryable.Bindings ?? [])
+                .Concat((queryable.Views ?? []).Where(view => view is not null).SelectMany(view => view.Bindings ?? []))));
+        return bindings.Any(binding => binding is null || !seen.Contains(binding.Transport))
+            ? "Every capability binding must name a declared and validated transport route."
+            : null;
     }
 
     private static RegistryAnswer Refused(RegistryInstanceChange change, Guid instanceId) =>

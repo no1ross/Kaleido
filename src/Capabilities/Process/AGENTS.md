@@ -1,5 +1,7 @@
 # Process modification rules
 
+The #560 `Kaleido.Process.Grpc` project is currently non-packable and contributes only logical execute bindings; its gRPC server/client are not installed. Do not publish those bindings from a host until the matching Process RPC is actually mapped. The committed shared-proto spike is test-only; Process will own its protobuf wire when extracted.
+
 Inherit root, `src/` and `src/Capabilities/` guidance. Read [Process architecture](../../../docs/architecture/capabilities/process.md), [authoring contracts](../../../docs/architecture/capabilities/process-authoring.md), [information requests](../../../docs/architecture/capabilities/information-requests.md), the [Process README](Kaleido.Process/README.md) and [Process.Server README](Kaleido.Process.Server/README.md).
 
 - Process is step-centric, not Queryable. `IProcessStep` identifies a step; `[ProcessStep]` describes it with nonempty display/description; its public name is unmodified `Type.Name`, unique across the scan. Exactly one handler per discovered step. Reject self/circular/missing `DependsOn`/`AvailableAfter` relationships at startup (`pro_invalid_registration`); `AvailableUntil` closes a step, not part of the dependency graph.

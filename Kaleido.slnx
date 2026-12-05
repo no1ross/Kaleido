@@ -29,6 +29,7 @@
     <Project Path="src/Capabilities/Process/Kaleido.Process.Client/Kaleido.Process.Client.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Server/Kaleido.Process.Server.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http/Kaleido.Process.Http.csproj" />
+    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc/Kaleido.Process.Grpc.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http.Server/Kaleido.Process.Http.Server.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http.Client/Kaleido.Process.Http.Client.csproj" />
   </Folder>
@@ -37,14 +38,17 @@
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Server/Kaleido.Registry.Server.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Client/Kaleido.Registry.Client.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http/Kaleido.Registry.Http.csproj" />
+    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Grpc/Kaleido.Registry.Grpc.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http.Server/Kaleido.Registry.Http.Server.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Control.Http.Server/Kaleido.Registry.Control.Http.Server.csproj" />
+    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server/Kaleido.Registry.Control.Grpc.Server.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http.Client/Kaleido.Registry.Http.Client.csproj" />
   </Folder>
   <Folder Name="/src/Capabilities/Queryable/">
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable/Kaleido.Queryable.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Client/Kaleido.Queryable.Client.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http/Kaleido.Queryable.Http.csproj" />
+    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc/Kaleido.Queryable.Grpc.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http.Server/Kaleido.Queryable.Http.Server.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/Kaleido.Queryable.Http.Client.csproj" />
   </Folder>
@@ -97,6 +101,7 @@
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Client.UnitTests/Kaleido.Process.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Server.UnitTests/Kaleido.Process.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.UnitTests/Kaleido.Process.Http.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.UnitTests/Kaleido.Process.Grpc.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Server.UnitTests/Kaleido.Process.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Server.FunctionalTests/Kaleido.Process.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Client.UnitTests/Kaleido.Process.Http.Client.UnitTests.csproj" />
@@ -107,8 +112,10 @@
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Server.UnitTests/Kaleido.Registry.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Client.UnitTests/Kaleido.Registry.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.UnitTests/Kaleido.Registry.Http.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.IntegrationTests/Kaleido.Registry.Grpc.IntegrationTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.UnitTests/Kaleido.Registry.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.UnitTests/Kaleido.Registry.Control.Http.Server.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server.UnitTests/Kaleido.Registry.Control.Grpc.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Client.UnitTests/Kaleido.Registry.Http.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.FunctionalTests/Kaleido.Registry.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.FunctionalTests/Kaleido.Registry.Control.Http.Server.FunctionalTests.csproj" />
@@ -120,6 +127,7 @@
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.UnitTests/Kaleido.Queryable.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Client.UnitTests/Kaleido.Queryable.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.UnitTests/Kaleido.Queryable.Http.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.UnitTests/Kaleido.Queryable.Grpc.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Server.UnitTests/Kaleido.Queryable.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Server.FunctionalTests/Kaleido.Queryable.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Client.UnitTests/Kaleido.Queryable.Http.Client.UnitTests.csproj" />

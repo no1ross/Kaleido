@@ -239,6 +239,28 @@ public sealed class ControlRegistryTests : SutFixture
     }
 
     [Fact]
+    public async Task Register_GrpcBindingWithoutAnInstalledTransportRoute_IsRefused()
+    {
+        var registration = Registration();
+        registration = registration with
+        {
+            Processes = [Assert.Single(registration.Processes) with
+            {
+                Bindings = [new BindingDefinition
+                {
+                    Transport = "grpc",
+                    Operation = "execute",
+                    Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoProcess", Method = "Execute" },
+                }],
+            }],
+        };
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
+        store.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Register_AnInvalidGrpcRouteFromItsValidator_IsRefused()
     {
         var registration = Registration();

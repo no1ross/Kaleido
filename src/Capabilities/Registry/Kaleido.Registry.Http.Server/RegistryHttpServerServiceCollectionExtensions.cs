@@ -21,9 +21,11 @@ public static class RegistryHttpServerServiceCollectionExtensions
         }
 
         builder.AddLocalRegistry();
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRegistryV1RouteContributor, HttpRegistryRouteContributor>());
         builder.Services.TryAddSingleton(new KaleidoLocalRegistryReaderPolicy(configured));
         builder.Services.TryAddSingleton(services => new KaleidoLocalRegistrySource(
             services.GetRequiredService<IRegistryV1DefinitionSource>(),
+            services.GetRequiredService<IRegistryV1RouteSource>(),
             services.GetRequiredService<TimeProvider>()));
         return builder;
     }

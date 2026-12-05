@@ -332,6 +332,10 @@ dotnet_diagnostic.MA0182.severity = none
 [src/Capabilities/Registry/Kaleido.Registry.Http/ControlRegistryContractUrls.cs]
 dotnet_diagnostic.MA0182.severity = none
 
+; The gRPC Registry V1 mapper is internal and used by its server and client friend assemblies
+[src/Capabilities/Registry/Kaleido.Registry.Grpc/RegistryV1ProtoMapper.cs]
+dotnet_diagnostic.MA0182.severity = none
+
 ; EF Core entity navigation properties use ICollection<T> by convention
 [src/Providers/Kaleido.Provider.SQLite/**/*.cs]
 dotnet_diagnostic.KAL0015.severity = none

@@ -56,6 +56,8 @@ Kaleido.Contracts.Registry.V1.BindingDefinition
 Kaleido.Contracts.Registry.V1.BindingDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.BindingDefinition!
 Kaleido.Contracts.Registry.V1.BindingDefinition.BindingDefinition() -> void
 Kaleido.Contracts.Registry.V1.BindingDefinition.Equals(Kaleido.Contracts.Registry.V1.BindingDefinition? other) -> bool
+Kaleido.Contracts.Registry.V1.BindingDefinition.Grpc.get -> Kaleido.Contracts.Registry.V1.GrpcBindingDefinition?
+Kaleido.Contracts.Registry.V1.BindingDefinition.Grpc.init -> void
 Kaleido.Contracts.Registry.V1.BindingDefinition.Http.get -> Kaleido.Contracts.Registry.V1.HttpBindingDefinition?
 Kaleido.Contracts.Registry.V1.BindingDefinition.Http.init -> void
 Kaleido.Contracts.Registry.V1.BindingDefinition.Operation.get -> string!
@@ -86,6 +88,14 @@ Kaleido.Contracts.Registry.V1.FilterCapability.Equals(Kaleido.Contracts.Registry
 Kaleido.Contracts.Registry.V1.FilterCapability.FilterCapability() -> void
 Kaleido.Contracts.Registry.V1.FilterCapability.Operators.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kaleido.Contracts.Registry.V1.FilterCapability.Operators.init -> void
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.GrpcBindingDefinition!
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Equals(Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? other) -> bool
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.GrpcBindingDefinition() -> void
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Method.get -> string!
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Method.init -> void
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Service.get -> string!
+Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Service.init -> void
 Kaleido.Contracts.Registry.V1.HttpBindingDefinition
 Kaleido.Contracts.Registry.V1.HttpBindingDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.HttpBindingDefinition!
 Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Equals(Kaleido.Contracts.Registry.V1.HttpBindingDefinition? other) -> bool
@@ -593,6 +603,9 @@ override Kaleido.Contracts.Registry.V1.FieldCapabilities.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.FilterCapability.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.FilterCapability.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.FilterCapability.ToString() -> string!
+override Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Equals(object? obj) -> bool
+override Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.GetHashCode() -> int
+override Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.HttpBindingDefinition.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.HttpBindingDefinition.ToString() -> string!
@@ -726,6 +739,8 @@ static Kaleido.Contracts.Registry.V1.FieldCapabilities.operator !=(Kaleido.Contr
 static Kaleido.Contracts.Registry.V1.FieldCapabilities.operator ==(Kaleido.Contracts.Registry.V1.FieldCapabilities? left, Kaleido.Contracts.Registry.V1.FieldCapabilities? right) -> bool
 static Kaleido.Contracts.Registry.V1.FilterCapability.operator !=(Kaleido.Contracts.Registry.V1.FilterCapability? left, Kaleido.Contracts.Registry.V1.FilterCapability? right) -> bool
 static Kaleido.Contracts.Registry.V1.FilterCapability.operator ==(Kaleido.Contracts.Registry.V1.FilterCapability? left, Kaleido.Contracts.Registry.V1.FilterCapability? right) -> bool
+static Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.operator !=(Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? left, Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? right) -> bool
+static Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.operator ==(Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? left, Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.HttpBindingDefinition.operator !=(Kaleido.Contracts.Registry.V1.HttpBindingDefinition? left, Kaleido.Contracts.Registry.V1.HttpBindingDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.HttpBindingDefinition.operator ==(Kaleido.Contracts.Registry.V1.HttpBindingDefinition? left, Kaleido.Contracts.Registry.V1.HttpBindingDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.HttpRouteDefinition.operator !=(Kaleido.Contracts.Registry.V1.HttpRouteDefinition? left, Kaleido.Contracts.Registry.V1.HttpRouteDefinition? right) -> bool

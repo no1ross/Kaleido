@@ -8,9 +8,10 @@ namespace Kaleido.Registry.Http.Server;
 
 internal sealed class KaleidoLocalRegistrySource(
     IRegistryV1DefinitionSource definitions,
+    IRegistryV1RouteSource routes,
     TimeProvider time)
 {
-    private readonly Lazy<RegistryDocument> _snapshot = new(() => Build(definitions.Service(), time));
+    private readonly Lazy<RegistryDocument> _snapshot = new(() => Build(definitions.Service(), routes.Route(), time));
 
     public Task<RegistryDocument> GetAsync(CancellationToken cancellationToken)
     {
@@ -214,21 +215,8 @@ internal sealed class KaleidoLocalRegistrySource(
         return Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
     }
 
-    private static RegistryDocument Build(ServiceDefinition service, TimeProvider time)
+    private static RegistryDocument Build(ServiceDefinition service, RouteDefinition route, TimeProvider time)
     {
-        var hasHttp = service.Processes.Any(process => process.Bindings.Any(IsHttp) ||
-                process.Steps.Any(step => step.Bindings.Any(IsHttp))) ||
-            service.Queryables.Any(queryable => queryable.Bindings.Any(IsHttp) ||
-                queryable.Views.Any(view => view.Bindings.Any(IsHttp)));
-        var route = new RouteDefinition
-        {
-            Service = service.Id,
-            Transports = hasHttp ? [new TransportRouteDefinition
-            {
-                Transport = "http",
-                Http = new HttpRouteDefinition { BasePath = "/" },
-            }] : [],
-        };
         var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { Service = service, Route = route }, KaleidoJsonOptions.Options))).ToLowerInvariant();
         return new RegistryDocument
@@ -240,7 +228,4 @@ internal sealed class KaleidoLocalRegistrySource(
             Diagnostics = new RegistryDiagnostics(),
         };
     }
-
-    private static bool IsHttp(BindingDefinition binding) =>
-        string.Equals(binding.Transport, "http", StringComparison.OrdinalIgnoreCase);
 }
