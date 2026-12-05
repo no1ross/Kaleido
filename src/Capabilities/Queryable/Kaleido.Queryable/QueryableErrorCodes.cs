@@ -33,7 +33,7 @@ public static class QueryableErrorCodes
 
     // Request validation
 
-    /// <summary>A field referenced in a filter, sort, or parameter does not exist on the query context.</summary>
+    /// <summary>A filter or sort references a field ID not declared by the Registry V1 query context.</summary>
     public const string InvalidField = "qry_invalid_field";
 
     /// <summary>
@@ -99,6 +99,6 @@ public static class QueryableErrorCodes
     /// <summary>A filter value cannot be converted to the field's declared type.</summary>
     public const string InvalidFilterValue = "qry_invalid_filter_value";
 
-    /// <summary>A named query parameter value cannot be converted to the parameter's declared type.</summary>
+    /// <summary>A supplied query parameter violates its Registry V1 nullability or value schema.</summary>
     public const string InvalidParameterValue = "qry_invalid_parameter_value";
 }

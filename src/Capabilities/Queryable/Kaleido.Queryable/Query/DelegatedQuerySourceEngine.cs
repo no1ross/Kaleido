@@ -1,6 +1,7 @@
 using Kaleido.Queryable.Eventing;
 using Kaleido.Queryable.Metadata;
 using Kaleido.Queryable.Observability;
+using Kaleido.Queryable.Registry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Queryable.Query;
@@ -22,6 +23,7 @@ internal interface IDelegatedQuerySourceEngine<TQueryContext, TResult>
 
 internal sealed class DelegatedQuerySourceEngine<TQueryContext, TResult>(
     IQueryRequestValidator validator,
+    IQueryableV1Definitions definitions,
     IQueryEventFactory eventFactory,
     IKaleidoEventWriter eventWriter,
     IKaleidoCorrelationContextAccessor correlationAccessor,
@@ -52,7 +54,7 @@ internal sealed class DelegatedQuerySourceEngine<TQueryContext, TResult>(
     {
         var details =
             new QueryObservationDetails(
-                source.Metadata.Name,
+                source.SourceType.Name,
                 QueryViewName: null,
                 IsDirectQuery: true,
                 QueryExecutionMode.DelegatedSource);
@@ -116,7 +118,7 @@ internal sealed class DelegatedQuerySourceEngine<TQueryContext, TResult>(
                 $"Delegated query source '{source.SourceType.FullName}' expected parameters '{source.ParametersType.FullName}', but request used '{request.ViewParametersType.FullName}'.");
         }
 
-        validator.Validate(request, source.Metadata, source.Metadata.Pageable);
+        validator.Validate(request, definitions.Source(source.SourceType), view: null);
     }
 
     private Task<QueryResult<TResult>> InvokeAsync(

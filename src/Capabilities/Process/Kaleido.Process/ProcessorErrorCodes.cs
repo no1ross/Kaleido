@@ -76,7 +76,7 @@ public static class ProcessorErrorCodes
     /// <summary>A step field is outside its allowed range.</summary>
     public const string OutOfRange = "pro_out_of_range";
 
-    /// <summary>A step field does not match its declared format.</summary>
+    /// <summary>A step field's CLR value does not match its declared Registry V1 type.</summary>
     public const string InvalidFormat = "pro_invalid_format";
 
     /// <summary>A previously completed step requires no additional processing.</summary>

@@ -1,5 +1,5 @@
-using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
+using Kaleido.Process.Registry;
+using Kaleido.Registry;
 
 namespace Kaleido.Process.Planning;
 
@@ -8,7 +8,9 @@ internal interface IStepCandidateValidator
     void Validate(IReadOnlyCollection<StepCandidate> candidates);
 }
 
-internal sealed class StepCandidateValidator : IStepCandidateValidator
+internal sealed class StepCandidateValidator(
+    IProcessV1Definitions definitions,
+    IRegistryV1ValueEvaluator evaluator) : IStepCandidateValidator
 {
     public void Validate(IReadOnlyCollection<StepCandidate> candidates)
     {
@@ -16,133 +18,40 @@ internal sealed class StepCandidateValidator : IStepCandidateValidator
 
         foreach (var candidate in candidates)
         {
-            if (candidate.Status ==
-                StepCandidateStatus.Invalid)
+            if (candidate.Status is not StepCandidateStatus.Invalid)
             {
-                continue;
-            }
-
-            ValidateCandidate(candidate);
-        }
-    }
-
-    private static void ValidateCandidate(
-        StepCandidate candidate)
-    {
-        var step = candidate.Step;
-        if (step is null)
-        {
-            throw new KaleidoFrameworkException(
-                FrameworkErrorCodes.MissingRegistration,
-                $"Candidate '{candidate.StepName}' does not contain a hydrated step.");
-        }
-
-        var failures = ValidateProperties(step);
-        if (failures.Count == 0)
-        {
-            failures = ValidateObject(step);
-        }
-
-        if (failures.Count == 0)
-        {
-            return;
-        }
-
-        candidate.Status = StepCandidateStatus.Invalid;
-
-        foreach (var (code, message) in failures)
-        {
-            candidate.AddError(code, message);
-        }
-    }
-
-    private static List<(string Code, string Message)> ValidateProperties(object step)
-    {
-        var failures = new List<(string Code, string Message)>();
-
-        foreach (var property in TypeDescriptor.GetProperties(step).Cast<PropertyDescriptor>())
-        {
-            var attributes = property.Attributes.OfType<ValidationAttribute>().ToArray();
-            if (attributes.Length == 0)
-            {
-                continue;
-            }
-
-            var context = new ValidationContext(step)
-            {
-                MemberName = property.Name,
-            };
-
-            var value = property.GetValue(step);
-
-            var required = attributes.OfType<RequiredAttribute>().FirstOrDefault();
-            if (required?.GetValidationResult(value, context) is { } missing)
-            {
-                failures.Add((GetCode(required), GetMessage(missing)));
-                continue;
-            }
-
-            foreach (var attribute in attributes.Where(x => x is not RequiredAttribute))
-            {
-                if (attribute.GetValidationResult(value, context) is { } failure)
-                {
-                    failures.Add((GetCode(attribute), GetMessage(failure)));
-                }
+                ValidateCandidate(candidate);
             }
         }
-
-        return failures;
     }
 
-    private static List<(string Code, string Message)> ValidateObject(object step)
+    private void ValidateCandidate(StepCandidate candidate)
     {
-        var results = new List<ValidationResult>();
+        var step = candidate.Step ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.MissingRegistration,
+            $"Candidate '{candidate.StepName}' does not contain a hydrated step.");
+        var registration = candidate.Registration ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.MissingRegistration,
+            $"Candidate '{candidate.StepName}' has no registered CLR step type.");
+        var definition = definitions.Step(registration.StepType);
 
-        Validator.TryValidateObject(
-            step,
-            new ValidationContext(step),
-            results,
-            validateAllProperties: true);
-
-        return results.ConvertAll(x => (ProcessorErrorCodes.ValidationFailed, GetMessage(x)));
+        foreach (var input in definition.Inputs)
+        {
+            var value = definitions.Input(registration.StepType, input.Id).GetValue(step);
+            foreach (var violation in evaluator.Validate(input, value, supplied: true, definitions))
+            {
+                candidate.Status = StepCandidateStatus.Invalid;
+                candidate.AddError(Code(violation.Kind, input.Presence.Required),
+                    $"Step input '{violation.Path}' is not valid ({violation.Kind}).");
+            }
+        }
     }
 
-    private static string GetMessage(ValidationResult result) =>
-        result.ErrorMessage ?? "Validation failed.";
-
-    private static string GetCode(ValidationAttribute attribute) =>
-        GetAttributeCode(attribute.GetType()) ?? ProcessorErrorCodes.ValidationFailed;
-
-    private static string? GetAttributeCode(Type type)
+    private static string Code(RegistryV1ViolationKind kind, bool required) => kind switch
     {
-        if (type == typeof(RequiredAttribute))
-        {
-            return ProcessorErrorCodes.Required;
-        }
-
-        if (type == typeof(StringLengthAttribute) ||
-            type == typeof(MinLengthAttribute) ||
-            type == typeof(MaxLengthAttribute) ||
-            type == typeof(LengthAttribute))
-        {
-            return ProcessorErrorCodes.InvalidLength;
-        }
-
-        if (type == typeof(RangeAttribute))
-        {
-            return ProcessorErrorCodes.OutOfRange;
-        }
-
-        if (type == typeof(RegularExpressionAttribute) ||
-            type == typeof(EmailAddressAttribute) ||
-            type == typeof(PhoneAttribute) ||
-            type == typeof(UrlAttribute) ||
-            type == typeof(CreditCardAttribute) ||
-            type == typeof(FileExtensionsAttribute))
-        {
-            return ProcessorErrorCodes.InvalidFormat;
-        }
-
-        return null;
-    }
+        RegistryV1ViolationKind.Required => ProcessorErrorCodes.Required,
+        RegistryV1ViolationKind.Null when required => ProcessorErrorCodes.Required,
+        RegistryV1ViolationKind.Length or RegistryV1ViolationKind.Count => ProcessorErrorCodes.InvalidLength,
+        RegistryV1ViolationKind.Range => ProcessorErrorCodes.OutOfRange,
+        RegistryV1ViolationKind.Type => ProcessorErrorCodes.InvalidFormat,
+        _ => ProcessorErrorCodes.ValidationFailed,
+    };
 }

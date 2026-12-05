@@ -70,6 +70,9 @@ public sealed class ProjectBoundaryAnalyzerTests
     }
 
     [Theory]
+    [InlineData("Kaleido.Registry", "Kaleido.Contracts")]
+    [InlineData("Kaleido.Process", "Kaleido.Contracts")]
+    [InlineData("Kaleido.Queryable", "Kaleido.Contracts")]
     [InlineData("Kaleido.Process", "Kaleido.Eventing")]
     [InlineData("Kaleido.Queryable", "Kaleido.Registry")]
     [InlineData("Kaleido.Http.Server", "Kaleido.Server")]

@@ -1,5 +1,5 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
-using Kaleido.Registry;
 using Kaleido.Registry.Server.UnitTests;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +39,13 @@ public sealed class SqliteKaleidoRegistryStoreTests
 
     protected override IKaleidoRegistryStore CreateStore() => CreateSut();
 
+    private static RegistryDocument Document(DateTimeOffset generatedAt) => new()
+    {
+        Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+        Snapshot = new RegistrySnapshot { GeneratedAt = generatedAt, Revision = "revision-1" },
+        Diagnostics = new RegistryDiagnostics(),
+    };
+
     // Times are kept as UTC ticks and ids as text: a time with an offset comes back as the same instant,
     // in UTC, and the instance id exactly.
     [Fact]
@@ -54,7 +61,7 @@ public sealed class SqliteKaleidoRegistryStoreTests
             RegisteredUtc = registered,
             LastHeartbeatUtc = registered.AddTicks(1),
         };
-        await CreateSut().AddRegistrationAsync(new RegistryRegistrationRecord { ServiceName = "radiology", ServiceVersion = "2026-11", BuildVersion = "1.0.0", RegisteredUtc = registered }, new KaleidoRegistry(), Cancel);
+        await CreateSut().AddRegistrationAsync(new RegistryRegistrationRecord { ServiceName = "radiology", ServiceVersion = "2026-11", BuildVersion = "1.0.0", RegisteredUtc = registered }, Document(registered), Cancel);
         await CreateSut().SaveInstanceAsync(instance, Cancel);
 
         var contents = await CreateSut().ReadAsync(Cancel);
@@ -75,9 +82,13 @@ public sealed class SqliteKaleidoRegistryStoreTests
             BuildVersion = "build-1",
             RegisteredUtc = new DateTimeOffset(2026, 11, 2, 14, 0, 0, TimeSpan.FromHours(2)),
         };
-        await CreateSut().AddRegistrationAsync(registration, new KaleidoRegistry
+        await CreateSut().AddRegistrationAsync(registration, Document(registration.RegisteredUtc) with
         {
-            Processes = [new ProcessRegistryItem { Name = "radiology", ServiceName = "radiology", ServiceVersion = "1" }],
+            Services = [new ServiceDefinition
+            {
+                Id = new ServiceReference { Name = "radiology", Version = "1" },
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            }],
         }, Cancel);
         using var context = Context();
 
@@ -90,7 +101,7 @@ public sealed class SqliteKaleidoRegistryStoreTests
     }
 
     [Fact]
-    public async Task GetCapabilitiesAsync_RoundTripsQueryableBindingsWithoutAQueryableRuntimeDependency()
+    public async Task GetCapabilitiesAsync_RoundTripsV1DocumentAndHttpBindings()
     {
         var registration = new RegistryRegistrationRecord
         {
@@ -99,40 +110,69 @@ public sealed class SqliteKaleidoRegistryStoreTests
             BuildVersion = "build-query",
             RegisteredUtc = new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero),
         };
-        var capabilities = new KaleidoRegistry
+        var capabilities = Document(registration.RegisteredUtc) with
         {
-            Queryables = [new QueryableRegistryItem
+            Services = [new ServiceDefinition
             {
-                ServiceName = "radiology",
-                ServiceVersion = "1",
-                Name = "Directory",
-                Bindings = new RegistryTransportBindings
+                Id = new ServiceReference { Name = "radiology", Version = "1" },
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+                Queryables = [new QueryableDefinition
                 {
-                    Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/radiology/1/queryable/directory/query" }],
-                },
+                    Id = "directory",
+                    DisplayName = "Directory",
+                    Bindings = [new BindingDefinition
+                    {
+                        Transport = "http",
+                        Operation = "query",
+                        Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/directory/query" },
+                    }],
+                }],
+            }],
+            Routing = [new RouteDefinition
+            {
+                Service = new ServiceReference { Name = "radiology", Version = "1" },
+                Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }],
             }],
         };
         await CreateSut().AddRegistrationAsync(registration, capabilities, Cancel);
 
         var versions = await CreateSut().GetCapabilitiesAsync("radiology", "1", [registration.BuildVersion], Cancel);
 
-        var source = Assert.Single(Assert.Single(versions).Value.Queryables);
-        Assert.Equal("Directory", source.Name);
-        Assert.Equal("/radiology/1/queryable/directory/query", Assert.Single(source.Bindings.Http).Path);
+        var stored = Assert.Single(versions).Value;
+        Assert.Equal(capabilities.Contract, stored.Contract);
+        Assert.Equal(capabilities.Snapshot, stored.Snapshot);
+        Assert.Equivalent(capabilities.Diagnostics, stored.Diagnostics, strict: true);
+        Assert.Equal("/", Assert.Single(Assert.Single(stored.Routing).Transports).Http?.BasePath);
+        var source = Assert.Single(Assert.Single(stored.Services).Queryables);
+        Assert.Equal("directory", source.Id);
+        Assert.Equal("Directory", source.DisplayName);
+        var binding = Assert.Single(source.Bindings);
+        Assert.Equal("http", binding.Transport);
+        Assert.Equal("query", binding.Operation);
+        Assert.Equal("POST", binding.Http?.Method);
+        Assert.Equal("/queryable/directory/query", binding.Http?.Path);
     }
 
-    [Fact]
-    public async Task GetCapabilitiesAsync_AnEmptyStoredCapability_RefusesToPresentAFalsePublication()
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{\"processes\":[],\"queryables\":[]}")]
+    [InlineData("{\"snapshot\":{\"generatedAt\":\"2026-11-18T12:00:00Z\"},\"diagnostics\":{}}")]
+    [InlineData("{\"contract\":{\"name\":\"other\",\"version\":\"1.0\"},\"snapshot\":{\"generatedAt\":\"2026-11-18T12:00:00Z\"},\"diagnostics\":{}}")]
+    [InlineData("{\"contract\":{\"name\":\"kaleido-registry\",\"version\":\"2.0\"},\"snapshot\":{\"generatedAt\":\"2026-11-18T12:00:00Z\"},\"diagnostics\":{}}")]
+    [InlineData("{invalid")]
+    public async Task GetCapabilitiesAsync_InvalidStoredDocument_FailsClosedWithoutChangingTheRow(string payload)
     {
         using var context = Context();
-        await context.Database.ExecuteSqlRawAsync(
-            "INSERT INTO RegistryRegistrations (ServiceName, ServiceVersion, BuildVersion, Capabilities, RegisteredUtc) VALUES ('radiology', '1', 'broken', 'null', 0)",
-            TestContext.Current.CancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO RegistryRegistrations (ServiceName, ServiceVersion, BuildVersion, Capabilities, RegisteredUtc) VALUES ('radiology', '1', 'broken', {payload}, 0)",
+            Cancel);
 
         var failure = await Assert.ThrowsAsync<KaleidoConfigurationException>(() =>
             CreateSut().GetCapabilitiesAsync("radiology", "1", ["broken"], Cancel));
 
         Assert.Equal(SqliteErrorCodes.InvalidStoredRecord, failure.Code);
+        var row = await context.RegistryRegistrations.AsNoTracking().SingleAsync(Cancel);
+        Assert.Equal(payload, row.Capabilities);
     }
 
     public void Dispose()

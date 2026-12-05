@@ -14,6 +14,7 @@ public static class KaleidoRegistryClientServiceCollectionExtensions
     public static IKaleidoBuilder AddRegistryClient(this IKaleidoBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        builder.AddLocalRegistry();
 
         var services = builder.Services;
         services.TryAddSingleton(TimeProvider.System);

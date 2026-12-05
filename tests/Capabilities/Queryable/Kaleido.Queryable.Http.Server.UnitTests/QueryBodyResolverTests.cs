@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kaleido.Exceptions;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Queryable.Http.Server.UnitTests;
 
@@ -10,41 +11,35 @@ public sealed class QueryBodyResolverTests
     // Helpers
     // ---------------------------------------------------------------------------
 
-    private static readonly IReadOnlyCollection<QueryableFieldDescriptor> Fields =
+    private static readonly IReadOnlyList<ValueDefinition> Fields =
     [
-        new QueryableFieldDescriptor
-        {
-            Name = "Name",
-            FieldType = typeof(string),
-            DataType = new DataTypeDescriptor("string"),
-            IsFilterable = true,
-            FilterOperators = [FilterOperator.Equals]
-        },
-        new QueryableFieldDescriptor
-        {
-            Name = "Id",
-            FieldType = typeof(int),
-            DataType = new DataTypeDescriptor("integer"),
-            IsFilterable = true,
-            FilterOperators = [FilterOperator.Equals]
-        },
-        new QueryableFieldDescriptor
-        {
-            Name = "Status",
-            FieldType = typeof(TestStatus),
-            DataType = new DataTypeDescriptor("string"),
-            IsFilterable = true,
-            FilterOperators = [FilterOperator.Equals]
-        },
-        new QueryableFieldDescriptor
-        {
-            Name = "Amount",
-            FieldType = typeof(decimal),
-            DataType = new DataTypeDescriptor("decimal"),
-            IsFilterable = true,
-            FilterOperators = [FilterOperator.Equals]
-        }
+        Field("Name", "name"), Field("Id", "id"), Field("Status", "status"), Field("Amount", "amount")
     ];
+
+    private static ValueDefinition Field(string id, string type) => new()
+    {
+        Id = id,
+        Presence = new PresenceDefinition { Required = false, Nullable = false },
+        Schema = new ValueSchema { Type = type },
+    };
+
+    private static readonly Mock<IQueryableV1Definitions> Definitions = CreateDefinitions();
+
+    private static Mock<IQueryableV1Definitions> CreateDefinitions()
+    {
+        var mock = new Mock<IQueryableV1Definitions>();
+        mock.Setup(x => x.Field(typeof(TestFields), It.IsAny<string>()))
+            .Returns((Type _, string id) => typeof(TestFields).GetProperty(id)!);
+        return mock;
+    }
+
+    private sealed class TestFields
+    {
+        public string Name { get; init; } = "";
+        public int Id { get; init; }
+        public TestStatus Status { get; init; }
+        public decimal Amount { get; init; }
+    }
 
     private static QueryApiBody ApiBody(
         string field,
@@ -76,7 +71,7 @@ public sealed class QueryBodyResolverTests
     [Fact]
     public void ToQueryBody_WhenBodyIsNull_ReturnsNull()
     {
-        var result = ((QueryApiBody?)null).ToQueryBody(Fields);
+        var result = ((QueryApiBody?)null).ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
         Assert.Null(result);
     }
 
@@ -85,7 +80,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = new QueryApiBody { SearchText = "hello" };
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.NotNull(result);
         Assert.Equal("hello", result.SearchText);
@@ -101,7 +96,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Name", "EQUALS", StringValue("alpha"));
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(FilterOperator.Equals, result!.Filter!.Condition!.Operator);
     }
@@ -111,7 +106,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Name", "notarealop", StringValue("x"));
 
-        Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields));
+        Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object));
     }
 
     // ---------------------------------------------------------------------------
@@ -123,7 +118,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Name", "equals", StringValue("Alpha"));
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal("Alpha", result!.Filter!.Condition!.Values[0]);
     }
@@ -133,7 +128,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Id", "equals", IntValue(42));
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(42, result!.Filter!.Condition!.Values[0]);
     }
@@ -143,7 +138,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Status", "equals", StringValue("Active"));
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(TestStatus.Active, result!.Filter!.Condition!.Values[0]);
     }
@@ -153,7 +148,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Status", "equals", StringValue("active"));
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(TestStatus.Active, result!.Filter!.Condition!.Values[0]);
     }
@@ -163,7 +158,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Status", "equals", StringValue("notastatus"));
 
-        Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields));
+        Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object));
     }
 
     [Fact]
@@ -171,11 +166,23 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Bogus", "equals", StringValue("x"));
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         // Unknown fields pass through — QueryRequestValidator handles the error downstream
         Assert.NotNull(result!.Filter!.Condition);
         Assert.Equal("Bogus", result.Filter.Condition.Field);
+    }
+
+    [Fact]
+    public void ToQueryBody_FieldIdsAreExact_AndDoNotBindACaseVariant()
+    {
+        var body = ApiBody("id", "equals", IntValue(7));
+
+        var condition = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter!.Condition!;
+
+        Assert.Equal("id", condition.Field);
+        Assert.Equal("7", Assert.Single(condition.Values));
+        Definitions.Verify(x => x.Field(typeof(TestFields), "id"), Times.Never);
     }
 
     // ---------------------------------------------------------------------------
@@ -217,7 +224,7 @@ public sealed class QueryBodyResolverTests
             }
         };
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.NotNull(result!.Filter!.Group);
         Assert.Equal(LogicalOperator.And, result.Filter.Group.Operator);
@@ -238,7 +245,7 @@ public sealed class QueryBodyResolverTests
             Sort = [new QueryApiSort { Field = "Id", Direction = "descending" }]
         };
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(SortDirection.Descending, result!.Sort![0].Direction);
     }
@@ -251,7 +258,7 @@ public sealed class QueryBodyResolverTests
             Page = new QueryApiPage { Size = 10, Offset = 20 }
         };
 
-        var result = body.ToQueryBody(Fields);
+        var result = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(10, result!.Page!.Size);
         Assert.Equal(20, result.Page.Offset);
@@ -260,7 +267,7 @@ public sealed class QueryBodyResolverTests
     [Fact]
     public void ToQueryBody_WithoutSortOrPage_LeavesThemNull()
     {
-        var result = new QueryApiBody { SearchText = "x" }.ToQueryBody(Fields);
+        var result = new QueryApiBody { SearchText = "x" }.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Null(result!.Sort);
         Assert.Null(result.Page);
@@ -274,7 +281,7 @@ public sealed class QueryBodyResolverTests
             Sort = [new QueryApiSort { Field = "Name", Direction = "ASCENDING", Sequence = 2 }]
         };
 
-        var sort = Assert.Single(body.ToQueryBody(Fields)!.Sort!);
+        var sort = Assert.Single(body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Sort!);
 
         Assert.Equal("Name", sort.Field);
         Assert.Equal(SortDirection.Ascending, sort.Direction);
@@ -289,7 +296,7 @@ public sealed class QueryBodyResolverTests
             Sort = [new QueryApiSort { Field = "Id", Direction = "sideways" }]
         };
 
-        var exception = Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields));
+        var exception = Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object));
 
         Assert.Equal(QueryableErrorCodes.InvalidSortDirection, exception.Code);
         Assert.Equal("The sort direction is not valid. Expected 'ascending' or 'descending'.", exception.Message);
@@ -306,7 +313,7 @@ public sealed class QueryBodyResolverTests
             }
         };
 
-        var exception = Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields));
+        var exception = Assert.Throws<KaleidoValidationException>(() => body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object));
 
         Assert.Equal(QueryableErrorCodes.InvalidLogicalOperator, exception.Code);
         Assert.Equal("The logical operator of a filter group is not valid. Expected 'and' or 'or'.", exception.Message);
@@ -321,19 +328,19 @@ public sealed class QueryBodyResolverTests
     {
         Assert.Equal(
             QueryableErrorCodes.UnsupportedOperator,
-            Assert.Throws<KaleidoValidationException>(() => ApiBody("Name", raw, StringValue("x")).ToQueryBody(Fields)).Code);
+            Assert.Throws<KaleidoValidationException>(() => ApiBody("Name", raw, StringValue("x")).ToQueryBody(Fields, typeof(TestFields), Definitions.Object)).Code);
         Assert.Equal(
             QueryableErrorCodes.InvalidSortDirection,
-            Assert.Throws<KaleidoValidationException>(() => new QueryApiBody { Sort = [new QueryApiSort { Field = "Id", Direction = raw }] }.ToQueryBody(Fields)).Code);
+            Assert.Throws<KaleidoValidationException>(() => new QueryApiBody { Sort = [new QueryApiSort { Field = "Id", Direction = raw }] }.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)).Code);
         Assert.Equal(
             QueryableErrorCodes.InvalidLogicalOperator,
-            Assert.Throws<KaleidoValidationException>(() => new QueryApiBody { Filter = new QueryApiFilterNode { Group = new QueryApiFilterGroup { Operator = raw, Filters = [] } } }.ToQueryBody(Fields)).Code);
+            Assert.Throws<KaleidoValidationException>(() => new QueryApiBody { Filter = new QueryApiFilterNode { Group = new QueryApiFilterGroup { Operator = raw, Filters = [] } } }.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)).Code);
     }
 
     [Fact]
     public void ToQueryBody_ADefinedNumber_IsAccepted_AsTheEnumsCanonicalValue()
     {
-        var body = new QueryApiBody { Sort = [new QueryApiSort { Field = "Id", Direction = "1" }] }.ToQueryBody(Fields);
+        var body = new QueryApiBody { Sort = [new QueryApiSort { Field = "Id", Direction = "1" }] }.ToQueryBody(Fields, typeof(TestFields), Definitions.Object);
 
         Assert.Equal(SortDirection.Descending, Assert.Single(body!.Sort!).Direction);
     }
@@ -343,7 +350,7 @@ public sealed class QueryBodyResolverTests
     public void ToQueryBody_WhenFilterOperatorIsInvalid_ListsTheOperators_WithoutTheSubmittedText()
     {
         var exception = Assert.Throws<KaleidoValidationException>(() =>
-            ApiBody("Name", "near", StringValue("x")).ToQueryBody(Fields));
+            ApiBody("Name", "near", StringValue("x")).ToQueryBody(Fields, typeof(TestFields), Definitions.Object));
 
         Assert.Equal(QueryableErrorCodes.UnsupportedOperator, exception.Code);
         Assert.StartsWith("The filter operator is not valid. Expected one of: equals, notEquals, ", exception.Message, StringComparison.Ordinal);
@@ -356,7 +363,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = new QueryApiBody { Filter = new QueryApiFilterNode() };
 
-        var filter = body.ToQueryBody(Fields)!.Filter;
+        var filter = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter;
 
         Assert.NotNull(filter);
         Assert.Null(filter.Condition);
@@ -375,7 +382,7 @@ public sealed class QueryBodyResolverTests
             }
         };
 
-        var filter = body.ToQueryBody(Fields)!.Filter!;
+        var filter = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter!;
 
         Assert.Equal("Name", filter.Condition!.Field);
         Assert.Equal("Id", Assert.Single(filter.Group!.Filters).Condition!.Field);
@@ -392,7 +399,7 @@ public sealed class QueryBodyResolverTests
             }
         };
 
-        var group = body.ToQueryBody(Fields)!.Filter!.Group!;
+        var group = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter!.Group!;
 
         Assert.Equal(LogicalOperator.Or, group.Operator);
         Assert.Empty(group.Filters);
@@ -413,7 +420,7 @@ public sealed class QueryBodyResolverTests
             }
         };
 
-        var filters = body.ToQueryBody(Fields)!.Filter!.Group!.Filters;
+        var filters = body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter!.Group!.Filters;
 
         Assert.Equal(2, filters.Count);
         Assert.Null(filters[0].Condition);
@@ -432,7 +439,7 @@ public sealed class QueryBodyResolverTests
             }
         };
 
-        Assert.Empty(body.ToQueryBody(Fields)!.Filter!.Condition!.Values);
+        Assert.Empty(body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter!.Condition!.Values);
     }
 
     [Fact]
@@ -448,7 +455,7 @@ public sealed class QueryBodyResolverTests
     {
         var body = ApiBody("Bogus", "equals", IntValue(7), StringValue("x"));
 
-        Assert.Equal(["7", "\"x\""], body.ToQueryBody(Fields)!.Filter!.Condition!.Values);
+        Assert.Equal(["7", "\"x\""], body.ToQueryBody(Fields, typeof(TestFields), Definitions.Object)!.Filter!.Condition!.Values);
     }
 
     [Fact]
@@ -588,24 +595,21 @@ public sealed class QueryBodyResolverTests
 
     private static object?[] Resolve(Type fieldType, params JsonElement[] values)
     {
-        IReadOnlyCollection<QueryableFieldDescriptor> fields =
-        [
-            new QueryableFieldDescriptor
-            {
-                Name = "Field",
-                FieldType = fieldType,
-                DataType = new DataTypeDescriptor("string"),
-                IsFilterable = true,
-                FilterOperators = [FilterOperator.Equals]
-            }
-        ];
-
-        return ApiBody("field", "equals", values).ToQueryBody(fields)!.Filter!.Condition!.Values.ToArray();
+        var definitions = new Mock<IQueryableV1Definitions>();
+        var contextType = typeof(TypedField<>).MakeGenericType(fieldType);
+        definitions.Setup(x => x.Field(contextType, "field")).Returns(contextType.GetProperty(nameof(TypedField<int>.Field))!);
+        return ApiBody("field", "equals", values)
+            .ToQueryBody([Field("field", "string")], contextType, definitions.Object)!.Filter!.Condition!.Values.ToArray();
     }
 
     // ---------------------------------------------------------------------------
     // Test types
     // ---------------------------------------------------------------------------
+
+    private sealed class TypedField<T>
+    {
+        public T? Field { get; init; }
+    }
 
     private enum TestStatus { Unknown, Active, Inactive }
 }

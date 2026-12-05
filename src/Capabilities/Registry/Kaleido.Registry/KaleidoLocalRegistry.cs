@@ -1,46 +1,51 @@
-using Kaleido.Exceptions;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Registry;
 
-internal sealed class KaleidoLocalRegistry(
-    IEnumerable<IKaleidoLocalCapabilities> capabilities,
-    IEnumerable<IProcessRegistryBindingContributor> processBindings,
-    IEnumerable<IQueryableRegistryBindingContributor> queryableBindings,
-    KaleidoServiceOptions service)
+internal interface IRegistryV1DefinitionSource
 {
-    private readonly KaleidoRegistry _catalog = Combine(capabilities, processBindings, queryableBindings, service);
+    ServiceDefinition Service();
+}
 
-    public KaleidoRegistry Capabilities() => _catalog;
+internal sealed class KaleidoLocalRegistry(
+    IEnumerable<IKaleidoV1LocalCapabilities> capabilities,
+    IEnumerable<IProcessV1BindingContributor> processBindings,
+    IEnumerable<IQueryableV1BindingContributor> queryableBindings,
+    KaleidoServiceOptions service,
+    IRegistryV1DefinitionValidator validator) : IRegistryV1DefinitionSource
+{
+    private readonly ServiceDefinition _service = Build(capabilities, processBindings, queryableBindings, service, validator);
 
-    private static KaleidoRegistry Combine(
-        IEnumerable<IKaleidoLocalCapabilities> capabilities,
-        IEnumerable<IProcessRegistryBindingContributor> processBindings,
-        IEnumerable<IQueryableRegistryBindingContributor> queryableBindings,
-        KaleidoServiceOptions service)
+    public ServiceDefinition Service() => _service;
+
+    private static ServiceDefinition Build(
+        IEnumerable<IKaleidoV1LocalCapabilities> capabilities,
+        IEnumerable<IProcessV1BindingContributor> processBindings,
+        IEnumerable<IQueryableV1BindingContributor> queryableBindings,
+        KaleidoServiceOptions service,
+        IRegistryV1DefinitionValidator validator)
     {
-        var local = capabilities.Select(x => x.Capabilities()).ToArray();
-        IReadOnlyCollection<ProcessRegistryItem> processes = [.. local.SelectMany(x => x.Processes)];
-        IReadOnlyCollection<QueryableRegistryItem> queryables = [.. local.SelectMany(x => x.Queryables)];
-        foreach (var contributor in processBindings)
-        {
-            processes = [.. processes.Select(item => contributor.Bind(item, service))];
-        }
+        ArgumentNullException.ThrowIfNull(capabilities);
+        ArgumentNullException.ThrowIfNull(processBindings);
+        ArgumentNullException.ThrowIfNull(queryableBindings);
+        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(validator);
 
-        foreach (var contributor in queryableBindings)
+        var contributions = capabilities.ToArray();
+        var processOverlays = processBindings.ToArray();
+        var queryableOverlays = queryableBindings.ToArray();
+        var processes = contributions.SelectMany(contributor => contributor.Processes())
+            .Select(process => processOverlays.Aggregate(process, (definition, overlay) => overlay.Bind(definition))).ToArray();
+        var queryables = contributions.SelectMany(contributor => contributor.Queryables())
+            .Select(queryable => queryableOverlays.Aggregate(queryable, (definition, overlay) => overlay.Bind(definition))).ToArray();
+        var definition = new ServiceDefinition
         {
-            queryables = [.. queryables.Select(item => contributor.Bind(item, service))];
-        }
-
-        bool Foreign(string name, string? version) =>
-            !string.Equals(name, service.ServiceName, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(version, service.ServiceVersion, StringComparison.Ordinal);
-        if (processes.Any(item => Foreign(item.ServiceName, item.ServiceVersion))
-            || queryables.Any(item => Foreign(item.ServiceName, item.ServiceVersion)))
-        {
-            throw new KaleidoConfigurationException(RegistryErrorCodes.InvalidRegistration,
-                "A local capability must belong to the host's configured service and version.");
-        }
-
-        return new KaleidoRegistry { Processes = processes, Queryables = queryables };
+            Id = new ServiceReference { Name = service.ServiceName, Version = service.ServiceVersion },
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Processes = Array.AsReadOnly(processes),
+            Queryables = Array.AsReadOnly(queryables),
+        };
+        validator.Validate(definition);
+        return definition;
     }
 }

@@ -55,7 +55,7 @@ internal sealed class ProcessorStepInvoker(
         using var handlerObservation =
             observability.BeginHandler(
                 new ProcessorHandlerObservationDetails(
-                    registration.Metadata.Name));
+                    registration.StepType.Name));
 
         // Disposed asynchronously: a scoped dependency may implement only IAsyncDisposable (#523).
         await using var scope =
@@ -71,7 +71,7 @@ internal sealed class ProcessorStepInvoker(
                 correlationAccessor.Current with
                 {
                     ProcessId = context.ProcessId,
-                    ExecutingStepName = registration.Metadata.Name,
+                    ExecutingStepName = registration.StepType.Name,
                 });
 
         // And the request's caller, so the handler's calls are made for that caller (ADR 0022, #428);

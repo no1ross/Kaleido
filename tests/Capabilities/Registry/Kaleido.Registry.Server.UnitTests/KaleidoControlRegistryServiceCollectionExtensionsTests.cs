@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -167,7 +168,7 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
 
     private sealed class OwnStore : IKaleidoRegistryStore
     {
-        public Task AddRegistrationAsync(RegistryRegistrationRecord registration, KaleidoRegistry capabilities, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AddRegistrationAsync(RegistryRegistrationRecord registration, RegistryDocument capabilities, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SaveInstanceAsync(RegistryInstanceRecord instance, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -175,7 +176,7 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
 
         public Task<RegistryInstanceChange> RemoveInstanceAsync(Guid instanceId, IReadOnlyCollection<string>? allowedServices, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyDictionary<string, KaleidoRegistry>> GetCapabilitiesAsync(string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, RegistryDocument>> GetCapabilitiesAsync(string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<int> RemoveInstancesSeenBeforeAsync(DateTimeOffset cutoffUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
 

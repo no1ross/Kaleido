@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 
@@ -8,7 +9,7 @@ internal interface IRegistryCache
 {
     Task<RegistryView> GetViewAsync(Func<CancellationToken, Task<RegistryView>> build, CancellationToken cancellationToken);
 
-    Task<KaleidoRegistry> GetCapabilitiesAsync(string buildKey, Func<CancellationToken, Task<KaleidoRegistry>> load, CancellationToken cancellationToken);
+    Task<RegistryDocument> GetCapabilitiesAsync(string buildKey, Func<CancellationToken, Task<RegistryDocument>> load, CancellationToken cancellationToken);
 
     Task InvalidateViewAsync(CancellationToken cancellationToken);
 }
@@ -26,9 +27,9 @@ internal sealed partial class RegistryHybridCache(HybridCache cache, KaleidoRegi
             static (factory, token) => new ValueTask<RegistryView>(factory(token)),
             _viewOptions, cancellationToken: cancellationToken);
 
-    public async Task<KaleidoRegistry> GetCapabilitiesAsync(string buildKey, Func<CancellationToken, Task<KaleidoRegistry>> load, CancellationToken cancellationToken) =>
+    public async Task<RegistryDocument> GetCapabilitiesAsync(string buildKey, Func<CancellationToken, Task<RegistryDocument>> load, CancellationToken cancellationToken) =>
         await cache.GetOrCreateAsync(_capabilityKeyPrefix + buildKey, load,
-            static (factory, token) => new ValueTask<KaleidoRegistry>(factory(token)),
+            static (factory, token) => new ValueTask<RegistryDocument>(factory(token)),
             _capabilityOptions, cancellationToken: cancellationToken);
 
     public async Task InvalidateViewAsync(CancellationToken cancellationToken)

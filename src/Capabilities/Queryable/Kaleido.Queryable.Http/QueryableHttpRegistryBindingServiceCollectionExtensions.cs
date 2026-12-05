@@ -13,7 +13,7 @@ public static class QueryableHttpRegistryBindingServiceCollectionExtensions
     public static IKaleidoBuilder AddQueryableHttpBindings(this IKaleidoBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IQueryableRegistryBindingContributor, QueryableHttpRegistryBindingContributor>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IQueryableV1BindingContributor, QueryableHttpRegistryBindingContributor>());
         return builder;
     }
 }

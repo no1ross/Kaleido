@@ -8,10 +8,10 @@ namespace Kaleido.Queryable.Query;
 /// <remarks>
 /// The field must exist (<see cref="QueryableErrorCodes.InvalidField"/>), be filterable
 /// (<see cref="QueryableErrorCodes.FieldNotFilterable"/>) and declare the operator in its
-/// <see cref="FilterableAttribute"/> (<see cref="QueryableErrorCodes.UnsupportedOperator"/>).
+/// published V1 filter capability (<see cref="QueryableErrorCodes.UnsupportedOperator"/>).
 /// </remarks>
 /// <param name="Field">
-/// The query context field name, matched case-insensitively. Empty or whitespace fails with
+/// The published V1 query-context field ID, matched exactly. Empty or whitespace fails with
 /// <see cref="QueryableErrorCodes.MissingFilterField"/>.
 /// </param>
 /// <param name="Operator">The operator to apply; see <see cref="FilterOperator"/>.</param>

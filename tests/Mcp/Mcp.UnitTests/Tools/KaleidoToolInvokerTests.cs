@@ -1,4 +1,5 @@
 using System.Text;
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -96,36 +97,41 @@ public sealed class KaleidoToolInvokerTests
         Kind = KaleidoToolKind.GetProcessState
     };
 
-    private static readonly ProcessStepResponse CloseRequired = new() { Name = "CloseVisitStep", DisplayName = "Close visit" };
+    private static StepDefinition Step(string id, bool information = false, string? displayName = null) => new()
+    {
+        Id = id,
+        DisplayName = displayName,
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition { Purpose = information ? StepPurposeNames.Information : StepPurposeNames.Operation },
+    };
 
-    private static readonly ProcessStepResponse QuestionsRequired = new() { Name = "VisitQuestionsStep", IsInformationStep = true };
+    private static readonly StepDefinition CloseRequired = Step("CloseVisitStep", displayName: "Close visit");
+
+    private static readonly StepDefinition QuestionsRequired = Step("VisitQuestionsStep", information: true);
+
+    private static ServiceDefinition Service(string name, string version, params StepDefinition[] steps) => new()
+    {
+        Id = new ServiceReference { Name = name, Version = version },
+        Availability = new AvailabilityDefinition { Status = "available" },
+        Processes = [new ProcessDefinition { Id = name, Steps = steps }],
+    };
 
     private static readonly ToolCatalog Catalog = new()
     {
         Tools = [Search, SearchView, Start, Close, LocalScan, Scan, Answer, State],
-        Processes =
+        Services =
         [
-            new ProcessRegistryItem
-            {
-                ServiceName = "clinic", Name = "clinic",
-                Steps = [new ProcessStepResponse { Name = "StartVisitStep" }, CloseRequired, QuestionsRequired,
-                    new ProcessStepResponse { Name = "CaptureScanStep", DisplayName = "Capture scan" }],
-            },
-            new ProcessRegistryItem
-            {
-                ServiceName = "radiology", Name = "radiology",
-                Steps = [new ProcessStepResponse { Name = "CaptureScanStep", DisplayName = "Capture scan" }],
-            },
+            Service("clinic", "1", Step("StartVisitStep"), CloseRequired, QuestionsRequired, Step("CaptureScanStep", displayName: "Capture scan")),
+            Service("radiology", "1", Step("CaptureScanStep", displayName: "Capture scan")),
         ],
     };
 
     private static ToolCatalog VersionedCatalog() => Catalog with
     {
         Tools = [.. Catalog.Tools.Select(x => string.Equals(x.Service, "clinic", StringComparison.Ordinal) ? x with { ServiceVersion = "1" } : x)],
-        Processes = [.. Catalog.Processes.Select(x => string.Equals(x.ServiceName, "clinic", StringComparison.Ordinal) ? x with { ServiceVersion = "1" } : x)],
     };
 
-    private static ProcessStepResponse VersionedQuestions() => QuestionsRequired;
+    private static StepDefinition VersionedQuestions() => QuestionsRequired;
 
     public KaleidoToolInvokerTests()
     {
@@ -222,7 +228,7 @@ public sealed class KaleidoToolInvokerTests
         server.Setup(x => x.ClientCapabilities).Returns(new ClientCapabilities { Elicitation = new ElicitationCapability { Form = new() } });
 
     private static ProcessResult StepResponse(
-        ProcessStepResponse? required = null,
+        StepDefinition? required = null,
         string? target = null,
         StepExecutionStatus status = StepExecutionStatus.Completed,
         IReadOnlyCollection<string>? available = null,
@@ -233,11 +239,11 @@ public sealed class KaleidoToolInvokerTests
         {
             ProcessId = ProcessId,
             ServiceVersion = serviceVersion,
-            State = target is not null ? ProcessExecutionState.HandOff : required?.IsInformationStep == true
+            State = target is not null ? ProcessExecutionState.HandOff : string.Equals(required?.Behavior.Purpose, StepPurposeNames.Information, StringComparison.Ordinal)
                 ? ProcessExecutionState.AwaitingInformation : available?.Count > 0
                     ? ProcessExecutionState.AwaitingStepSelection : ProcessExecutionState.Active,
-            RequiredStep = required?.Name,
-            RequiredInformationRequest = information ?? (required?.IsInformationStep == true ? Questions : null),
+            RequiredStep = required?.Id,
+            RequiredInformationRequest = information ?? (string.Equals(required?.Behavior.Purpose, StepPurposeNames.Information, StringComparison.Ordinal) ? Questions : null),
             TargetProcessorName = target,
             TargetProcessorVersion = targetVersion,
             AvailableSteps = available ?? [],
@@ -262,7 +268,7 @@ public sealed class KaleidoToolInvokerTests
     private static ProcessResult WithoutResponseOrBusinessMessages(ProcessResult result) =>
         result with { Steps = [result.Steps.Single() with { Response = null, BusinessMessages = [] }] };
 
-    private static ProcessStateSnapshot StateResponse(ProcessStepResponse? required, string? target = null,
+    private static ProcessStateSnapshot StateResponse(StepDefinition? required, string? target = null,
         ProcessExecutionState state = ProcessExecutionState.AwaitingInformation, InformationRequest? information = null,
         string? targetVersion = null) =>
         new()
@@ -270,8 +276,8 @@ public sealed class KaleidoToolInvokerTests
             ProcessId = ProcessId,
             ServiceName = "clinic",
             State = state,
-            RequiredStep = required?.Name,
-            RequiredInformationRequest = information ?? (required?.IsInformationStep == true ? Questions : null),
+            RequiredStep = required?.Id,
+            RequiredInformationRequest = information ?? (string.Equals(required?.Behavior.Purpose, StepPurposeNames.Information, StringComparison.Ordinal) ? Questions : null),
             TargetProcessorName = target,
             TargetProcessorVersion = targetVersion,
             Steps = [new ProcessStateStep { StepName = "StartVisitStep", Status = StepExecutionStatus.Completed }],
@@ -756,7 +762,7 @@ public sealed class KaleidoToolInvokerTests
     [Fact]
     public async Task AStepResult_WithARequiredStepTheCallerCannotRun_SaysSo()
     {
-        StepReturns(StepResponse(required: new ProcessStepResponse { Name = "ApproveStep" }));
+        StepReturns(StepResponse(required: Step("ApproveStep")));
 
         var body = Body(await CreateSut().InvokeAsync(Start, Call(), Catalog, Cancel));
 
@@ -793,11 +799,11 @@ public sealed class KaleidoToolInvokerTests
     [Fact]
     public async Task AHandoff_UsesTheTargetsPinnedAnswer_WithoutAnotherStateRead()
     {
-        StepReturns(StepResponse(required: new ProcessStepResponse { Name = "CaptureScanStep" }, target: "radiology", targetVersion: "2"));
+        StepReturns(StepResponse(required: Step("CaptureScanStep"), target: "radiology", targetVersion: "2"));
         var catalog = Catalog with
         {
             Tools = [.. Catalog.Tools.Select(tool => tool == Scan ? tool with { ServiceVersion = "2" } : tool)],
-            Processes = [.. Catalog.Processes.Select(process => process.ServiceName == "radiology" ? process with { ServiceVersion = "2" } : process)],
+            Services = [.. Catalog.Services.Select(service => string.Equals(service.Id.Name, "radiology", StringComparison.Ordinal) ? service with { Id = service.Id with { Version = "2" } } : service)],
         };
 
         var body = Body(await CreateSut().InvokeAsync(Start, Call(), catalog, Cancel));
@@ -814,7 +820,7 @@ public sealed class KaleidoToolInvokerTests
     [Fact]
     public async Task AHandoffThatCarriesTheTargetsSteps_OffersThem_WithoutReadingTheTargetsState()
     {
-        StepReturns(StepResponse(new ProcessStepResponse { Name = "CaptureScanStep" }, target: "radiology"));
+        StepReturns(StepResponse(Step("CaptureScanStep"), target: "radiology"));
 
         var body = Body(await CreateSut().InvokeAsync(Start, Call(), Catalog, Cancel));
 
@@ -1200,7 +1206,7 @@ public sealed class KaleidoToolInvokerTests
         Assert.Equal("P-2", Assert.Single(posts).Body["patientId"]?.GetValue<string>());
     }
 
-    private async Task<string> MrtrStateAsync(ProcessStepResponse? required = null, InformationRequest? information = null, ToolCatalog? catalog = null)
+    private async Task<string> MrtrStateAsync(StepDefinition? required = null, InformationRequest? information = null, ToolCatalog? catalog = null)
     {
         ClientShowsForms();
         server.Setup(x => x.IsMrtrSupported).Returns(true);
@@ -1240,7 +1246,7 @@ public sealed class KaleidoToolInvokerTests
 
         var (service, step, submitted, processId, _) = Assert.Single(posts);
         Assert.Equal("clinic", service);
-        Assert.Equal(QuestionsRequired.Name, step);
+        Assert.Equal(QuestionsRequired.Id, step);
         Assert.Equal(ProcessId, processId);
         Assert.Equal("visit-intake", submitted["informationRequestId"]?.GetValue<string>());
         Assert.Equal("true", submitted["items"]?[0]?["answers"]?[0]?["value"]?.GetValue<string>());
@@ -1392,7 +1398,7 @@ public sealed class KaleidoToolInvokerTests
 
         await CreateSut().InvokeAsync(Start, Call(requestState: round.InputRequired?.RequestState, inputResponses: Answered("accept")), catalog, Cancel);
 
-        Assert.Equal(VersionedQuestions().Name, Assert.Single(posts).Step);
+        Assert.Equal(VersionedQuestions().Id, Assert.Single(posts).Step);
         processors.Verify(x => x.GetClient("clinic", "1"), Times.AtLeast(2));
         processors.Verify(x => x.GetClient("clinic"), Times.Never);
     }
@@ -1410,7 +1416,7 @@ public sealed class KaleidoToolInvokerTests
 
         var (service, step, body, processId, _) = Assert.Single(posts);
         Assert.Equal("clinic", service);
-        Assert.Equal(QuestionsRequired.Name, step);
+        Assert.Equal(QuestionsRequired.Id, step);
         Assert.Equal(ProcessId, processId);
         Assert.Equal("urgent", body["items"]?[0]?["itemId"]?.GetValue<string>());
         Assert.Equal("true", body["items"]?[0]?["answers"]?[0]?["value"]?.GetValue<string>());
@@ -1495,9 +1501,9 @@ public sealed class KaleidoToolInvokerTests
         processors.Setup(x => x.GetClient("radiology", "2")).Returns(services["radiology"].Object);
         var catalog = Catalog with
         {
-            Processes = [.. Catalog.Processes.Select(process => process.ServiceName == "radiology"
-                ? process with { ServiceVersion = "2", Steps = [.. (process.Steps ?? []), QuestionsRequired] }
-                : process)],
+            Services = [.. Catalog.Services.Select(service => string.Equals(service.Id.Name, "radiology", StringComparison.Ordinal)
+                ? service with { Id = service.Id with { Version = "2" }, Processes = [service.Processes.Single() with { Steps = [.. service.Processes.Single().Steps, QuestionsRequired] }] }
+                : service)],
         };
 
         var body = Body(await CreateSut().InvokeAsync(State, Call(new { service = "clinic", processId = ProcessId }), catalog, Cancel));
@@ -2225,19 +2231,19 @@ public sealed class KaleidoToolInvokerTests
 
     private static readonly InformationRequest FollowUpQuestions = Questions with { InformationRequestId = "follow-up" };
 
-    private static readonly ProcessStepResponse FollowUpRequired = QuestionsRequired;
+    private static readonly StepDefinition FollowUpRequired = QuestionsRequired;
 
     // ── Information steps: confirmation (#516) ───────────────────────────────
 
     // An information step declared RequiresConfirmation: with the host's RequireConfirmation on, its
     // answers are submitted only after the user confirms them, on every path that submits them.
-    private static readonly ProcessStepResponse ConfirmedQuestions = QuestionsRequired with { DisplayName = "Visit questions", RequiresConfirmation = true };
+    private static readonly StepDefinition ConfirmedQuestions = QuestionsRequired with { DisplayName = "Visit questions", Behavior = QuestionsRequired.Behavior with { RequiresConfirmation = true } };
 
-    private static ToolCatalog WithInformationMetadata(ToolCatalog catalog, ProcessStepResponse metadata) => catalog with
+    private static ToolCatalog WithInformationMetadata(ToolCatalog catalog, StepDefinition metadata) => catalog with
     {
-        Processes = [.. catalog.Processes.Select(process => string.Equals(process.ServiceName, "clinic", StringComparison.Ordinal)
-            ? process with { Steps = [.. (process.Steps ?? []).Select(step => step.Name == metadata.Name ? metadata : step)] }
-            : process)],
+        Services = [.. catalog.Services.Select(service => string.Equals(service.Id.Name, "clinic", StringComparison.Ordinal)
+            ? service with { Processes = [.. service.Processes.Select(process => process with { Steps = [.. process.Steps.Select(step => string.Equals(step.Id, metadata.Id, StringComparison.Ordinal) ? metadata : step)] })] }
+            : service)],
     };
 
     private static ToolCatalog ConfirmedCatalog() => WithInformationMetadata(Catalog, ConfirmedQuestions);
@@ -2361,7 +2367,7 @@ public sealed class KaleidoToolInvokerTests
         await CreateSut(requireConfirmation: true).InvokeAsync(
             Start, Call(requestState: confirm.InputRequired?.RequestState, inputResponses: Confirmed(Confirmation("accept", confirm: true))), ConfirmedCatalog(), Cancel);
 
-        Assert.Equal(QuestionsRequired.Name, Assert.Single(posts).Step);
+        Assert.Equal(QuestionsRequired.Id, Assert.Single(posts).Step);
     }
 
     // The session form path: after the questions, one confirmation form; declined, nothing is submitted
@@ -2442,7 +2448,7 @@ public sealed class KaleidoToolInvokerTests
         Assert.Null(outcome.InputRequired);
         Assert.Equal("Visit intake", Assert.Single(sessionForms).Message);
         Assert.Equal(2, posts.Count);
-        Assert.Equal(QuestionsRequired.Name, posts[1].Step);
+        Assert.Equal(QuestionsRequired.Id, posts[1].Step);
         Assert.Equal("visit-intake", posts[1].Body["informationRequestId"]?.GetValue<string>());
         Assert.Equal("true", posts[1].Body["items"]?[0]?["answers"]?[0]?["value"]?.GetValue<string>());
         Assert.Equal(["visit-intake"], body["answered"]?.AsArray().Select(x => x?.GetValue<string>()));
@@ -2656,7 +2662,7 @@ public sealed class KaleidoToolInvokerTests
         ]
     };
 
-    private static readonly ProcessStepResponse ConditionalRequired = QuestionsRequired;
+    private static readonly StepDefinition ConditionalRequired = QuestionsRequired;
 
     private readonly List<InformationRequest> roundForms = [];
 

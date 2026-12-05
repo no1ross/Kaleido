@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 using Kaleido.Process.Registry;
 
@@ -8,6 +9,8 @@ namespace Kaleido.Process.Planning.UnitTests;
 public sealed class StepCandidateConsistencyCheckerTests
     : SutFixture
 {
+    private readonly Dictionary<Type, StepDefinition> _steps = [];
+
     [Fact]
     public void Validate_WhenCandidateAlreadyInvalid_SkipsValidation()
     {
@@ -428,33 +431,37 @@ public sealed class StepCandidateConsistencyCheckerTests
         Assert.Contains(target.Messages, x => x.Code == ProcessorErrorCodes.DependencyNotSatisfied);
     }
 
-    private static StepCandidateConsistencyChecker CreateSut()
+    private StepCandidateConsistencyChecker CreateSut()
     {
-        return new StepCandidateConsistencyChecker();
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Step(It.IsAny<Type>()))
+            .Returns((Type type) => _steps[type]);
+        return new StepCandidateConsistencyChecker(definitions.Object);
     }
 
-    private static ProcessStepRegistration CreateRegistration<TStep>(
+    private ProcessStepRegistration CreateRegistration<TStep>(
         string name,
         IReadOnlyCollection<ProcessStepRegistration>? dependencies = null,
         bool repeatable = false)
     {
-        return new ProcessStepRegistration(
-            typeof(TStep),
-            typeof(object),
-            typeof(object),
-            dependencies ?? [],
-            [],
-            [],
-            repeatable ? new RepeatableOptions { Enabled = true } : new RepeatableOptions(),
-           new ProcessStepMetadata { Name = name, Description = $"{name} description.", DisplayName = $"{name} displayname" });
+        _steps[typeof(TStep)] = new StepDefinition
+        {
+            Id = name,
+            Availability = new StepAvailabilityDefinition
+            {
+                DependsOn = (dependencies ?? []).Select(x => _steps[x.StepType].Id).ToArray()
+            },
+            Behavior = new StepBehaviorDefinition { Purpose = "operation", Repeatable = repeatable }
+        };
+        return new ProcessStepRegistration(typeof(TStep), typeof(object), typeof(object));
     }
 
-    private static StepCandidate CreateCandidate(
+    private StepCandidate CreateCandidate(
         ProcessStepRegistration registration)
     {
         return new StepCandidate
         {
-            StepName = registration.Metadata.Name,
+            StepName = _steps[registration.StepType].Id,
             Registration = registration,
             Status = StepCandidateStatus.Built,
             Step = new object()

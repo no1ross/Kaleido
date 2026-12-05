@@ -29,4 +29,7 @@ public static class RegistryErrorCodes
     /// or version, an empty instance id, or a capability of another service.
     /// </summary>
     public const string InvalidRegistration = "registry_invalid_registration";
+
+    /// <summary>406: a Registry GET explicitly requested a contract version this HTTP listener cannot serve.</summary>
+    public const string UnsupportedContractVersion = "registry_unsupported_contract_version";
 }

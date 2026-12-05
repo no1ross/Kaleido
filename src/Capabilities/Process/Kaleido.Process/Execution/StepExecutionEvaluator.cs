@@ -15,7 +15,7 @@ internal interface IStepExecutionEvaluator
 
 internal sealed class StepExecutionEvaluator(
     IStepAvailabilityResolver availabilityResolver,
-    IProcessorStepRegistry registry,
+    IProcessV1Definitions definitions,
     IInformationValidator informationValidator,
     KaleidoServiceOptions serviceOptions)
     : IStepExecutionEvaluator
@@ -39,10 +39,9 @@ internal sealed class StepExecutionEvaluator(
 
         if (result.RequiredStep is not null)
         {
-            var requiredRegistration =
-                registry.Find(result.RequiredStep);
+            var requiredDefinition = definitions.Find(result.RequiredStep);
 
-            if (requiredRegistration is null)
+            if (requiredDefinition is null)
             {
                 return ExecutionDecision.ProcessViolation(
                     StepProcessingMessage.Error(
@@ -50,16 +49,16 @@ internal sealed class StepExecutionEvaluator(
                         $"'{result.RequiredStep.Name}' is not a registered step in this processor and cannot be required from '{currentCandidate.StepName}'."));
             }
 
-            return requiredRegistration.IsInformationStep
+            return requiredDefinition.Behavior.Purpose is "information"
                 ? EvaluateRequiredInformation(
                     currentCandidate,
-                    requiredRegistration.Metadata.Name,
+                    requiredDefinition.Id,
                     result.InformationRequest,
                     candidates,
                     context)
                 : EvaluateRequiredStep(
                     currentCandidate,
-                    requiredRegistration.Metadata.Name,
+                    requiredDefinition.Id,
                     candidates,
                     context);
         }
@@ -204,7 +203,8 @@ internal sealed class StepExecutionEvaluator(
         // pre-submitted information step is never picked up here.
         var nextCandidate =
             candidates.FirstOrDefault(
-                x => x.Registration?.IsInformationStep != true &&
+                x => (x.Registration is not { } registration ||
+                    definitions.Step(registration.StepType).Behavior.Purpose is not "information") &&
                      availableSteps.Any(a =>
                          string.Equals(
                              a,
@@ -221,7 +221,7 @@ internal sealed class StepExecutionEvaluator(
         // required step, with an information request (RequireInformation).
         var offeredSteps =
             availableSteps
-                .Where(x => registry.Find(x)?.IsInformationStep != true)
+                .Where(x => definitions.Find(x)?.Behavior.Purpose is not "information")
                 .ToArray();
 
         if (offeredSteps.Length > 0)

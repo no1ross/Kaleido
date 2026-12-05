@@ -1,237 +1,199 @@
-using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Mcp.Tools;
 
-/// <summary>
-/// Maps Kaleido's published input metadata to JSON Schema, the language MCP tools use to tell
-/// the model which arguments exist, their types and their limits.
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item><description><c>dataType</c> → <c>"type"</c> / <c>"format"</c> / <c>"enum"</c> / <c>"items"</c>
-/// (so the model sends valid values: a uuid, an ISO date, one of the enum names).</description></item>
-/// <item><description><c>constraints</c> → <c>"required"</c>, <c>"minLength"</c>/<c>"maxLength"</c>,
-/// <c>"minimum"</c>/<c>"maximum"</c>, <c>"pattern"</c>, <c>"format"</c> (so the model fills what is needed and
-/// stays inside the limits the service validates).</description></item>
-/// <item><description><c>description</c> (and step field <c>displayName</c>/<c>prompt</c> hints) →
-/// <c>description</c>: what the argument means. Undescribed inputs leave the model guessing from the
-/// name, which is why KAL2014/KAL2015 ask for descriptions.</description></item>
-/// </list>
-/// </remarks>
+/// <summary>Renders published Registry V1 value definitions as MCP tool JSON Schemas.</summary>
 internal interface IToolSchemaBuilder
 {
-    /// <summary>The schema of one value of <paramref name="dataType"/>.</summary>
-    JsonObject ForValue(
-        DataTypeMetadata dataType,
-        string? description = null,
-        IReadOnlyCollection<ConstraintMetadata>? constraints = null);
+    /// <summary>The schema of one named value.</summary>
+    JsonObject ForValue(ValueDefinition value, string? description = null);
 
-    /// <summary>True when the constraints mark the value as required.</summary>
-    bool IsRequired(IReadOnlyCollection<ConstraintMetadata>? constraints);
+    /// <summary>Whether the containing object must include the named value.</summary>
+    bool IsRequired(ValueDefinition value);
 }
 
 internal sealed class ToolSchemaBuilder : IToolSchemaBuilder
 {
-    public JsonObject ForValue(
-        DataTypeMetadata dataType,
-        string? description = null,
-        IReadOnlyCollection<ConstraintMetadata>? constraints = null)
+    public JsonObject ForValue(ValueDefinition value, string? description = null)
     {
-        ArgumentNullException.ThrowIfNull(dataType);
+        ArgumentNullException.ThrowIfNull(value);
+        var presence = value.Presence ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType,
+            "Registry V1 value presence is required to describe an MCP tool input.");
 
-        var schema = TypeSchema(dataType);
-
-        if (!string.IsNullOrWhiteSpace(description))
+        var schema = TypeSchema(value.Schema, presence.Nullable);
+        var text = description ?? value.Description;
+        if (!string.IsNullOrWhiteSpace(text))
         {
-            schema["description"] = description.Trim();
+            schema["description"] = text.Trim();
         }
 
-        foreach (var constraint in constraints ?? [])
+        if (!string.IsNullOrWhiteSpace(value.Prompt))
         {
-            ApplyConstraint(schema, constraint);
+            var prompt = value.Prompt.Trim();
+            schema["description"] = schema["description"] is { } existing
+                ? $"{existing.GetValue<string>()} {prompt}"
+                : prompt;
         }
 
         return schema;
     }
 
-    public bool IsRequired(IReadOnlyCollection<ConstraintMetadata>? constraints) =>
-        constraints?.Any(x => string.Equals(x.Type, "Required", StringComparison.OrdinalIgnoreCase)) == true;
-
-    private static JsonObject TypeSchema(DataTypeMetadata dataType)
+    public bool IsRequired(ValueDefinition value)
     {
-        if (dataType.EnumValues is { Count: > 0 } values)
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Presence.Required;
+    }
+
+    private JsonObject TypeSchema(ValueSchema schema, bool nullable)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+
+        var type = schema.Type switch
         {
-            // Kaleido's wire format serializes enums as camelCase names.
-            var schema = new JsonObject
-            {
-                ["type"] = "string",
-                ["enum"] = new JsonArray(values.Select(x => (JsonNode?)JsonNamingPolicy.CamelCase.ConvertName(x.Name)).ToArray()),
-            };
+            "binary" => "string", // Bytes need a JSON-compatible representation; V1 does not specify an encoding.
+            "string" or "integer" or "number" or "boolean" or "array" or "object" => schema.Type,
+            _ => throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType,
+                $"Unsupported Registry V1 value type '{schema.Type}'."),
+        };
 
-            var described = values.Where(x => !string.IsNullOrWhiteSpace(x.Description)).ToArray();
+        ValidateShape(schema);
 
-            if (described.Length > 0)
-            {
-                schema["description"] = string.Join(
-                    "; ",
-                    described.Select(x => $"{JsonNamingPolicy.CamelCase.ConvertName(x.Name)}: {x.Description}"));
-            }
+        var result = new JsonObject
+        {
+            ["type"] = nullable ? new JsonArray(type, "null") : JsonValue.Create(type),
+        };
 
-            return schema;
+        if (schema.Type is not "binary" && !string.IsNullOrWhiteSpace(schema.Format))
+        {
+            result["format"] = schema.Format;
         }
 
-        switch (dataType.Type)
+        switch (schema.Type)
         {
-            case "array":
-                return new JsonObject
-                {
-                    ["type"] = "array",
-                    ["items"] = dataType.ItemType is { } item ? TypeSchema(item) : AnyValueSchema(),
-                };
-
-            case "integer":
-            case "number":
-            case "boolean":
-                return new JsonObject { ["type"] = dataType.Type };
-
             case "string":
-                return StringSchema(dataType.Format);
-
-            // A dictionary: its keys are the property names, each value of the item type (#446).
-            case "object" when dataType.ItemType is { } value:
-                return new JsonObject
+                Set(result, "minLength", schema.MinLength);
+                Set(result, "maxLength", schema.MaxLength);
+                if (schema.Pattern is not null)
                 {
-                    ["type"] = "object",
-                    ["additionalProperties"] = TypeSchema(value),
-                };
-
-            default:
-                // object or anything unknown: accept any JSON value of that shape.
-                return string.IsNullOrWhiteSpace(dataType.Type)
-                    ? AnyValueSchema()
-                    : new JsonObject { ["type"] = dataType.Type };
-        }
-    }
-
-    // The empty JSON Schema object: it accepts any value.
-    private static JsonObject AnyValueSchema() => [];
-
-    private static JsonObject StringSchema(string? format)
-    {
-        var schema = new JsonObject { ["type"] = "string" };
-
-        switch (format)
-        {
-            case "uuid":
-            case "date":
-            case "time":
-                schema["format"] = format;
-                break;
-
-            case "date-time":
-            case "date-time-offset":
-                schema["format"] = "date-time";
-                break;
-
-            case "duration":
-                schema["format"] = "duration";
-                schema["description"] = "An ISO 8601 duration, e.g. PT30M.";
-                break;
-        }
-
-        return schema;
-    }
-
-    private static void ApplyConstraint(
-        JsonObject schema,
-        ConstraintMetadata constraint)
-    {
-        switch (constraint.Type)
-        {
-            case "StringLength":
-                SetNumber(schema, "maxLength", Parameter(constraint, "MaximumLength"));
-                SetNumber(schema, "minLength", Parameter(constraint, "MinimumLength"), skipZero: true);
-                break;
-
-            case "MaxLength":
-                SetNumber(schema, IsArray(schema) ? "maxItems" : "maxLength", Parameter(constraint, "Length"));
-                break;
-
-            case "MinLength":
-                SetNumber(schema, IsArray(schema) ? "minItems" : "minLength", Parameter(constraint, "Length"));
-                break;
-
-            case "Range":
-                SetNumber(schema, "minimum", Parameter(constraint, "Minimum"));
-                SetNumber(schema, "maximum", Parameter(constraint, "Maximum"));
-                break;
-
-            case "RegularExpression":
-                if (Parameter(constraint, "Pattern") is { } pattern && !string.IsNullOrWhiteSpace(pattern))
-                {
-                    schema["pattern"] = pattern;
+                    result["pattern"] = schema.Pattern;
                 }
 
                 break;
-
-            case "EmailAddress":
-                schema["format"] = "email";
+            case "binary":
+                // String bounds describe characters, not bytes or an unspecified binary encoding.
                 break;
-
-            case "Url":
-                schema["format"] = "uri";
+            case "integer":
+            case "number":
+                Set(result, "minimum", schema.Minimum);
+                Set(result, "maximum", schema.Maximum);
+                Set(result, "exclusiveMinimum", schema.ExclusiveMinimum);
+                Set(result, "exclusiveMaximum", schema.ExclusiveMaximum);
                 break;
-
-            case "Required" when IsString(schema):
-                // [Required] on a string rejects empty text.
-                schema["minLength"] ??= 1;
+            case "array" when schema.Items is { } items:
+                result["items"] = TypeSchema(items, items.Nullable == true);
+                Set(result, "minItems", schema.MinItems);
+                Set(result, "maxItems", schema.MaxItems);
+                break;
+            case "object":
+                ApplyObjectShape(result, schema);
                 break;
         }
+
+        ApplyChoices(result, schema);
+        return result;
     }
 
-    // Constraint values are objects in-process and JsonElements after a registry round trip.
-    private static string? Parameter(
-        ConstraintMetadata constraint,
-        string name)
+    private static void ValidateShape(ValueSchema schema)
     {
-        var value =
-            constraint.Parameters
-                .FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))?
-                .Value;
-
-        return value switch
+        var invalidShape = schema.Type switch
         {
-            null => null,
-            JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
-            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
-            JsonElement element => element.GetRawText(),
-            IFormattable formattable => formattable.ToString(format: null, CultureInfo.InvariantCulture),
-            _ => value.ToString(),
+            "array" => schema.Items is null || schema.Properties is not null || schema.AdditionalProperties is not null,
+            "object" => (schema.Properties is not { Count: > 0 } && schema.AdditionalProperties is null) || schema.Items is not null,
+            _ => schema.Items is not null || schema.Properties is not null || schema.AdditionalProperties is not null,
         };
+        var invalidChoices = (schema.Type is "array" or "object" or "binary") &&
+            (schema.AllowedValues.Count > 0 || schema.DeniedValues.Count > 0);
+        if (invalidShape || invalidChoices)
+        {
+            throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType,
+                $"Unsupported or incomplete Registry V1 {schema.Type} shape.");
+        }
     }
 
-    private static void SetNumber(
-        JsonObject schema,
-        string keyword,
-        string? value,
-        bool skipZero = false)
+    private void ApplyObjectShape(JsonObject result, ValueSchema schema)
     {
-        if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) ||
-            (skipZero && number == 0))
+        if (schema.Properties is { } properties)
         {
-            return;
+            var fields = new JsonObject();
+            var required = new List<string>();
+            foreach (var (key, property) in properties)
+            {
+                if (!string.Equals(key, property.Id, StringComparison.Ordinal))
+                {
+                    throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType,
+                        $"Registry V1 property '{key}' does not match its ID.");
+                }
+
+                fields[key] = ForValue(property);
+                if (property.Presence.Required)
+                {
+                    required.Add(key);
+                }
+            }
+
+            result["properties"] = fields;
+            if (required.Count > 0)
+            {
+                result["required"] = new JsonArray([.. required.Select(key => (JsonNode)key)]);
+            }
         }
 
-        schema[keyword] = decimal.Truncate(number) == number
-            ? JsonValue.Create((long)number)
-            : JsonValue.Create(number);
+        if (schema.AdditionalProperties is { } additional)
+        {
+            result["additionalProperties"] = TypeSchema(additional, additional.Nullable == true);
+        }
     }
 
-    private static bool IsArray(JsonObject schema) =>
-        string.Equals(schema["type"]?.GetValue<string>(), "array", StringComparison.Ordinal);
+    private static void ApplyChoices(JsonObject result, ValueSchema schema)
+    {
+        if (schema.AllowedValues.Count > 0)
+        {
+            result["enum"] = new JsonArray(schema.AllowedValues.Select(Choice).ToArray());
+        }
 
-    private static bool IsString(JsonObject schema) =>
-        string.Equals(schema["type"]?.GetValue<string>(), "string", StringComparison.Ordinal);
+        if (schema.DeniedValues.Count > 0)
+        {
+            result["not"] = new JsonObject
+            {
+                ["enum"] = new JsonArray(schema.DeniedValues.Select(Choice).ToArray()),
+            };
+        }
+    }
+
+    private static JsonNode? Choice(AllowedValueDefinition choice) => choice.Kind switch
+    {
+        "string" when choice.StringValue is { } text => JsonValue.Create(text),
+        "integer" or "number" when choice.NumericValue is { } number => JsonValue.Create(number),
+        "boolean" when choice.BooleanValue is { } flag => JsonValue.Create(flag),
+        "null" => null,
+        _ => throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType,
+            $"Unsupported Registry V1 choice kind '{choice.Kind}'."),
+    };
+
+    private static void Set(JsonObject schema, string name, int? value)
+    {
+        if (value is not null)
+        {
+            schema[name] = value.Value;
+        }
+    }
+
+    private static void Set(JsonObject schema, string name, decimal? value)
+    {
+        if (value is not null)
+        {
+            schema[name] = JsonValue.Create(value.Value);
+        }
+    }
 }

@@ -5,11 +5,11 @@ const Kaleido.Registry.Client.RegistryClientErrorCodes.RequestFailed = "registry
 const Kaleido.Registry.Client.RegistryClientErrorCodes.RouteUnavailable = "registryclient_route_unavailable" -> string!
 Kaleido.Registry.Client.IKaleidoRegistryClient
 Kaleido.Registry.Client.IKaleidoRegistryClient.DeregisterAsync(System.Guid instanceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Kaleido.Registry.Client.IKaleidoRegistryClient.GetAvailabilityAsync(string? etag, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.Client.KaleidoRegistryDocument<Kaleido.Registry.KaleidoRegistryAvailability!>!>!
-Kaleido.Registry.Client.IKaleidoRegistryClient.GetCapabilitiesAsync(string? etag, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.Client.KaleidoRegistryDocument<Kaleido.Registry.KaleidoRegistry!>!>!
-Kaleido.Registry.Client.IKaleidoRegistryClient.GetRegistryAsync(string? etag, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.Client.KaleidoRegistryDocument<Kaleido.Registry.KaleidoRegistry!>!>!
-Kaleido.Registry.Client.IKaleidoRegistryClient.HeartbeatAsync(System.Guid instanceId, Kaleido.Registry.RegistryHeartbeat! heartbeat, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.RegistryLease?>!
-Kaleido.Registry.Client.IKaleidoRegistryClient.RegisterAsync(Kaleido.Registry.RegistryInstanceRegistration! registration, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.RegistryLease!>!
+Kaleido.Registry.Client.IKaleidoRegistryClient.GetAvailabilityAsync(string? etag, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.Client.KaleidoRegistryDocument<Kaleido.Contracts.Registry.V1.RegistryAvailabilityDocument!>!>!
+Kaleido.Registry.Client.IKaleidoRegistryClient.GetCapabilitiesAsync(string? etag, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.Client.KaleidoRegistryDocument<Kaleido.Contracts.Registry.V1.RegistryDocument!>!>!
+Kaleido.Registry.Client.IKaleidoRegistryClient.GetRegistryAsync(string? etag, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Registry.Client.KaleidoRegistryDocument<Kaleido.Contracts.Registry.V1.RegistryDocument!>!>!
+Kaleido.Registry.Client.IKaleidoRegistryClient.HeartbeatAsync(System.Guid instanceId, Kaleido.Contracts.Registry.V1.RegistryHeartbeat! heartbeat, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Contracts.Registry.V1.RegistryLease?>!
+Kaleido.Registry.Client.IKaleidoRegistryClient.RegisterAsync(Kaleido.Contracts.Registry.V1.RegistryRegistration! registration, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Contracts.Registry.V1.RegistryLease!>!
 Kaleido.Registry.Client.KaleidoRegistryClientException
 Kaleido.Registry.Client.KaleidoRegistryClientException.Code.get -> string!
 Kaleido.Registry.Client.KaleidoRegistryClientException.KaleidoRegistryClientException(string! code, string! message, string? status = null, System.Exception? innerException = null) -> void

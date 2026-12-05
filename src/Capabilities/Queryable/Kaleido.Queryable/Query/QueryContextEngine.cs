@@ -2,6 +2,7 @@ using System.Reflection;
 using Kaleido.Queryable.Eventing;
 using Kaleido.Queryable.Metadata;
 using Kaleido.Queryable.Observability;
+using Kaleido.Queryable.Registry;
 using Kaleido.Queryable.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +30,7 @@ internal interface IQueryContextEngine<TQueryContext, TView>
 internal sealed class QueryContextEngine<TQueryContext, TView>(
     IQueryRequestValidator validator,
     IQueryRequestCompiler compiler,
+    IQueryableV1Definitions definitions,
     ICompiledQueryApplier<TQueryContext> applier,
     IQueryContextExecutor<TView> executor,
     IQueryEventFactory eventFactory,
@@ -52,8 +54,8 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
 
         var details =
             new QueryObservationDetails(
-                source.Metadata.Name,
-                viewRegistration.Metadata.Name,
+                source.SourceType.Name,
+                viewRegistration.QueryViewType.Name,
                 IsDirectQuery: false,
                 QueryExecutionMode.LocalView);
 
@@ -63,19 +65,19 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
 
         try
         {
-            var metadata = source.Metadata;
-            var pageable = viewRegistration.Metadata.Pageable;
             ValidateParametersType(request, viewRegistration.ViewParametersType, viewRegistration.QueryViewType, "Query view");
-            validator.Validate(request, metadata, pageable);
+            var sourceDefinition = definitions.Source(source.SourceType);
+            var viewDefinition = definitions.View(viewRegistration.QueryViewType);
+            validator.Validate(request, sourceDefinition, viewDefinition);
 
             var executionContext = new QueryExecutionContext(request);
-            var compiled = compiler.Compile(request, metadata, pageable);
+            var compiled = compiler.Compile(request, sourceDefinition, viewDefinition, source.QueryContextType);
             var query = await CreateQueryAsync(source, executionContext, compiled, observation, cancellationToken);
             var view = await CreateViewAsync(viewRegistration, query, executionContext, observation, cancellationToken);
             var result = await MaterializeAsync(
                 view,
                 compiled.Page,
-                pageable is not null,
+                viewDefinition.Paging is not null,
                 observation,
                 cancellationToken);
 
@@ -112,7 +114,7 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
 
         var details =
             new QueryObservationDetails(
-                source.Metadata.Name,
+                source.SourceType.Name,
                 QueryViewName: null,
                 IsDirectQuery: true,
                 QueryExecutionMode.DirectSource);
@@ -123,12 +125,12 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
 
         try
         {
-            var metadata = source.Metadata;
             ValidateParametersType(request, source.ParametersType, source.SourceType, "Query source");
-            validator.Validate(request, metadata, metadata.Pageable);
+            var sourceDefinition = definitions.Source(source.SourceType);
+            validator.Validate(request, sourceDefinition, view: null);
 
             var executionContext = new QueryExecutionContext(request);
-            var compiled = compiler.Compile(request, metadata, metadata.Pageable);
+            var compiled = compiler.Compile(request, sourceDefinition, view: null, source.QueryContextType);
             var query = await CreateQueryAsync(source, executionContext, compiled, observation, cancellationToken);
 
             if (query is not IQueryable<TView> typedQuery)
@@ -141,7 +143,7 @@ internal sealed class QueryContextEngine<TQueryContext, TView>(
             var result = await MaterializeAsync(
                 typedQuery,
                 compiled.Page,
-                metadata.Pageable is not null,
+                sourceDefinition.Paging is not null,
                 observation,
                 cancellationToken);
 

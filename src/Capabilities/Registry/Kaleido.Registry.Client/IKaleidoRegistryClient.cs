@@ -1,19 +1,21 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Client;
 
-/// <summary>Calls the central registry through the protocol chosen by the host.</summary>
+/// <summary>Reads peer-local or central Registry views and participates in a central authority through the host's selected protocol.</summary>
 public interface IKaleidoRegistryClient
 {
     /// <summary>Reads the registry as the current caller may see it, with an optional ETag for a caller-scoped cache.</summary>
-    Task<KaleidoRegistryDocument<KaleidoRegistry>> GetRegistryAsync(string? etag, CancellationToken cancellationToken);
+    Task<KaleidoRegistryDocument<RegistryDocument>> GetRegistryAsync(string? etag, CancellationToken cancellationToken);
 
     /// <summary>Reads the unfiltered capability definitions with the host's own credential.</summary>
-    Task<KaleidoRegistryDocument<KaleidoRegistry>> GetCapabilitiesAsync(string? etag, CancellationToken cancellationToken);
+    Task<KaleidoRegistryDocument<RegistryDocument>> GetCapabilitiesAsync(string? etag, CancellationToken cancellationToken);
 
     /// <summary>Reads the services' availability with the host's own credential.</summary>
-    Task<KaleidoRegistryDocument<KaleidoRegistryAvailability>> GetAvailabilityAsync(string? etag, CancellationToken cancellationToken);
+    Task<KaleidoRegistryDocument<RegistryAvailabilityDocument>> GetAvailabilityAsync(string? etag, CancellationToken cancellationToken);
 
     /// <summary>Registers this service instance and receives the registry's lease.</summary>
-    Task<RegistryLease> RegisterAsync(RegistryInstanceRegistration registration, CancellationToken cancellationToken);
+    Task<RegistryLease> RegisterAsync(RegistryRegistration registration, CancellationToken cancellationToken);
 
     /// <summary>Renews an instance's lease; <see langword="null"/> means the registry no longer knows it.</summary>
     Task<RegistryLease?> HeartbeatAsync(Guid instanceId, RegistryHeartbeat heartbeat, CancellationToken cancellationToken);

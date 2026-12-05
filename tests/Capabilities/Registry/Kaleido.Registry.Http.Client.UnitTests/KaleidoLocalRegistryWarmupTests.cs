@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -25,9 +26,23 @@ public sealed class KaleidoLocalRegistryWarmupTests : SutFixture
 
     private static KaleidoRegistryTarget Target()
     {
-        var route = new RegistryTransportRoute { Transport = "http", GatewayRoute = "/" };
-        return new KaleidoRegistryTarget(new KaleidoRegistry(),
-            new RegistryServiceAvailability { ServiceName = "member", ServiceVersion = "1", Transports = [route] }, route);
+        var id = new ServiceReference { Name = "member", Version = "1" };
+        var transport = new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
+        var route = new RouteDefinition { Service = id, Transports = [transport] };
+        var registry = new RegistryDocument
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.UnixEpoch },
+            Diagnostics = new RegistryDiagnostics(),
+            Services = [new ServiceDefinition { Id = id, Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported } }],
+            Routing = [route],
+        };
+        return new KaleidoRegistryTarget(registry, new RegistryServiceAvailability
+        {
+            Service = id,
+            Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            Routing = [route],
+        }, transport);
     }
 
     [Fact]

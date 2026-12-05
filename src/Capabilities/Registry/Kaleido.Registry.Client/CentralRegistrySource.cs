@@ -1,26 +1,17 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Registry.Client;
 
-// A participant's full registry (#553): the control registry's, kept in memory and fresh. It holds two
-// documents, each with its ETag - each version's availability, checked at the interval the registry hands
-// out with it (never the host's own), and the capabilities, read exactly when the availability names other
-// capabilities than those held (a deployment); before the first read, and after a failed one, it tries
-// again on RegistryRetry. It composes the one
-// KaleidoRegistry every reader on this host gets: each capability with its overall status, never an
-// instance. Reads never call out; CentralRegistrySync does. When the registry cannot be read, the last
-// good copy is served, partial (a RegistryReadError for the registry) and without a revision, so readers
-// rebuild until it recovers.
+// A participant holds the unfiltered capability and availability documents separately. Only the
+// sync calls the client; readers see the last successfully fetched documents composed in memory.
 internal interface ICentralRegistrySource : IKaleidoRegistrySource
 {
-    // Both documents have been read once: the host's registry is the full registry.
     bool HasRead { get; }
 
-    // How long until the next check: the registry's pace once it is known and reads succeed, else the retry.
     TimeSpan NextCheck { get; }
 
-    // Checks each document that is due (both when forced), and composes the registry when either changed.
     Task SyncAsync(bool force, CancellationToken cancellationToken);
 }
 
@@ -32,14 +23,20 @@ internal sealed partial class CentralRegistrySource(
 {
     internal const string ErrorSource = "registry";
 
-    private static readonly KaleidoRegistryAvailability NoAvailability = new();
+    private static readonly RegistryContractDescriptor Contract = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+    private static readonly RegistryAvailabilityDocument NoAvailability = new()
+    {
+        Contract = Contract,
+        Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.MinValue },
+        AvailabilityIntervalMilliseconds = (long)RegistryRetry.First.TotalMilliseconds,
+    };
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private Fetched<KaleidoRegistry>? _capabilities;
-    private Fetched<KaleidoRegistryAvailability>? _availability;
+    private Fetched<RegistryDocument>? _capabilities;
+    private Fetched<RegistryAvailabilityDocument>? _availability;
     private string? _failure;
     private int _failedReads;
-    private KaleidoRegistry _composed = Unread("The control registry has not been read yet.");
+    private RegistryDocument _composed = Unread("The control registry has not been read yet.");
 
     public bool HasRead => _capabilities is not null && _availability is not null;
 
@@ -50,7 +47,6 @@ internal sealed partial class CentralRegistrySource(
             if (_failure is null && _capabilities is not null && _availability is { } availability && Pace(availability.Value) is { } every)
             {
                 var next = availability.CheckedUtc + every - time.GetUtcNow();
-
                 return next > TimeSpan.Zero ? next : TimeSpan.Zero;
             }
 
@@ -58,15 +54,12 @@ internal sealed partial class CentralRegistrySource(
         }
     }
 
-    public Task<KaleidoRegistry> GetAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(_composed);
+    public Task<RegistryDocument> GetAsync(CancellationToken cancellationToken) => Task.FromResult(_composed);
 
-    public Task<KaleidoRegistryAvailability> GetAvailabilityAsync(CancellationToken cancellationToken) =>
+    public Task<RegistryAvailabilityDocument> GetAvailabilityAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_availability?.Value ?? NoAvailability);
 
-    // Reads both documents now.
-    public Task RefreshAsync(CancellationToken cancellationToken) =>
-        SyncAsync(force: true, cancellationToken);
+    public Task RefreshAsync(CancellationToken cancellationToken) => SyncAsync(force: true, cancellationToken);
 
     public void Dispose() => _gate.Dispose();
 
@@ -78,12 +71,12 @@ internal sealed partial class CentralRegistrySource(
             var now = time.GetUtcNow();
             var failure = default(string);
 
-            if (force || _availability is null || _availability.Value is not { } held || Pace(held) is not { } every || now - _availability.CheckedUtc >= every)
+            if (force || _failure is not null || _availability is null || Pace(_availability.Value) is not { } every || now - _availability.CheckedUtc >= every)
             {
                 (_availability, failure) = await FetchAsync((client, etag, ct) => client.GetAvailabilityAsync(etag, ct), "availability", _availability, now, cancellationToken);
             }
 
-            if (force || Stale(_capabilities, _availability?.Value))
+            if (force || _failure is not null || Stale(_capabilities, _availability?.Value))
             {
                 var (capabilities, capabilitiesFailure) = await FetchAsync((client, etag, ct) => client.GetCapabilitiesAsync(etag, ct), "capabilities", _capabilities, now, cancellationToken);
                 _capabilities = capabilities;
@@ -100,56 +93,81 @@ internal sealed partial class CentralRegistrySource(
         }
     }
 
-    // The capabilities are read when never read, or when the availability names others than those held (a
-    // deployment); an availability naming none has them checked each time, with their ETag.
-    private static bool Stale(Fetched<KaleidoRegistry>? capabilities, KaleidoRegistryAvailability? availability) =>
+    private static bool Stale(Fetched<RegistryDocument>? capabilities, RegistryAvailabilityDocument? availability) =>
         capabilities is null
         || availability?.CapabilitiesRevision is not { } current
-        || !string.Equals(current, capabilities.Value.Revision, StringComparison.Ordinal);
+        || !string.Equals(current, capabilities.Value.Snapshot.Revision, StringComparison.Ordinal);
 
-    // The interval the registry handed out with the availability; none if it named none.
-    private static TimeSpan? Pace(KaleidoRegistryAvailability availability) =>
-        availability.AvailabilityInterval > TimeSpan.Zero ? availability.AvailabilityInterval : null;
+    private static TimeSpan? Pace(RegistryAvailabilityDocument availability) =>
+        availability.AvailabilityIntervalMilliseconds > 0
+            ? TimeSpan.FromMilliseconds(Math.Min(availability.AvailabilityIntervalMilliseconds, TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond))
+            : null;
 
-    private KaleidoRegistry Compose()
+    private RegistryDocument Compose()
     {
         if (_capabilities is null)
         {
             return Unread(_failure ?? "The control registry has not been read yet.");
         }
 
-        var registry = WithAvailability(_capabilities.Value, _availability?.Value ?? NoAvailability);
-
-        return _failure is null
-            ? registry
-            : registry with { Errors = [new RegistryReadError { Source = ErrorSource, Reason = _failure }], Revision = null };
-    }
-
-    private static KaleidoRegistry WithAvailability(KaleidoRegistry capabilities, KaleidoRegistryAvailability availability)
-    {
-        if (availability.Services.Count == 0)
-        {
-            return capabilities with { Revision = availability.Revision, GeneratedAt = availability.GeneratedAt };
-        }
-
+        var capabilities = _capabilities.Value;
+        var availability = _availability?.Value ?? NoAvailability;
         var states = availability.Services.ToDictionary(
-            x => $"{x.ServiceName.ToLowerInvariant()}/{x.ServiceVersion}", x => x.Status, StringComparer.Ordinal);
-        string StatusOf(string service, string? version) =>
-            states.GetValueOrDefault($"{service.ToLowerInvariant()}/{version}", RegistryStatusNames.Unavailable);
+            x => (x.Service.Name.ToUpperInvariant(), x.Service.Version), x => x.Availability);
+        var services = availability.Services.Count == 0
+            ? capabilities.Services
+            : capabilities.Services.Select(x => x with
+            {
+                Availability = states.GetValueOrDefault((x.Id.Name.ToUpperInvariant(), x.Id.Version))
+                    ?? new AvailabilityDefinition { Status = RegistryAvailabilityNames.Unavailable },
+            }).ToArray();
 
         return capabilities with
         {
-            Processes = [.. capabilities.Processes.Select(x => x with { Status = StatusOf(x.ServiceName, x.ServiceVersion) })],
-            Queryables = [.. capabilities.Queryables.Select(x => x with { Status = StatusOf(x.ServiceName, x.ServiceVersion) })],
-            Revision = availability.Revision,
-            GeneratedAt = availability.GeneratedAt,
+            Services = services,
+            Snapshot = capabilities.Snapshot with
+            {
+                GeneratedAt = _availability is null ? capabilities.Snapshot.GeneratedAt : availability.Snapshot.GeneratedAt,
+                Revision = _failure is null ? availability.Snapshot.Revision : null,
+                Partial = capabilities.Snapshot.Partial || availability.Snapshot.Partial || _failure is not null,
+            },
+            Diagnostics = _failure is null ? capabilities.Diagnostics : capabilities.Diagnostics with
+            {
+                Errors = [.. capabilities.Diagnostics.Errors, Failure(_failure)],
+            },
         };
     }
 
-    private static KaleidoRegistry Unread(string reason) =>
-        new() { Errors = [new RegistryReadError { Source = ErrorSource, Reason = reason }] };
+    private static RegistryDocument Unread(string reason) => new()
+    {
+        Contract = Contract,
+        Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.MinValue, Partial = true },
+        Diagnostics = new RegistryDiagnostics { Errors = [Failure(reason)] },
+    };
 
-    // A conditional read: 304 keeps what is held; a failure keeps it too, with the reason.
+    private static RegistryError Failure(string reason) => new()
+    {
+        Code = RegistryClientErrorCodes.RequestFailed,
+        Source = ErrorSource,
+        Message = reason,
+    };
+
+    // Reject unsupported contracts even when an adapter returns them: never replace a good copy with
+    // an unknown version, and never return a 304 without a previously validated copy.
+    private static bool Supported<T>(T value) where T : class
+    {
+        var contract = value switch
+        {
+            RegistryDocument document => document.Contract,
+            RegistryAvailabilityDocument document => document.Contract,
+            _ => null,
+        };
+        return contract is not null
+            && string.Equals(contract.Name, RegistryContractNames.Registry, StringComparison.Ordinal)
+            && string.Equals(contract.Version, RegistryContractNames.Version, StringComparison.Ordinal)
+            && value is not RegistryAvailabilityDocument { AvailabilityIntervalMilliseconds: <= 0 };
+    }
+
     private async Task<(Fetched<T>? Fetched, string? Failure)> FetchAsync<T>(
         Func<IKaleidoRegistryClient, string?, CancellationToken, Task<KaleidoRegistryDocument<T>>> fetch,
         string document,
@@ -171,9 +189,18 @@ internal sealed partial class CentralRegistrySource(
                     : (null, $"The control registry answered {document} unchanged before it was read.");
             }
 
-            return result.Value is { } value
+            if (result.Value is not { } value)
+            {
+                return (held, $"The control registry answered {document} with no payload.");
+            }
+
+            return Supported(value)
                 ? (new Fetched<T>(value, result.ETag, now), null)
-                : (held, $"The control registry answered {document} with no payload.");
+                : (held, $"The control registry answered {document} with invalid V1 content or an unsupported contract.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (KaleidoRegistryClientException exception)
         {
@@ -184,7 +211,7 @@ internal sealed partial class CentralRegistrySource(
             }
 
             LogReadError(logger, document, exception);
-            return (held, $"The control registry could not be read ({document}): {exception.Message}");
+            return (held, $"The control registry could not be read ({document}).");
         }
     }
 

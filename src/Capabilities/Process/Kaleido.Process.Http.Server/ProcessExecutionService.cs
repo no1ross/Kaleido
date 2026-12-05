@@ -15,6 +15,7 @@ internal interface IProcessExecutionService
 internal sealed partial class ProcessExecutionService(
     IHttpContextAccessor httpContextAccessor,
     IProcessorStepRegistry registry,
+    IProcessV1Definitions definitions,
     IProcessorRuntime runtime,
     KaleidoServiceOptions serviceOptions,
     IKaleidoCorrelationContextAccessor correlationAccessor,
@@ -36,8 +37,8 @@ internal sealed partial class ProcessExecutionService(
 
         // All-or-nothing per-step authorization, before anything runs. The
         // execute route carries no auth of its own, so this is the only gate:
-        // every submitted step is checked against its own [KaleidoAuthorization]
-        // (undeclared = authenticated caller when enforcing; AllowAnonymous =
+        // every submitted step is checked against its own published V1 access
+        // (undeclared = authenticated caller when enforcing; anonymous =
         // open), and the first denial rejects the whole request. Unknown step
         // names and empty requests are checked as undeclared (fail closed),
         // then left to the runtime's validation for request errors.
@@ -48,7 +49,9 @@ internal sealed partial class ProcessExecutionService(
 
         foreach (var step in request.Steps)
         {
-            await authorizer.AuthorizeAsync(registry.Find(step.StepName)?.Metadata.Authorization, step.StepName, cancellationToken);
+            await authorizer.AuthorizeAsync(definitions.Find(step.StepName) is { } published
+                ? published.Access.ToAuthorization(serviceOptions.ServiceName)
+                : null, step.StepName, cancellationToken);
         }
 
         // Every step is built before anything runs: a step that cannot be built rejects the whole
@@ -78,7 +81,7 @@ internal sealed partial class ProcessExecutionService(
 
         // Authorization is the step endpoint's declared roles/policies only;
         // there is no case-level guardrail on resume (ADR 0010).
-        var stepName = registry.GetRegistration(typeof(TProcessStep)).Metadata.Name;
+        var stepName = definitions.Step(typeof(TProcessStep)).Id;
         LogExecutingStep(logger, stepName, serviceOptions.ServiceName);
 
         // A single-step runtime request carrying the step under its registered name.

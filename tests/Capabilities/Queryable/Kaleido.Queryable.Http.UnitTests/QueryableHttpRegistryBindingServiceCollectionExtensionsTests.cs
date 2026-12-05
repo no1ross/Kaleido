@@ -15,6 +15,7 @@ public sealed class QueryableHttpRegistryBindingServiceCollectionExtensionsTests
 
         var registration = Assert.Single(services, x => x.ImplementationType == typeof(QueryableHttpRegistryBindingContributor));
         Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
+        Assert.Equal("IQueryableV1BindingContributor", registration.ServiceType.Name);
     }
 
     [Fact]

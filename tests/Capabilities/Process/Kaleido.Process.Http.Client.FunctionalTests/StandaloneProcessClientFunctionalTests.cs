@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
-using Microsoft.Extensions.Time.Testing;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Testing.Identity;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -11,11 +13,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Kaleido.Process.Http.Client.FunctionalTests;
 
 public sealed class StandaloneProcessClientFunctionalTests
 {
+    private static readonly string[] DirectClientNames = ["kaleido-registry", "kaleido-process"];
+
     [Fact]
     public async Task WorkerHost_UsesPinnedProcessVersionWhileAnotherVersionIsCurrentAndAuthorityStops()
     {
@@ -50,13 +55,14 @@ public sealed class StandaloneProcessClientFunctionalTests
         using var statusClient = authority.GetTestClient();
         statusClient.BaseAddress = new Uri("https://localhost/");
         statusClient.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("status-reader", ["registry-reader"]));
-        var status = await statusClient.GetFromJsonAsync<KaleidoRegistryStatus>("/registry/status", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.DoesNotContain(Assert.IsType<KaleidoRegistryStatus>(status).Services, service => service.ServiceName == "reader");
-        var capabilities = await statusClient.GetFromJsonAsync<KaleidoRegistry>("/registry/capabilities", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        var published = Assert.Single(Assert.IsType<KaleidoRegistry>(capabilities).Processes, process => process.ServiceVersion == "2");
-        Assert.Equal("catalog", published.ServiceName);
-        var initialStep = Assert.Single(published.InitialSteps, step => step.Name == nameof(Publisher.ReviewOrderStep));
-        Assert.Equal("/processes/steps/revieworderstep", Assert.Single(initialStep.Bindings.Http).Path);
+        var status = await statusClient.GetFromJsonAsync<RegistryStatusDocument>("/registry/status", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(Assert.IsType<RegistryStatusDocument>(status).Services, service => service.Service.Name == "reader");
+        var capabilities = await statusClient.GetFromJsonAsync<RegistryDocument>("/registry/capabilities", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var service = Assert.Single(Assert.IsType<RegistryDocument>(capabilities).Services, service => service.Id is { Name: "catalog", Version: "2" });
+        var published = Assert.Single(service.Processes, process => process.Id == "catalog");
+        var initialStepId = Assert.Single(published.InitialSteps, step => step == nameof(Publisher.ReviewOrderStep));
+        var initialStep = Assert.Single(published.Steps, step => step.Id == initialStepId);
+        Assert.Equal("/processes/steps/revieworderstep", Assert.Single(initialStep.Bindings, binding => binding is { Transport: "http", Operation: "execute", Http.Method: "POST" }).Http?.Path);
         await authority.StopAsync(TestContext.Current.CancellationToken);
 
         var pinned = factory.GetClient("catalog", Assert.IsType<string>(initial.ServiceVersion));
@@ -261,6 +267,129 @@ public sealed class StandaloneProcessClientFunctionalTests
         await proxy.StopAsync(TestContext.Current.CancellationToken);
         await versionTwo.StopAsync(TestContext.Current.CancellationToken);
         await versionThree.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task DirectTarget_ReadsLocalV1RegistryAndExecutesPinnedProcessWithoutCentralAuthority()
+    {
+        var publisherBuilder = WebApplication.CreateBuilder();
+        publisherBuilder.WebHost.UseTestServer();
+        publisherBuilder.Services.AddTestJwtBearer();
+        publisherBuilder.Services.AddAuthorization(policies => policies.AddPolicy("local-reader", policy =>
+            policy.RequireAssertion(context => context.User.HasClaim("client_id", "reader-app")
+                && context.User.IsInRole("registry-reader"))));
+        publisherBuilder.Services.AddSingleton(new Publisher.StoredProcesses());
+        publisherBuilder.Services.AddSingleton(new Publisher.StoredIdempotency());
+        publisherBuilder.Services.AddSingleton<Publisher.ExecutionCounter>();
+        var outbox = new Mock<IKaleidoOutboxStore>();
+        outbox.Setup(x => x.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        publisherBuilder.Services.AddSingleton(outbox.Object);
+        publisherBuilder.Services.AddKaleido(publisherBuilder.Configuration, new()
+        {
+            ServiceName = "catalog",
+            ServiceVersion = "2",
+            Assemblies = [typeof(StandaloneProcessClientFunctionalTests).Assembly],
+            TypeFilter = type => type == typeof(Publisher.ReviewOrderStep) || type == typeof(Publisher.ReviewOrderHandler),
+        })
+            .AddEventing()
+            .AddProcess()
+            .AddContextStore<Publisher.TestProcessContextStore>()
+            .AddIdempotencyStore<Publisher.TestIdempotencyStore>()
+            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
+            .AddHttp()
+            .AddProcessHttpBindings()
+            .AddProcessHttpServer()
+            .AddLocalRegistryHttpServer("local-reader");
+        await using var publisher = publisherBuilder.Build();
+        publisher.UseRouting();
+        publisher.UseAuthentication();
+        publisher.UseAuthorization();
+        publisher.MapProcessor();
+        publisher.MapKaleidoLocalRegistry();
+        await publisher.StartAsync(TestContext.Current.CancellationToken);
+
+        using var direct = publisher.GetTestClient();
+        direct.BaseAddress = new Uri("https://localhost/");
+        direct.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader-app", ["registry-reader", "reviewer"]));
+        using var catalogResponse = await direct.GetAsync("/registry", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, catalogResponse.StatusCode);
+        var catalog = Assert.IsType<RegistryDocument>(await catalogResponse.Content.ReadFromJsonAsync<RegistryDocument>(
+            KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (catalog.Contract.Name, catalog.Contract.Version));
+        var service = Assert.Single(catalog.Services);
+        Assert.Equal(("catalog", "2"), (service.Id.Name, service.Id.Version));
+        var process = Assert.Single(service.Processes);
+        Assert.Equal("catalog", process.Id);
+        var step = Assert.Single(process.Steps, item => item.Id == nameof(Publisher.ReviewOrderStep));
+        Assert.Contains(step.Bindings, binding => binding is { Transport: "http", Operation: "execute", Http.Method: "POST", Http.Path: "/processes/steps/revieworderstep" });
+        Assert.Contains(process.Bindings, binding => binding is { Transport: "http", Operation: "state", Http.Method: "GET" });
+        Assert.Equal("/", Assert.Single(Assert.Single(catalog.Routing).Transports).Http?.BasePath);
+        using var control = await direct.GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, control.StatusCode);
+
+        direct.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("unprivileged-app"));
+        var filtered = await direct.GetFromJsonAsync<RegistryDocument>("/registry", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Empty(Assert.IsType<RegistryDocument>(filtered).Services);
+        using var denied = await direct.PostAsJsonAsync("/processes/steps/revieworderstep",
+            new ExecuteStepRequest<Publisher.ReviewOrderStep> { ProcessStep = new Publisher.ReviewOrderStep { Code = "denied" } },
+            KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(0, publisher.Services.GetRequiredService<Publisher.ExecutionCounter>().Count);
+
+        var calls = new ConcurrentQueue<string>();
+        using var reader = Host.CreateDefaultBuilder()
+            .UseEnvironment("Production")
+            .UseDefaultServiceProvider((_, options) =>
+            {
+                options.ValidateOnBuild = true;
+                options.ValidateScopes = true;
+            })
+            .ConfigureServices((context, services) =>
+            {
+                services.AddKaleido(context.Configuration, new()
+                {
+                    ServiceName = "reader",
+                    ServiceVersion = "1",
+                    Assemblies = [typeof(StandaloneProcessClientFunctionalTests).Assembly],
+                    TypeFilter = _ => false,
+                })
+                    .AddKaleidoClientHandler<ServiceTokenHandler>()
+                    .AddLocalRegistryHttpClient(new KaleidoClientOptions
+                    {
+                        Targets = [new KaleidoDirectTargetOptions
+                        {
+                            ServiceName = "catalog",
+                            ServiceVersion = "2",
+                            BaseUrl = "https://localhost/",
+                        }],
+                    })
+                    .AddProcessHttpClient();
+                foreach (var name in DirectClientNames)
+                {
+                    services.Configure<HttpClientFactoryOptions>(name, options =>
+                        options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler =
+                            new DirectTargetHandler(calls) { InnerHandler = publisher.GetTestServer().CreateHandler() }));
+                }
+            })
+            .Build();
+        await reader.StartAsync(TestContext.Current.CancellationToken);
+        using var scope = reader.Services.CreateScope();
+        var factory = scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>();
+        var pinned = factory.GetClient("catalog", "2");
+        var result = await pinned.ExecuteStepAsync(new Consumer.ReviewOrderStep("A-1"), null, "direct-step",
+            TestContext.Current.CancellationToken);
+        Assert.Equal("2", result.ServiceVersion);
+        var state = Assert.IsType<ProcessStateSnapshot>(await pinned.GetProcessStateAsync(result.ProcessId, TestContext.Current.CancellationToken));
+        Assert.Equal((result.ProcessId, "2"), (state.ProcessId, state.ServiceVersion));
+        var replay = await pinned.ExecuteStepAsync(new Consumer.ReviewOrderStep("A-1"), null, "direct-step",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(result.ProcessId, replay.ProcessId);
+        Assert.Equal(1, publisher.Services.GetRequiredService<Publisher.ExecutionCounter>().Count);
+        Assert.Contains("/registry", calls);
+        Assert.Contains("/processes/steps/revieworderstep", calls);
+        Assert.Contains($"/processes/{result.ProcessId:D}", calls);
+        await reader.StopAsync(TestContext.Current.CancellationToken);
+        await publisher.StopAsync(TestContext.Current.CancellationToken);
     }
 
     private static IHost StartConsumer(WebApplication authority, WebApplication versionTwo, WebApplication versionThree, TaskCompletionSource<bool> read,
@@ -476,6 +605,27 @@ public sealed class StandaloneProcessClientFunctionalTests
                     call.Caller?.IsInRole("reviewer") == true ? ["reviewer"] : [], app: "reader-exchange", audience: "catalog-api"));
             }
 
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class DirectTargetHandler(ConcurrentQueue<string> calls) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = Assert.IsType<Uri>(request.RequestUri);
+            Assert.Equal("https", uri.Scheme);
+            Assert.Equal("localhost", uri.Host);
+            Assert.True((request.Method == HttpMethod.Get && uri.AbsolutePath == "/registry")
+                || uri.AbsolutePath.StartsWith("/processes/", StringComparison.Ordinal));
+            Assert.False(request.Headers.Contains(KaleidoTargetHeaders.ServiceName));
+            Assert.False(request.Headers.Contains(KaleidoTargetHeaders.ServiceVersion));
+            var authorization = Assert.IsType<System.Net.Http.Headers.AuthenticationHeaderValue>(request.Headers.Authorization);
+            Assert.Equal("Bearer", authorization.Scheme);
+            var token = new JsonWebTokenHandler().ReadJsonWebToken(Assert.IsType<string>(authorization.Parameter));
+            Assert.Equal("reader-app", token.GetClaim("client_id").Value);
+            Assert.DoesNotContain(token.Claims, claim => claim.Type == "preferred_username");
+            calls.Enqueue(uri.AbsolutePath);
             return base.SendAsync(request, cancellationToken);
         }
     }

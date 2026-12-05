@@ -1,7 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Queryable;
+using Kaleido.Queryable.Http;
+using Kaleido.Queryable.Query;
+using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Registry.Http.Server.FunctionalTests;
 
@@ -29,13 +35,29 @@ public sealed class KaleidoLocalRegistryFunctionalTests
 
         using var response = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var catalog = Assert.IsType<KaleidoRegistry>(await response.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Empty(catalog.Processes);
-        Assert.Empty(catalog.Queryables);
-        var route = Assert.Single(catalog.Routes);
-        Assert.Equal(("member", "2"), (route.ServiceName, route.ServiceVersion));
+        var catalog = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (catalog.Contract.Name, catalog.Contract.Version));
+        var service = Assert.Single(catalog.Services);
+        Assert.Empty(service.Processes);
+        Assert.Empty(service.Queryables);
+        Assert.Equal(RegistryAvailabilityNames.NotReported, service.Availability.Status);
+        var route = Assert.Single(catalog.Routing);
+        Assert.Equal(("member", "2"), (route.Service.Name, route.Service.Version));
         Assert.Empty(route.Transports);
         Assert.NotNull(response.Headers.ETag);
+
+        using var pinned = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        pinned.Headers.TryAddWithoutValidation("X-Kaleido-Registry-Contract-Version", RegistryContractNames.Version);
+        using var pinnedResponse = await client.SendAsync(pinned, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, pinnedResponse.StatusCode);
+
+        using var unsupported = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        unsupported.Headers.TryAddWithoutValidation("X-Kaleido-Registry-Contract-Version", "2.0");
+        using var refused = await client.SendAsync(unsupported, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotAcceptable, refused.StatusCode);
+        var error = Assert.IsType<RegistryErrorResponse>(await refused.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(RegistryContractNames.Version, error.Contract.Version);
+        Assert.Equal("registry_unsupported_contract_version", Assert.Single(error.Errors).Code);
 
         using var previous = new HttpRequestMessage(HttpMethod.Get, "/registry");
         previous.Headers.IfNoneMatch.Add(response.Headers.ETag);
@@ -45,5 +67,132 @@ public sealed class KaleidoLocalRegistryFunctionalTests
         Assert.Equal(HttpStatusCode.NotFound, versioned.StatusCode);
         using var central = await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, central.StatusCode);
+    }
+
+    [Fact]
+    public async Task LocalQueryable_PublishesTheSameV1FieldsAndInstalledHttpBinding()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "member",
+            ServiceVersion = "2",
+            Assemblies = [typeof(KaleidoLocalRegistryFunctionalTests).Assembly],
+            TypeFilter = type => type == typeof(MembersSource),
+        })
+            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+            .AddHttp()
+            .AddQueryable()
+            .AddQueryableHttpBindings()
+            .AddLocalRegistryHttpServer();
+        await using var app = builder.Build();
+        app.MapKaleidoLocalRegistry();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+
+        using var response = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var document = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(
+            KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        var queryable = Assert.Single(Assert.Single(document.Services).Queryables);
+
+        Assert.Equal(nameof(MembersSource), queryable.Id);
+        Assert.Equal("name", Assert.Single(queryable.Fields).Id);
+        Assert.Equal(["equals"], Assert.Single(queryable.Fields).Capabilities?.Filter?.Operators);
+        Assert.Equal("name", Assert.Single(Assert.IsType<PagingDefinition>(queryable.Paging).DefaultSort).Field);
+        Assert.Equal("/queryable/memberssource/query", Assert.Single(queryable.Bindings).Http?.Path);
+        Assert.Equal("/", Assert.Single(Assert.Single(document.Routing).Transports).Http?.BasePath);
+        Assert.NotNull(response.Headers.ETag);
+    }
+
+    [Fact]
+    public async Task LocalRegistry_ReaderPolicyReturnsFullCatalog_ButUserReadsAndEtagsAreCallerScoped()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddTestJwtBearer();
+        builder.Services.AddAuthorization(options => options.AddPolicy("registry-reader", policy =>
+            policy.RequireAuthenticatedUser().RequireRole("registry-reader").RequireClaim("client_id")));
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "member",
+            ServiceVersion = "2",
+            Assemblies = [typeof(KaleidoLocalRegistryFunctionalTests).Assembly],
+            TypeFilter = type => type == typeof(MembersSource),
+        })
+            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
+            .AddHttp()
+            .AddQueryable()
+            .AddQueryableHttpBindings()
+            .AddLocalRegistryHttpServer("registry-reader");
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapKaleidoLocalRegistry();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri("https://localhost/");
+
+        client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader", ["registry-reader"]));
+        using var complete = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
+        var full = Assert.IsType<RegistryDocument>(await complete.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(nameof(MembersSource), Assert.Single(Assert.Single(full.Services).Queryables).Id);
+        Assert.True(complete.Headers.CacheControl?.Private);
+        Assert.True(complete.Headers.CacheControl?.NoCache);
+        Assert.True(complete.Headers.ETag?.IsWeak);
+
+        client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice"));
+        using var hidden = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        hidden.Headers.IfNoneMatch.Add(Assert.IsType<System.Net.Http.Headers.EntityTagHeaderValue>(complete.Headers.ETag));
+        using var denied = await client.SendAsync(hidden, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, denied.StatusCode);
+        Assert.Empty(Assert.IsType<RegistryDocument>(await denied.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.NotEqual(complete.Headers.ETag, denied.Headers.ETag);
+
+        client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("bob"));
+        using var bobRequest = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        bobRequest.Headers.IfNoneMatch.Add(Assert.IsType<System.Net.Http.Headers.EntityTagHeaderValue>(denied.Headers.ETag));
+        using var bob = await client.SendAsync(bobRequest, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, bob.StatusCode);
+        Assert.NotEqual(denied.Headers.ETag, bob.Headers.ETag);
+
+        using var unchangedRequest = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        unchangedRequest.Headers.IfNoneMatch.Add(Assert.IsType<System.Net.Http.Headers.EntityTagHeaderValue>(bob.Headers.ETag));
+        using var unchanged = await client.SendAsync(unchangedRequest, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = null;
+        using var anonymousRequest = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        anonymousRequest.Headers.IfNoneMatch.Add(Assert.IsType<System.Net.Http.Headers.EntityTagHeaderValue>(bob.Headers.ETag));
+        using var anonymous = await client.SendAsync(anonymousRequest, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, anonymous.StatusCode);
+        Assert.Empty(Assert.IsType<RegistryDocument>(await anonymous.Content.ReadFromJsonAsync<RegistryDocument>(
+            KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.NotEqual(bob.Headers.ETag, anonymous.Headers.ETag);
+        Assert.True(anonymous.Headers.ETag?.IsWeak);
+        Assert.True(anonymous.Headers.CacheControl?.Private);
+
+        using var repeat = new HttpRequestMessage(HttpMethod.Get, "/registry");
+        repeat.Headers.IfNoneMatch.Add(Assert.IsType<System.Net.Http.Headers.EntityTagHeaderValue>(anonymous.Headers.ETag));
+        using var notModified = await client.SendAsync(repeat, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+    }
+
+    public sealed record MemberContext : IQueryContext
+    {
+        [Filterable(FilterOperator.Equals)]
+        [Sortable]
+        public string Name { get; init; } = string.Empty;
+    }
+
+    [QuerySource(DisplayName = "Members", Description = "Local member search", DefaultSortField = nameof(MemberContext.Name))]
+    [KaleidoAuthorization(Roles = "staff")]
+    [Pageable(DefaultSize = 10, MaxSize = 100)]
+    public sealed class MembersSource : IQuerySource<MemberContext>
+    {
+        public IQueryable<MemberContext> CreateQuery(QueryExecutionContext executionContext) =>
+            Array.Empty<MemberContext>().AsQueryable();
     }
 }

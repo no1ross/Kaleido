@@ -2,6 +2,7 @@ using Kaleido.Process.Context;
 using Kaleido.Process.Eventing;
 using Kaleido.Process.Observability;
 using Kaleido.Process.Recovery;
+using Kaleido.Process.Registry;
 
 namespace Kaleido.Process.Execution;
 
@@ -19,6 +20,7 @@ internal sealed class ProcessorExecutor(
     IProcessorStateUpdater stateUpdater,
     IProcessorTransition transition,
     IStepAvailabilityResolver availabilityResolver,
+    IProcessV1Definitions definitions,
     IProcessorEventFactory eventFactory,
     IKaleidoEventWriter eventWriter,
     IProcessorObservability observability,
@@ -185,7 +187,8 @@ internal sealed class ProcessorExecutor(
         observability.BeginStep(
             new ProcessorStepObservationDetails(
                 candidate.StepName,
-                candidate.Registration?.IsInformationStep == true));
+                candidate.Registration is { } registration &&
+                    definitions.Step(registration.StepType).Behavior.Purpose is "information"));
 
     // Invokes the step's handler and evaluates its result against the process rules.
     private async Task<(StepInvocationResult Result, ExecutionDecision Decision)> InvokeAsync(

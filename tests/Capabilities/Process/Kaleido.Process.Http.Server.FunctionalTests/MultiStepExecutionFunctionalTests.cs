@@ -458,7 +458,10 @@ public sealed class MultiStepExecutionFunctionalTests
     [ProcessStep(DisplayName = "Required root", Description = "Requires a continuation step")]
     public sealed record RequiredRootStep : IProcessStep;
 
-    public sealed record RequiredRootResult;
+    public sealed record RequiredRootResult
+    {
+        public bool ContinuationRequired { get; init; } = true;
+    }
 
     [ProcessStep(DisplayName = "Required next", Description = "Continues the required step")]
     [DependsOn<RequiredRootStep>]

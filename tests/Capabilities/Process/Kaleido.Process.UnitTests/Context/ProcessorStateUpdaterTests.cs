@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
 using Kaleido.Observability;
 using Kaleido.Process.Registry;
@@ -9,29 +10,19 @@ namespace Kaleido.Process.Context.UnitTests;
 public sealed class ProcessorStateUpdaterTests
     : SutFixture
 {
-    private readonly Mock<IProcessorStepRegistry> _registry = new();
+    private readonly Mock<IProcessV1Definitions> _definitions = new();
     private readonly KaleidoServiceOptions _options = new() { ServiceName = "test-service", ServiceVersion = "1" };
 
     private ProcessorStateUpdater Sut => CreateSut();
 
     private ProcessorStateUpdater CreateSut(KaleidoServiceOptions? options = null) =>
-        new(_registry.Object, options ?? _options);
+        new(_definitions.Object, options ?? _options);
 
     [Fact]
     public void Initialize_CreatesContextWithCorrectProperties()
     {
         var processId = Guid.NewGuid();
-        var registration = new ProcessStepRegistration(
-            typeof(object),
-            typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "test-step", Description = "desc", DisplayName = "display" });
-
-        _registry.Setup(r => r.Registrations).Returns([registration]);
+        SetSteps("test-step");
 
         var result = Sut.Initialize(processId);
 
@@ -47,7 +38,7 @@ public sealed class ProcessorStateUpdaterTests
     public void Initialize_SetsTimestamps()
     {
         var processId = Guid.NewGuid();
-        _registry.Setup(r => r.Registrations).Returns([]);
+        SetSteps();
 
         var before = DateTime.UtcNow;
         var result = Sut.Initialize(processId);
@@ -74,17 +65,7 @@ public sealed class ProcessorStateUpdaterTests
             Steps = []
         };
 
-        var newRegistration = new ProcessStepRegistration(
-            typeof(object),
-            typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "new-step", Description = "desc", DisplayName = "display" });
-
-        _registry.Setup(r => r.Registrations).Returns([newRegistration]);
+        SetSteps("new-step");
 
         var result = Sut.Reconcile(context);
 
@@ -96,32 +77,35 @@ public sealed class ProcessorStateUpdaterTests
     // ---------------------------------------------------------------------------
     // A deployment (ADR 0026, ADR 0029): a process continues on the deployed definition.
 
-    private static ProcessStepRegistration Registered(string name) =>
-        new(
-            typeof(object),
-            typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = name, Description = "desc", DisplayName = name });
+    private void SetSteps(params string[] names) =>
+        _definitions.Setup(x => x.Process()).Returns(new ProcessDefinition
+        {
+            Id = "test-service",
+            Steps = names.Select(name => new StepDefinition
+            {
+                Id = name,
+                Availability = new StepAvailabilityDefinition(),
+                Behavior = new StepBehaviorDefinition { Purpose = "operation" }
+            }).ToArray()
+        });
+
+    private static ProcessStepRegistration Registered() => new(typeof(object), typeof(object), typeof(object));
 
     // History keeps what ran, the next step runs on the deployed definition, a new step appears and
     // a removed one stays in history.
     [Fact]
     public void AProcessSpanningADeployment_KeepsItsHistory_AndContinuesOnTheDeployedDefinition()
     {
-        _registry.Setup(r => r.Registrations).Returns([Registered("capture"), Registered("review"), Registered("legacy")]);
+        SetSteps("capture", "review", "legacy");
         var started = Sut.ApplyExecution(
             Sut.Initialize(Guid.NewGuid()),
-            new StepCandidate { StepName = "capture", Registration = Registered("capture") },
+            new StepCandidate { StepName = "capture", Registration = Registered() },
             new ExecutionDecision { Type = ExecutionDecisionType.Continue });
 
         // Deployment: legacy is removed, submit is new.
-        _registry.Setup(r => r.Registrations).Returns([Registered("capture"), Registered("review"), Registered("submit")]);
+        SetSteps("capture", "review", "submit");
         var resumed = Sut.Reconcile(started);
-        var reviewed = Sut.ApplyExecution(resumed, new StepCandidate { StepName = "review", Registration = Registered("review") }, new ExecutionDecision { Type = ExecutionDecisionType.Continue });
+        var reviewed = Sut.ApplyExecution(resumed, new StepCandidate { StepName = "review", Registration = Registered() }, new ExecutionDecision { Type = ExecutionDecisionType.Continue });
 
         var statuses = reviewed.Steps.ToDictionary(x => x.StepName, x => x.Status, StringComparer.Ordinal);
         Assert.Equal(StepExecutionStatus.Completed, statuses["capture"]);
@@ -136,7 +120,7 @@ public sealed class ProcessorStateUpdaterTests
     {
         var ran = new StepContext { StepName = "test-step", Status = StepExecutionStatus.Completed, LastExecuted = DateTimeOffset.UtcNow };
         var context = new ProcessContext { ProcessId = Guid.NewGuid(), ProcessorName = "test", Steps = [ran] };
-        _registry.Setup(r => r.Registrations).Returns([Registered("TEST-STEP")]);
+        SetSteps("TEST-STEP");
 
         Assert.Equal(ran, Assert.Single(Sut.Reconcile(context).Steps));
     }
@@ -152,7 +136,7 @@ public sealed class ProcessorStateUpdaterTests
             UpdatedUtc = DateTime.UtcNow.AddDays(-1)
         };
 
-        _registry.Setup(r => r.Registrations).Returns([]);
+        SetSteps();
 
         var before = DateTime.UtcNow;
         var result = Sut.Reconcile(context);
@@ -659,7 +643,7 @@ public sealed class ProcessorStateUpdaterTests
     [InlineData("2")]
     public void Initialize_RecordsTheServiceVersion(string version)
     {
-        _registry.Setup(r => r.Registrations).Returns([]);
+        SetSteps();
 
         var result = CreateSut(_options with { ServiceVersion = version }).Initialize(Guid.NewGuid());
 

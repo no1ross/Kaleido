@@ -20,10 +20,10 @@ public sealed class QueryValidationFunctionalTests
 
     public static TheoryData<string, string, string> Refusals => new()
     {
-        { "a filter value", $$"""{ "query": { "filter": { "condition": { "field":"MemberId", "operator":"equals", "values":["{{Marker}}"] } } } }""", "a valid Guid" },
-        { "a filter operator", $$"""{ "query": { "filter": { "condition": { "field":"MemberId", "operator":"{{Marker}}", "values":[] } } } }""", "Expected one of: equals" },
+        { "a filter value", $$"""{ "query": { "filter": { "condition": { "field":"memberId", "operator":"equals", "values":["{{Marker}}"] } } } }""", "a valid Guid" },
+        { "a filter operator", $$"""{ "query": { "filter": { "condition": { "field":"memberId", "operator":"{{Marker}}", "values":[] } } } }""", "Expected one of: equals" },
         { "a logical operator", $$"""{ "query": { "filter": { "group": { "operator":"{{Marker}}", "filters":[] } } } }""", "Expected 'and' or 'or'" },
-        { "a sort direction", $$"""{ "query": { "sort": [ { "field":"Name", "direction":"{{Marker}}" } ] } }""", "Expected 'ascending' or 'descending'" },
+        { "a sort direction", $$"""{ "query": { "sort": [ { "field":"name", "direction":"{{Marker}}" } ] } }""", "Expected 'ascending' or 'descending'" },
     };
 
     [Theory]
@@ -48,12 +48,12 @@ public sealed class QueryValidationFunctionalTests
 
     public static TheoryData<string, string> InvalidValues => new()
     {
-        { """{ "field":"Status", "operator":"equals", "values":["Retired"] }""", "qry_invalid_filter_value" },
-        { """{ "field":"Status", "operator":"equals", "values":[999] }""", "qry_invalid_filter_value" },
-        { """{ "field":"Level", "operator":"equals", "values":[300] }""", "qry_invalid_filter_value" },
-        { """{ "field":"Big", "operator":"equals", "values":[18446744073709551616] }""", "qry_invalid_filter_value" },
-        { """{ "field":"Mid", "operator":"equals", "values":[-1] }""", "qry_invalid_filter_value" },
-        { """{ "field":"Level", "operator":"999", "values":[1] }""", "qry_unsupported_operator" },
+        { """{ "field":"status", "operator":"equals", "values":["Retired"] }""", "qry_invalid_filter_value" },
+        { """{ "field":"status", "operator":"equals", "values":[999] }""", "qry_invalid_filter_value" },
+        { """{ "field":"level", "operator":"equals", "values":[300] }""", "qry_invalid_filter_value" },
+        { """{ "field":"big", "operator":"equals", "values":[18446744073709551616] }""", "qry_invalid_filter_value" },
+        { """{ "field":"mid", "operator":"equals", "values":[-1] }""", "qry_invalid_filter_value" },
+        { """{ "field":"level", "operator":"999", "values":[1] }""", "qry_unsupported_operator" },
     };
 
     [Theory]
@@ -71,8 +71,8 @@ public sealed class QueryValidationFunctionalTests
     }
 
     [Theory]
-    [InlineData("""{ "query": { "filter": { "group": { "operator":"999", "filters":[ { "condition": { "field":"Level", "operator":"equals", "values":[1] } } ] } } } }""", "qry_invalid_logical_operator")]
-    [InlineData("""{ "query": { "sort": [ { "field":"Name", "direction":"999" } ] } }""", "qry_invalid_sort_direction")]
+    [InlineData("""{ "query": { "filter": { "group": { "operator":"999", "filters":[ { "condition": { "field":"level", "operator":"equals", "values":[1] } } ] } } } }""", "qry_invalid_logical_operator")]
+    [InlineData("""{ "query": { "sort": [ { "field":"name", "direction":"999" } ] } }""", "qry_invalid_sort_direction")]
     public async Task UndefinedGroupOrSortOperator_ReturnsAClientError(string json, string code)
     {
         var (app, _) = await StartAsync();
@@ -86,8 +86,8 @@ public sealed class QueryValidationFunctionalTests
     }
 
     [Theory]
-    [InlineData("Mid", "4294967295")]
-    [InlineData("Big", "18446744073709551615")]
+    [InlineData("mid", "4294967295")]
+    [InlineData("big", "18446744073709551615")]
     public async Task LargestUnsignedValue_ReachesTheQuery(string field, string value)
     {
         var (app, _) = await StartAsync();

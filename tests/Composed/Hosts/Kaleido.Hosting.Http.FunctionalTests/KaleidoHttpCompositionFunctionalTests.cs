@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -241,12 +243,23 @@ public sealed class KaleidoHttpCompositionFunctionalTests
 
         using var local = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, local.StatusCode);
-        var catalog = Assert.IsType<KaleidoRegistry>(await local.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Contains(catalog.Queryables, source => source.Name == nameof(Scenarios.CatalogSource));
-        Assert.DoesNotContain(catalog.Queryables, source => source.Name == nameof(Scenarios.UndeclaredSource));
-        Assert.Contains(catalog.Processes, process => process.Steps?.Any(step => step.Name == nameof(Scenarios.ReviewOrderStep)) == true);
-        Assert.All(catalog.Queryables.SelectMany(x => x.Bindings.Http), binding => Assert.StartsWith("/queryable/", binding.Path, StringComparison.Ordinal));
-        Assert.Equal("/", Assert.Single(catalog.Routes.SelectMany(service => service.Transports)).GatewayRoute);
+        var catalog = Assert.IsType<RegistryDocument>(await local.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (catalog.Contract.Name, catalog.Contract.Version));
+        var service = Assert.Single(catalog.Services);
+        Assert.Equal(("clinic", "1"), (service.Id.Name, service.Id.Version));
+        var source = Assert.Single(service.Queryables, queryable => queryable.Id == nameof(Scenarios.CatalogSource));
+        Assert.DoesNotContain(service.Queryables, queryable => queryable.Id == nameof(Scenarios.UndeclaredSource));
+        Assert.Contains(source.Bindings, binding => binding is { Transport: "http", Operation: "query", Http.Method: "POST", Http.Path: QueryUrl });
+        var process = Assert.Single(service.Processes);
+        Assert.Contains(process.Bindings, binding => binding is { Transport: "http", Operation: "execute", Http.Method: "POST", Http.Path: "/processes/execute" });
+        Assert.Contains(process.Bindings, binding => binding is { Transport: "http", Operation: "state", Http.Method: "GET", Http.Path: "/processes/{processId}" });
+        var stepDefinition = Assert.Single(process.Steps, step => step.Id == nameof(Scenarios.ReviewOrderStep));
+        Assert.Contains(stepDefinition.Bindings, binding => binding is { Transport: "http", Operation: "execute", Http.Method: "POST", Http.Path: ProcessUrl });
+        var route = Assert.Single(catalog.Routing);
+        Assert.Equal(service.Id, route.Service);
+        var transport = Assert.Single(route.Transports);
+        Assert.Equal("http", transport.Transport);
+        Assert.Equal("/", transport.Http?.BasePath);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry/availability", TestContext.Current.CancellationToken)).StatusCode);
         using var query = await client.PostAsJsonAsync(QueryUrl, new { query = new { } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, query.StatusCode);
@@ -254,8 +267,16 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         client.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("registry-reader", ["registry-reader"]));
         using var full = await client.GetAsync("/registry", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, full.StatusCode);
-        var unfiltered = Assert.IsType<KaleidoRegistry>(await full.Content.ReadFromJsonAsync<KaleidoRegistry>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
-        Assert.Contains(unfiltered.Queryables, source => source.Name == nameof(Scenarios.UndeclaredSource));
+        var unfiltered = Assert.IsType<RegistryDocument>(await full.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (unfiltered.Contract.Name, unfiltered.Contract.Version));
+        var fullService = Assert.Single(unfiltered.Services);
+        Assert.Equal(service.Id, fullService.Id);
+        var undeclared = Assert.Single(fullService.Queryables, queryable => queryable.Id == nameof(Scenarios.UndeclaredSource));
+        Assert.Contains(undeclared.Bindings, binding => binding is { Transport: "http", Operation: "query", Http.Method: "POST", Http.Path: "/queryable/undeclaredsource/query" });
+        var fullRoute = Assert.Single(unfiltered.Routing);
+        Assert.Equal(fullService.Id, fullRoute.Service);
+        var fullTransport = Assert.Single(fullRoute.Transports);
+        Assert.Equal((transport.Transport, transport.Http?.BasePath), (fullTransport.Transport, fullTransport.Http?.BasePath));
         Assert.NotEqual(local.Headers.ETag, full.Headers.ETag);
     }
 

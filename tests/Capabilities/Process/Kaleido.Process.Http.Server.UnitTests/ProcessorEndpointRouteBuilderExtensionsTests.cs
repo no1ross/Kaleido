@@ -1,4 +1,5 @@
 using System.Text;
+using Kaleido.Contracts.Registry.V1;
 using System.Text.Json;
 using Kaleido.Http.Server.Middleware;
 using Kaleido.Observability;
@@ -22,6 +23,7 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
 
     private readonly Mock<IProcessExecutionService> execution = new();
     private readonly Mock<IProcessStateService> state = new();
+    private readonly Dictionary<Type, StepDefinition> published = [];
 
     [Fact]
     public void MapProcessor_WhenEndpointsIsNull_Throws()
@@ -148,6 +150,20 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
+    public void MapProcessor_LogsV1InitialStepsRatherThanRegistrationCount()
+    {
+        var logger = new Mock<ILogger>();
+        logger.Setup(x => x.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
+        var endpoints = CreateEndpoints(startupLogger: logger, initialSteps: []);
+
+        endpoints.MapProcessor();
+
+        var log = Assert.Single(logger.Invocations, x => x.Method.Name == nameof(ILogger.Log));
+        Assert.Equal("Process endpoints mapped at route prefix /processes with 1 process steps and 0 initial steps.",
+            log.Arguments[2]?.ToString());
+    }
+
+    [Fact]
     public void MapProcessor_ZeroTrust_MapsOnlyStepsWithAnExplicitRule()
     {
         var endpoints = CreateEndpoints(
@@ -162,6 +178,100 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
 
         Assert.NotNull(FindEndpoint(endpoints, ProcessEndpointNames.StepExecutionEndpointName("test-step")));
         Assert.Null(FindEndpoint(endpoints, ProcessEndpointNames.StepExecutionEndpointName("untyped-step")));
+    }
+
+    [Theory]
+    [InlineData("authenticated")]
+    [InlineData("unexpected")]
+    public void MapProcessor_RejectsUnsupportedV1Access(string mode)
+    {
+        var endpoints = CreateEndpoints(stepAccess: new AccessDefinition { Mode = mode });
+
+        var exception = Assert.Throws<KaleidoConfigurationException>(endpoints.MapProcessor);
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration, exception.Code);
+    }
+
+    [Fact]
+    public void MapProcessor_RejectsUnsupportedV1Requirement()
+    {
+        var endpoints = CreateEndpoints(stepAccess: new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements = [new AccessRequirement { Type = "role", Match = "all", Values = ["clerk"] }],
+        });
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration,
+            Assert.Throws<KaleidoConfigurationException>(endpoints.MapProcessor).Code);
+    }
+
+    [Fact]
+    public void ToAuthorization_WithRoleAndLocalPolicy_PreservesBothRequirements()
+    {
+        var access = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements =
+            [
+                new AccessRequirement { Type = "role", Match = "any", Values = ["clerk", "reviewer"] },
+                new AccessRequirement
+                {
+                    Type = "policy-reference",
+                    Namespace = "test-processor",
+                    Match = "all",
+                    Values = ["can-approve"],
+                },
+            ],
+        };
+
+        var authorization = access.ToAuthorization("test-processor");
+
+        Assert.Equal("can-approve", authorization.Policy);
+        Assert.Equal(["clerk", "reviewer"], authorization.Roles);
+    }
+
+    [Theory]
+    [InlineData("other-service", "all", new string[] { "can-approve" })]
+    [InlineData("test-processor", "any", new string[] { "can-approve" })]
+    [InlineData("test-processor", "all", new string[] { })]
+    [InlineData("test-processor", "all", new string[] { "can-approve", "can-reject" })]
+    [InlineData("test-processor", "all", new string[] { " " })]
+    public void ToAuthorization_WithInvalidPolicyReference_FailsClosed(
+        string policyNamespace, string match, string[] values)
+    {
+        var access = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements =
+            [
+                new AccessRequirement
+                {
+                    Type = "policy-reference",
+                    Namespace = policyNamespace,
+                    Match = match,
+                    Values = values,
+                },
+            ],
+        };
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration,
+            Assert.Throws<KaleidoConfigurationException>(() => access.ToAuthorization("test-processor")).Code);
+    }
+
+    [Fact]
+    public void ToAuthorization_WithDuplicatePolicyReferences_FailsClosed()
+    {
+        var policy = new AccessRequirement
+        {
+            Type = "policy-reference",
+            Namespace = "test-processor",
+            Match = "all",
+            Values = ["can-approve"],
+        };
+        var access = new AccessDefinition { Mode = "restricted", Requirements = [policy, policy] };
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration,
+            Assert.Throws<KaleidoConfigurationException>(() => access.ToAuthorization("test-processor")).Code);
     }
 
     [Fact]
@@ -487,7 +597,9 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
         IReadOnlyCollection<ProcessStepRegistration>? registrations = null,
         Mock<ILogger>? startupLogger = null,
         IKaleidoExceptionHandler? exceptionHandler = null,
-        bool registerIdempotency = true)
+        bool registerIdempotency = true,
+        AccessDefinition? stepAccess = null,
+        IReadOnlyList<string>? initialSteps = null)
     {
         var builder =
             WebApplication.CreateBuilder();
@@ -498,8 +610,25 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
         builder.Services.AddSingleton(new KaleidoServerOptions { AuthorizationMode = mode });
         builder.Services.AddSingleton<IProcessExecutionService>(execution.Object);
         builder.Services.AddSingleton<IProcessStateService>(state.Object);
-        builder.Services.AddSingleton<IProcessorStepRegistry>(CreateRegistry(
-            registrations ?? [CreateRegistration(typeof(TestStep), typeof(TestResponse), "Test-Step", stepAuthorization ?? AuthorizationMetadata.Unspecified)]));
+        var registered = registrations ?? [CreateRegistration(typeof(TestStep), typeof(TestResponse), "Test-Step", stepAuthorization ?? AuthorizationMetadata.Unspecified)];
+        builder.Services.AddSingleton<IProcessorStepRegistry>(CreateRegistry(registered));
+        var definitions = new Mock<IProcessV1Definitions>();
+        var steps = registered.Select(registration => published[registration.StepType] with
+        {
+            Access = stepAccess ?? published[registration.StepType].Access,
+        }).ToArray();
+        foreach (var (registration, step) in registered.Zip(steps))
+        {
+            published[registration.StepType] = step;
+        }
+        definitions.Setup(x => x.Process()).Returns(new ProcessDefinition
+        {
+            Id = serviceName,
+            Steps = steps,
+            InitialSteps = initialSteps ?? [.. steps.Select(step => step.Id)],
+        });
+        definitions.Setup(x => x.Step(It.IsAny<Type>())).Returns((Type type) => published[type]);
+        builder.Services.AddSingleton(definitions.Object);
         builder.Services.AddSingleton(new KaleidoServiceOptions { ServiceName = serviceName, ServiceVersion = "1", DisplayName = "Test Processor" });
         if (registerIdempotency)
         {
@@ -524,23 +653,43 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
         return builder.Build();
     }
 
-    private static ProcessStepRegistration CreateRegistration(
+    private ProcessStepRegistration CreateRegistration(
         Type stepType,
         Type? resultType,
         string name,
-        AuthorizationMetadata authorization) =>
-        new(
-            stepType,
-            resultType,
-            typeof(TestStepHandler),
-            [],
-            [],
-            [],
-            new RepeatableOptions
+        AuthorizationMetadata authorization)
+    {
+        var requirements = new List<AccessRequirement>();
+        if (authorization.Roles.Count > 0)
+        {
+            requirements.Add(new AccessRequirement { Type = "role", Match = "any", Values = authorization.Roles });
+        }
+
+        if (authorization.Policy is { } policy)
+        {
+            requirements.Add(new AccessRequirement
             {
-                Enabled = false
+                Type = "policy-reference",
+                Namespace = "test-processor",
+                Match = "all",
+                Values = [policy],
+            });
+        }
+
+        published[stepType] = new StepDefinition
+        {
+            Id = name,
+            DisplayName = name.Replace('-', ' '),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            Availability = new StepAvailabilityDefinition(),
+            Access = new AccessDefinition
+            {
+                Mode = authorization.AllowAnonymous ? "anonymous" : requirements.Count > 0 ? "restricted" : "unspecified",
+                Requirements = requirements,
             },
-            new ProcessStepMetadata { Name = name, Description = name, DisplayName = name.Replace('-', ' '), Authorization = authorization });
+        };
+        return new ProcessStepRegistration(stepType, resultType, typeof(TestStepHandler));
+    }
 
     private static IProcessorStepRegistry CreateRegistry(
         IReadOnlyCollection<ProcessStepRegistration> registrations)
@@ -550,10 +699,6 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
 
         registry
             .Setup(x => x.Registrations)
-            .Returns(registrations);
-
-        registry
-            .Setup(x => x.InitialRegistrations)
             .Returns(registrations);
 
         return registry.Object;

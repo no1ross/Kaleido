@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Registry.Server;
@@ -7,7 +8,7 @@ namespace Kaleido.Registry.Server;
 // takes one lock, so each is atomic as the contract requires.
 internal sealed partial class InMemoryKaleidoRegistryStore : IKaleidoRegistryStore
 {
-    private readonly Dictionary<(string Service, string Version, string Build), (RegistryRegistrationRecord Registration, KaleidoRegistry Capabilities)> _registrations = [];
+    private readonly Dictionary<(string Service, string Version, string Build), (RegistryRegistrationRecord Registration, RegistryDocument Capabilities)> _registrations = [];
     private readonly Dictionary<Guid, RegistryInstanceRecord> _instances = [];
     private readonly Dictionary<string, string> _current = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _lock = new();
@@ -15,7 +16,7 @@ internal sealed partial class InMemoryKaleidoRegistryStore : IKaleidoRegistrySto
 
     public InMemoryKaleidoRegistryStore(ILogger<InMemoryKaleidoRegistryStore> logger) => LogInMemoryStoreActive(logger);
 
-    public Task AddRegistrationAsync(RegistryRegistrationRecord registration, KaleidoRegistry capabilities, CancellationToken cancellationToken)
+    public Task AddRegistrationAsync(RegistryRegistrationRecord registration, RegistryDocument capabilities, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
 
@@ -125,13 +126,13 @@ internal sealed partial class InMemoryKaleidoRegistryStore : IKaleidoRegistrySto
         }
     }
 
-    public Task<IReadOnlyDictionary<string, KaleidoRegistry>> GetCapabilitiesAsync(string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<string, RegistryDocument>> GetCapabilitiesAsync(string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(buildVersions);
 
         lock (_lock)
         {
-            IReadOnlyDictionary<string, KaleidoRegistry> found = buildVersions
+            IReadOnlyDictionary<string, RegistryDocument> found = buildVersions
                 .Distinct(StringComparer.Ordinal)
                 .Where(build => _registrations.ContainsKey((serviceName, serviceVersion, build)))
                 .ToDictionary(build => build, build => _registrations[(serviceName, serviceVersion, build)].Capabilities, StringComparer.Ordinal);

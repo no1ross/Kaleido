@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Eventing;
 using Kaleido.Exceptions;
 using Kaleido.Observability;
@@ -976,7 +977,8 @@ public sealed class ProcessorExecutorTests
         Mock<IKaleidoEventWriter>? eventOutbox = null,
         Mock<IKaleidoCorrelationContextAccessor>? correlationAccessor = null,
         Mock<IProcessorStepObservation>? stepObservation = null,
-        Mock<IProcessorOutcomeRecovery>? outcomeRecovery = null)
+        Mock<IProcessorOutcomeRecovery>? outcomeRecovery = null,
+        IProcessV1Definitions? definitions = null)
     {
         var observedStep =
             stepObservation?.Object ?? Mock.Of<IProcessorStepObservation>();
@@ -997,6 +999,12 @@ public sealed class ProcessorExecutorTests
             (stateUpdater ?? CreateStateUpdater()).Object,
             (transition ?? CreateTransition([])).Object,
             (availabilityResolver ?? CreateAvailabilityResolver()).Object,
+            definitions ?? Mock.Of<IProcessV1Definitions>(x => x.Step(It.IsAny<Type>()) == new StepDefinition
+            {
+                Id = "step",
+                Availability = new StepAvailabilityDefinition(),
+                Behavior = new StepBehaviorDefinition { Purpose = "operation" }
+            }),
             (eventFactory ?? new Mock<IProcessorEventFactory>()).Object,
             (eventOutbox ?? new Mock<IKaleidoEventWriter>()).Object,
             observability,
@@ -1078,17 +1086,12 @@ public sealed class ProcessorExecutorTests
     }
 
     private static ProcessStepRegistration CreateRegistration<TStep>(
-        string name)
+        string _)
     {
         return new ProcessStepRegistration(
             typeof(TStep),
             typeof(TestStepResponse),
-            typeof(TestStepHandler),
-            [],
-            [],
-            [],
-            new RepeatableOptions(),
-            new ProcessStepMetadata { Name = name, Description = $"{name} description", DisplayName = $"{name} displayname" });
+            typeof(TestStepHandler));
     }
 
     private static ProcessContext CreateContext(

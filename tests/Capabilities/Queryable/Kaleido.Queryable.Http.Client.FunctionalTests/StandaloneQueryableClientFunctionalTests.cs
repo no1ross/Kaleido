@@ -3,7 +3,9 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Json;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Http.Client.Transport;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -41,11 +43,24 @@ public sealed class StandaloneQueryableClientFunctionalTests
         statusClient.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader-app", ["registry-reader"]));
         using var statusResponse = await statusClient.GetAsync("/registry/status", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
-        var status = await statusResponse.Content.ReadFromJsonAsync<KaleidoRegistryStatus>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal("catalog", Assert.Single(Assert.IsType<KaleidoRegistryStatus>(status).Services).ServiceName);
-        var capabilities = await statusClient.GetFromJsonAsync<KaleidoRegistry>("/registry/capabilities", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        var published = Assert.Single(Assert.IsType<KaleidoRegistry>(capabilities).Queryables, source => source.Name == "CatalogSource");
-        Assert.Equal("/queryable/catalogsource/query", Assert.Single(published.Bindings.Http).Path);
+        var status = await statusResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("catalog", Assert.Single(Assert.IsType<RegistryStatusDocument>(status).Services).Service.Name);
+        var capabilities = await statusClient.GetFromJsonAsync<RegistryDocument>("/registry/capabilities", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var catalog = Assert.Single(Assert.IsType<RegistryDocument>(capabilities).Services);
+        var published = Assert.Single(catalog.Queryables, source => source.Id == "CatalogSource");
+        Assert.Equal("/queryable/catalogsource/query", Assert.Single(published.Bindings).Http?.Path);
+        var availability = await statusClient.GetFromJsonAsync<RegistryAvailabilityDocument>("/registry/availability", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        var availableService = Assert.Single(Assert.IsType<RegistryAvailabilityDocument>(availability).Services).Service;
+        Assert.Equal(("catalog", "1"), (availableService.Name, availableService.Version));
+
+        using var peerClient = publisher.GetTestClient();
+        peerClient.BaseAddress = new Uri("https://localhost/");
+        peerClient.DefaultRequestHeaders.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader-app", ["registry-reader"]));
+        using var peerResponse = await peerClient.GetAsync("/registry", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, peerResponse.StatusCode);
+        var peer = await peerResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal("/queryable/catalogsource/query", Assert.Single(Assert.Single(Assert.IsType<RegistryDocument>(peer).Services).Queryables,
+            source => source.Id == "CatalogSource").Bindings.Single().Http?.Path);
 
         await authority.StopAsync(TestContext.Current.CancellationToken);
         var result = await client.QuerySourceAsync<CatalogRecord>("CatalogSource", new QueryRequest(), TestContext.Current.CancellationToken);
@@ -92,7 +107,7 @@ public sealed class StandaloneQueryableClientFunctionalTests
         Assert.Equal([1, 2, 3], view.Results.Select(item => item.Id));
 
         var invalid = await Assert.ThrowsAsync<KaleidoHttpClientException>(() => client.QuerySourceAsync<RichRecord>(nameof(RichSource),
-            new QueryRequest(new QueryBody(Filter: QueryFilterNode.CreateCondition("Region", FilterOperator.Equals, "East"))), TestContext.Current.CancellationToken));
+            new QueryRequest(new QueryBody(Filter: QueryFilterNode.CreateCondition("region", FilterOperator.Equals, "East"))), TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Contains(invalid.Errors, error => error.Code == "qry_field_not_filterable");
         await consumer.StopAsync(TestContext.Current.CancellationToken);
@@ -224,7 +239,8 @@ public sealed class StandaloneQueryableClientFunctionalTests
             .AddQueryable()
             .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
             .AddHttp()
-            .AddQueryableHttpBindings();
+            .AddQueryableHttpBindings()
+            .AddLocalRegistryHttpServer();
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
             options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new ObserveRegistrationHandler(registered)
             {
@@ -235,6 +251,7 @@ public sealed class StandaloneQueryableClientFunctionalTests
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapQueryable();
+        app.MapKaleidoLocalRegistry();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
     }

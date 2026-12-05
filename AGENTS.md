@@ -48,6 +48,7 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | Project | Owns | Does not own |
 | --- | --- | --- |
 | [`Kaleido`](./src/Core/Kaleido/README.md) | foundation: identity, shared metadata, correlation and options binding | Eventing/outbox, capability runtimes, provider choice, transport |
+| [`Kaleido.Contracts`](./src/Core/Kaleido.Contracts/README.md) | dependency-free public Registry V1 data definitions | Registry producer, validation engine, transport adapter, runtime state |
 | [`Kaleido.Eventing`](./src/Events/Kaleido.Eventing/README.md) | generic event envelope, redaction, writer, outbox store/relay and health | Process/Queryable event payloads or a transport; placement temporary (#592) |
 | [Process](./src/Capabilities/Process/Kaleido.Process/README.md), [HTTP](./src/Capabilities/Process/Kaleido.Process.Http/README.md) | local runtime/Registry projection; HTTP bindings | Queryable, Registry authority/client |
 | [Queryable](./src/Capabilities/Queryable/Kaleido.Queryable/README.md), [Client](./src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md), [HTTP](./src/Capabilities/Queryable/Kaleido.Queryable.Http/README.md) | local runtime, neutral remote contract; HTTP requests/bindings | Process, Registry authority/client |
@@ -58,9 +59,9 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [Clients](./src/Composed/Libraries/Kaleido.Clients/README.md), [HTTP](./src/Composed/Libraries/Kaleido.Clients.Http/README.md) | neutral contracts; HTTP client bundle | host authority or runtime |
 | [`Kaleido.Http.Client`](./src/Transports/Http/Kaleido.Http.Client/README.md) | named direct/gateway `IHttpClientFactory` pipeline, caller credential guard, safe reads | Registry URLs, dynamic capability routing, Process idempotency |
 | [`Kaleido.Mcp`](./src/Mcp/Mcp/README.md) | caller-filtered MCP tools, forms, schemas and invocation | transport or client internals |
-| [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | Core-only portable Registry item/binding/read contracts | authority, HTTP/gRPC implementation |
+| [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | Local V1 composition and validation | public data DTOs, authority, HTTP/gRPC |
 | [Registry.Server](./src/Capabilities/Registry/Kaleido.Registry.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Client/README.md) | authority state; explicit participation | transport, capability runtime |
-| [Registry.Http](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [Server](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | fixed URLs; HTTP listener/validator; direct and optional central clients | persistence, planning |
+| [Registry HTTP](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [local](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [control](./src/Capabilities/Registry/Kaleido.Registry.Control.Http.Server/README.md), [client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | URLs; local V1 read; retained control HTTP; clients | persistence |
 | [`Kaleido.Observability.OpenTelemetry`](./src/Observability/Observability.OpenTelemetry/README.md) | OpenTelemetry wiring | instrumentation emitted by core |
 | [`Kaleido.Provider.SQLite`](./src/Providers/Kaleido.Provider.SQLite/README.md) | reference Process/Eventing/Registry stores on SQLite | multi-node production guarantees |
 

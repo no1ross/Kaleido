@@ -1,4 +1,6 @@
 using System.Reflection;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Registry;
 using Kaleido.Queryable.Registry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -27,11 +29,11 @@ public static partial class QueryableEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        var queryableRegistry =
-            endpoints.ServiceProvider
-                .GetService<IQueryableRegistry>();
+        var sources = endpoints.ServiceProvider.GetService<IQuerySourceRegistry>();
+        var views = endpoints.ServiceProvider.GetService<IQueryViewRegistry>();
+        var definitions = endpoints.ServiceProvider.GetService<IQueryableV1Definitions>();
 
-        if (queryableRegistry is null)
+        if (sources is null || views is null || definitions is null)
         {
             throw new KaleidoConfigurationException(
                 QueryableErrorCodes.InvalidRegistration,
@@ -40,6 +42,7 @@ public static partial class QueryableEndpointRouteBuilderExtensions
         }
 
         var serverOptions = endpoints.ServiceProvider.GetRequiredService<KaleidoServerOptions>();
+        var serviceName = endpoints.ServiceProvider.GetRequiredService<KaleidoServiceOptions>().ServiceName;
 
         var logger =
             endpoints.ServiceProvider
@@ -56,24 +59,26 @@ public static partial class QueryableEndpointRouteBuilderExtensions
             .AddEndpointFilter<KaleidoJsonEndpointFilter>()
             .AddEndpointFilter<KaleidoCallerContextEndpointFilter>();
 
-        var viewCount = queryableRegistry.Registrations.Sum(s => s.Views.Count);
+        LogQueryableMapped(logger, routePrefix, sources.Registrations.Count, views.Registrations.Count);
 
-        LogQueryableMapped(logger, routePrefix, queryableRegistry.Registrations.Count, viewCount);
-
-        foreach (var source in queryableRegistry.Registrations)
+        foreach (var source in sources.Registrations)
         {
-            if (serverOptions.AuthorizationMode != KaleidoAuthorizationMode.ZeroTrust
-                || source.Authorization.IsExplicit())
+            var published = definitions.Source(source.SourceType);
+            var authorization = ToAuthorization(published.Access, serviceName);
+            if (serverOptions.AuthorizationMode != KaleidoAuthorizationMode.ZeroTrust || authorization.IsExplicit())
             {
-                group.MapQuerySource(source, serverOptions);
+                group.MapQuerySource(source, published, authorization, definitions, serverOptions);
             }
 
-            // ZeroTrust maps only capabilities with an explicit rule.
-            foreach (var view in source.Views.Where(x =>
-                         serverOptions.AuthorizationMode != KaleidoAuthorizationMode.ZeroTrust
-                         || x.Authorization.IsExplicit()))
+            // A view's effective V1 access is independent of direct source access.
+            foreach (var view in views.Registrations.Where(x => x.SourceType == source.SourceType))
             {
-                group.MapQueryView(source, view, serverOptions);
+                var viewDefinition = definitions.View(view.QueryViewType);
+                var viewAuthorization = ToAuthorization(viewDefinition.Access, serviceName);
+                if (serverOptions.AuthorizationMode != KaleidoAuthorizationMode.ZeroTrust || viewAuthorization.IsExplicit())
+                {
+                    group.MapQueryView(source, published, view, viewDefinition, viewAuthorization, definitions, serverOptions);
+                }
             }
         }
 
@@ -82,8 +87,12 @@ public static partial class QueryableEndpointRouteBuilderExtensions
 
     private static void MapQueryView(
         this IEndpointRouteBuilder endpoints,
-        QueryableSourceRegistryItem source,
-        QueryableViewRegistryItem view,
+        QuerySourceRegistration source,
+        QueryableDefinition published,
+        QueryViewRegistration view,
+        QueryableViewDefinition viewDefinition,
+        AuthorizationMetadata authorization,
+        IQueryableV1Definitions definitions,
         KaleidoServerOptions options)
     {
         var method = typeof(QueryableEndpointRouteBuilderExtensions)
@@ -104,17 +113,23 @@ public static partial class QueryableEndpointRouteBuilderExtensions
                 [
                     endpoints,
                     QueryableRoutePaths.QueryViewQuery(
-                        source.Name.ToLowerInvariant(),
-                        view.Name.ToLowerInvariant()),
+                        published.Id.ToLowerInvariant(),
+                        viewDefinition.Id.ToLowerInvariant()),
                     source,
-                    view,
+                    published,
+                    viewDefinition,
+                    authorization,
+                    definitions,
                     options,
                 ]);
     }
 
     private static void MapQuerySource(
         this IEndpointRouteBuilder endpoints,
-        QueryableSourceRegistryItem source,
+        QuerySourceRegistration source,
+        QueryableDefinition published,
+        AuthorizationMetadata authorization,
+        IQueryableV1Definitions definitions,
         KaleidoServerOptions options)
     {
         var method = typeof(QueryableEndpointRouteBuilderExtensions)
@@ -134,8 +149,11 @@ public static partial class QueryableEndpointRouteBuilderExtensions
                 null,
                 [
                     endpoints,
-                    QueryableRoutePaths.QuerySourceQuery(source.Name.ToLowerInvariant()),
+                    QueryableRoutePaths.QuerySourceQuery(published.Id.ToLowerInvariant()),
                     source,
+                    published,
+                    authorization,
+                    definitions,
                     options,
                 ]);
     }
@@ -143,14 +161,17 @@ public static partial class QueryableEndpointRouteBuilderExtensions
     private static void MapTypedQueryEndpoint<TQueryView, TView, TViewParameters>(
         IEndpointRouteBuilder endpoints,
         string route,
-        QueryableSourceRegistryItem source,
-        QueryableViewRegistryItem view,
+        QuerySourceRegistration source,
+        QueryableDefinition published,
+        QueryableViewDefinition viewDefinition,
+        AuthorizationMetadata authorization,
+        IQueryableV1Definitions definitions,
         KaleidoServerOptions options)
         where TQueryView : class
         where TView : class
         where TViewParameters : class
     {
-        var fields = source.Fields;
+        var fields = published.Fields;
 
         endpoints.MapPost(
                 route,
@@ -165,20 +186,20 @@ public static partial class QueryableEndpointRouteBuilderExtensions
                         await queryable.QueryAsync<TQueryView, TView>(
                             new QueryRequest<TViewParameters>(
                                 ViewParameters: request.Parameters,
-                                Query: request.Query.ToQueryBody(fields)),
+                                Query: request.Query.ToQueryBody(fields, source.QueryContextType, definitions)),
                             cancellationToken));
                 })
-            .WithKaleidoAuthorization(view.Authorization, options)
+            .WithKaleidoAuthorization(authorization, options)
             .WithName(
                 QueryableEndpointNames.QueryViewEndpointName(
-                    source.Name.ToLowerInvariant(),
-                    view.Name.ToLowerInvariant()))
+                    published.Id.ToLowerInvariant(),
+                    viewDefinition.Id.ToLowerInvariant()))
             .WithTags(
-                $"{source.DisplayName} - {view.DisplayName}")
+                $"{published.DisplayName ?? published.Id} - {viewDefinition.DisplayName ?? viewDefinition.Id}")
             .WithSummary(
-                $"Query {view.DisplayName}.")
+                $"Query {viewDefinition.DisplayName ?? viewDefinition.Id}.")
             .WithDescription(
-                $"Executes a query against the '{view.DisplayName}' view.")
+                $"Executes a query against the '{viewDefinition.DisplayName ?? viewDefinition.Id}' view.")
             .Accepts<QueryApiRequest>(
                 "application/json")
             .Produces<QueryResult<TView>>()
@@ -188,13 +209,16 @@ public static partial class QueryableEndpointRouteBuilderExtensions
     private static void MapTypedSourceEndpoint<TSource, TResult, TParameters>(
         IEndpointRouteBuilder endpoints,
         string route,
-        QueryableSourceRegistryItem source,
+        QuerySourceRegistration source,
+        QueryableDefinition published,
+        AuthorizationMetadata authorization,
+        IQueryableV1Definitions definitions,
         KaleidoServerOptions options)
         where TSource : class
         where TResult : class
         where TParameters : class
     {
-        var fields = source.Fields;
+        var fields = published.Fields;
 
         endpoints.MapPost(
                 route,
@@ -209,24 +233,70 @@ public static partial class QueryableEndpointRouteBuilderExtensions
                         await queryable.QueryAsync<TSource, TResult>(
                             new QueryRequest<TParameters>(
                                 ViewParameters: request.Parameters,
-                                Query: request.Query.ToQueryBody(fields)),
+                                Query: request.Query.ToQueryBody(fields, source.QueryContextType, definitions)),
                             cancellationToken));
                 })
-            .WithKaleidoAuthorization(source.Authorization, options)
+            .WithKaleidoAuthorization(authorization, options)
             .WithName(
                 QueryableEndpointNames.QuerySourceEndpointName(
-                    source.Name.ToLowerInvariant()))
+                    published.Id.ToLowerInvariant()))
             .WithTags(
-                source.DisplayName ?? source.Name)
+                published.DisplayName ?? published.Id)
             .WithSummary(
-                $"Query {source.DisplayName ?? source.Name}.")
+                $"Query {published.DisplayName ?? published.Id}.")
             .WithDescription(
-                $"Executes a query against the '{source.DisplayName ?? source.Name}' query source.")
+                $"Executes a query against the '{published.DisplayName ?? published.Id}' query source.")
             .Accepts<QueryApiRequest>(
                 "application/json")
             .Produces<QueryResult<TResult>>()
             .Produces<KaleidoErrorResponse>(400);
     }
+
+    // Only the local contributor's representable V1 access shapes may be mapped to ASP.NET rules.
+    private static AuthorizationMetadata ToAuthorization(AccessDefinition? access, string serviceName)
+    {
+        if (access is null or { Mode: "unspecified", Requirements.Count: 0 })
+        {
+            return AuthorizationMetadata.Unspecified;
+        }
+
+        if (access is { Mode: "anonymous", Requirements.Count: 0 })
+        {
+            return new AuthorizationMetadata(Policy: null, Roles: []) { AllowAnonymous = true };
+        }
+
+        if (access is not { Mode: "restricted", Requirements.Count: >= 1 and <= 2 })
+        {
+            throw UnsupportedAccess();
+        }
+
+        string[] roles = [];
+        string? policy = null;
+        foreach (var requirement in access.Requirements)
+        {
+            if (requirement is { Type: "role", Namespace: null, Match: "any" }
+                && roles.Length == 0 && requirement.Values.Count > 0
+                && requirement.Values.All(value => !string.IsNullOrWhiteSpace(value)))
+            {
+                roles = requirement.Values.ToArray();
+            }
+            else if (requirement is { Type: "policy-reference", Match: "all" }
+                && string.Equals(requirement.Namespace, serviceName, StringComparison.Ordinal) && policy is null && requirement.Values.Count == 1
+                && !string.IsNullOrWhiteSpace(requirement.Values[0]))
+            {
+                policy = requirement.Values[0];
+            }
+            else
+            {
+                throw UnsupportedAccess();
+            }
+        }
+
+        return new AuthorizationMetadata(policy, roles);
+    }
+
+    private static KaleidoConfigurationException UnsupportedAccess() =>
+        new(QueryableErrorCodes.InvalidRegistration, "Queryable V1 access cannot be represented by local authorization.");
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Queryable mapped at route prefix {RoutePrefix} with {QuerySourceCount} query sources and {QueryViewCount} views.")]
     private static partial void LogQueryableMapped(ILogger logger, string routePrefix, int querySourceCount, int queryViewCount);

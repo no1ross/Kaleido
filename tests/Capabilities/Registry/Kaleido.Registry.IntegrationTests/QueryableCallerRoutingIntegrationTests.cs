@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -47,22 +49,19 @@ public sealed class QueryableCallerRoutingIntegrationTests
         client.BaseAddress = new Uri("https://localhost/");
         using var request = new HttpRequestMessage(HttpMethod.Post, "/registry/instances")
         {
-            Content = JsonContent.Create(new RegistryInstanceRegistration
+            Content = JsonContent.Create(new RegistryRegistration
             {
-                ServiceName = "catalog",
-                ServiceVersion = "1",
+                Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+                Service = new ServiceReference { Name = "catalog", Version = "1" },
                 BuildVersion = "1.0.0-preview.616",
                 InstanceId = Guid.NewGuid(),
-                Queryables = [new QueryableRegistryItem
+                Queryables = [new QueryableDefinition
                 {
-                    ServiceName = "catalog",
-                    Name = "ProtectedCatalogSource",
-                    Authorization = new AuthorizationMetadata(null, ["radiology"]),
-                    Bindings = new RegistryTransportBindings
-                    {
-                        Http = [new RegistryHttpOperation { Operation = "query", Method = "POST", Path = "/queryable/protectedcatalogsource/query" }],
-                    },
+                    Id = "ProtectedCatalogSource",
+                    Access = new AccessDefinition { Mode = "restricted", Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = ["radiology"] }] },
+                    Bindings = [new BindingDefinition { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/protectedcatalogsource/query" } }],
                 }],
+                Routing = [new RouteDefinition { Service = new ServiceReference { Name = "catalog", Version = "1" }, Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }] }],
             }, options: KaleidoJsonOptions.Options),
         };
         request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("catalog-app", ["registrant", "Kaleido.Registrant.catalog"]));

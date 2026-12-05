@@ -23,18 +23,8 @@ public sealed class KaleidoHttpHostingServiceCollectionExtensionsTests : SutFixt
         var builder = Builder().AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } });
 
         Assert.Contains(builder.Services, x => x.ServiceType == typeof(KaleidoHttpServerOptions));
-        Assert.Contains(builder.Services, x => x.ServiceType == typeof(Kaleido.Registry.Http.Server.IKaleidoRegistryService));
-        Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(Kaleido.Registry.Server.KaleidoRegistryOptions));
-        Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IProcessorRuntime));
-        Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IQueryableService));
-    }
-
-    [Fact]
-    public void AddCentralRegistryHttpHosting_RegistersAuthorityButNoLocalCapabilityRuntime()
-    {
-        var builder = Builder().AddCentralRegistryHttpHosting(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None });
-
-        Assert.Contains(builder.Services, x => x.ServiceType == typeof(Kaleido.Registry.Server.KaleidoRegistryOptions));
+        Assert.Contains(builder.Services, x => x.ServiceType.Name == "KaleidoLocalRegistrySource");
+        Assert.DoesNotContain(builder.Services, x => x.ServiceType.Name == "KaleidoRegistryOptions");
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IProcessorRuntime));
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IQueryableService));
     }

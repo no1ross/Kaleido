@@ -66,8 +66,7 @@ public sealed class OrderSource(OrderBook orders) : IQuerySource<OrderQueryConte
 
 ## 3. Two process steps
 
-A **step** is a business action: a record of its inputs (validated with data annotations) and a
-**handler** that does the work. The handler's result says what comes next: here, placing an order
+A **step** is a business action: a record of its inputs (projected once from supported annotations into Registry V1 rules and validated against those rules at runtime) and a **handler** that does the work. The handler's result says what comes next: here, placing an order
 requires the confirmation. `[DependsOn<PlaceOrderStep>]` makes confirming impossible before an order
 exists. See [Processes](processes.md).
 
@@ -203,7 +202,7 @@ The routes, the body shapes and the error answers are in the
 
 ### Call a known second service without central discovery
 
-A purpose-built Orders API that needs Customers configures that target's identity and trusted origin, not a central Registry or router:
+A purpose-built Orders API that needs Customers configures that target's identity and trusted origin, not a central Registry or router. Neither service calls `AddControlRegistry()`; the Customers service still serves its own V1 `GET /registry` alongside its capability routes:
 
 ```json
 {
@@ -215,7 +214,7 @@ A purpose-built Orders API that needs Customers configures that target's identit
 }
 ```
 
-Register `AddHttpClients()` on the consuming host after `AddKaleido(...)`, then request `IKaleidoQueryableClientFactory.GetClient("customers", "1")`. The Registry client reads `https://customers-v1.internal/registry` as the calling service and verifies its declared identity; the Queryable client uses the published `/queryable/...` path at that same origin. The Customers host must admit trusted app-only discovery through `Kaleido:Registry:LocalReaderPolicy`, and its Queryable endpoint still authorizes the actual caller. Configure the host's credential handler to supply an app token for discovery and forward or exchange the user's token for calls made for that user. Do not configure `Kaleido:BaseUrl` or call `AddRegistryHttpParticipation()` for this direct mode. An unavailable Customers service does not prevent the Orders host from starting; its background catalog read retries, and an attempted call fails safely until it can be reached. The [two-origin functional test](../../tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/LocalOutboundHttpFunctionalTests.cs) exercises this flow without a central authority.
+Register `AddHttpClients()` on the consuming host after `AddKaleido(...)`, then request `IKaleidoQueryableClientFactory.GetClient("customers", "1")`. The Registry client reads `https://customers-v1.internal/registry` with a service credential, requires the V1 `kaleido-registry/1.0` contract, checks that the single published `ServiceDefinition.Id` is exactly `customers` version `1` with an HTTP root `/`, and caches the V1 document by weak ETag. The Queryable client uses only its published POST `BindingDefinition.Http.Path` at that same trusted origin; a Process client similarly uses a named step's V1 binding and pins hand-offs to their target `ServiceVersion`. The Customers host must admit trusted app-only discovery through `Kaleido:Registry:LocalReaderPolicy`, and its Queryable endpoint still authorizes the actual caller. Configure the host's credential handler to supply an app token for discovery and forward or exchange the user's token for calls made for that user. Do not configure `Kaleido:BaseUrl` or call `AddRegistryHttpParticipation()` for this direct mode. An unavailable Customers service does not prevent the Orders host from starting; its background catalog read retries, and an attempted call fails safely until it can be reached. The [two-origin functional test](../../tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/LocalOutboundHttpFunctionalTests.cs) exercises this flow without a central authority.
 
 ## 6. Publish it to AI agents (MCP)
 

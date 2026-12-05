@@ -205,9 +205,7 @@ internal sealed class CompiledQueryApplier<TQueryContext> : ICompiledQueryApplie
     string searchText)
     {
         var member =
-            Expression.PropertyOrField(
-                parameter,
-                field.Field.Name);
+            Expression.Property(parameter, field.Field.Property);
 
         return field.MatchMode switch
         {
@@ -240,7 +238,7 @@ internal sealed class CompiledQueryApplier<TQueryContext> : ICompiledQueryApplie
 
             _ => throw new KaleidoValidationException(
                 QueryableErrorCodes.UnsupportedMatchMode,
-                $"Field '{field.Field.Name}' does not support match mode '{field.MatchMode}'."),
+                $"Field '{field.Field.Definition.Id}' does not support match mode '{field.MatchMode}'."),
         };
     }
 
@@ -262,7 +260,7 @@ internal sealed class CompiledQueryApplier<TQueryContext> : ICompiledQueryApplie
         ParameterExpression parameter,
         CompiledFilterCondition condition)
     {
-        var member = Expression.PropertyOrField(parameter, condition.Field.Name);
+        var member = Expression.Property(parameter, condition.Field.Property);
 
         return condition.Operator switch
         {
@@ -286,7 +284,7 @@ internal sealed class CompiledQueryApplier<TQueryContext> : ICompiledQueryApplie
             FilterOperator.IsFalse => BooleanCall(member, expected: false),
             _ => throw new KaleidoValidationException(
                 QueryableErrorCodes.UnsupportedOperator,
-                $"Field '{condition.Field.Name}' does not support operator '{condition.Operator}'."),
+                $"Field '{condition.Field.Definition.Id}' does not support operator '{condition.Operator}'."),
         };
     }
 
@@ -331,9 +329,7 @@ internal sealed class CompiledQueryApplier<TQueryContext> : ICompiledQueryApplie
                 "x");
 
         var member =
-            Expression.PropertyOrField(
-                parameter,
-                sort.Field.Name);
+            Expression.Property(parameter, sort.Field.Property);
 
         var lambda =
             Expression.Lambda(

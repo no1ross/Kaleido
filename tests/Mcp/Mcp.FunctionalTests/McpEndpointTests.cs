@@ -66,7 +66,7 @@ public sealed class McpEndpointTests(McpClinicFixture fixture)
         Assert.Contains("Patients registered at the clinic", search.Description, StringComparison.Ordinal);
         Assert.True(search.Annotations?.ReadOnlyHint);
         // A search-only field is explained where it appears, so the agent knows what it matches.
-        Assert.Contains("Name (contains, The patient's full name)", search.InputSchema.GetProperty("properties").GetProperty("searchText").GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Contains("name (contains, The patient's full name)", search.InputSchema.GetProperty("properties").GetProperty("searchText").GetProperty("description").GetString(), StringComparison.Ordinal);
 
         Assert.False(start.Annotations?.ReadOnlyHint);
         var patientId = start.InputSchema.GetProperty("properties").GetProperty("patientId");

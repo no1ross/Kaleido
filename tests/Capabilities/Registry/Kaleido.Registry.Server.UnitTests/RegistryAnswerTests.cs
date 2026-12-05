@@ -1,10 +1,11 @@
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Registry.Server.UnitTests;
 
 public sealed class RegistryAnswerTests
     : SutFixture
 {
-    private static readonly RegistryLease Lease = new() { InstanceId = Guid.NewGuid(), HeartbeatInterval = TimeSpan.FromSeconds(10), LeaseUntilUtc = DateTimeOffset.UnixEpoch };
+    private static readonly RegistryLease Lease = new() { Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version }, InstanceId = Guid.NewGuid(), HeartbeatIntervalMilliseconds = 10000, LeaseUntilUtc = DateTimeOffset.UnixEpoch };
 
     private static RegistryAnswer CreateSut(string factory) =>
         factory switch

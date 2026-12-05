@@ -15,6 +15,7 @@
 		<ProjectReference Include="..\..\..\src\Composed\Hosts\Kaleido.Hosting.Http\Kaleido.Hosting.Http.csproj" />
 		<ProjectReference Include="..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
 		<ProjectReference Include="..\..\..\docs\guide\examples\Kaleido.Guide.Examples.csproj" />
+		<ProjectReference Include="..\..\..\src\Capabilities\Registry\Kaleido.Registry.Control.Http.Server\Kaleido.Registry.Control.Http.Server.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="System.Net.Http.Json" />

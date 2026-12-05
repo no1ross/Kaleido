@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Kaleido.Contracts.Registry.V1;
 using ModelContextProtocol.Protocol;
 
 namespace Kaleido.Mcp.Tools;
@@ -155,8 +156,8 @@ internal sealed record ToolCatalog
     /// <summary>Services with processes (the values of the built-in tools' <c>service</c> argument).</summary>
     public IReadOnlyList<string> ProcessServices { get; init; } = [];
 
-    /// <summary>Caller-visible step metadata, including information steps that do not become tools.</summary>
-    public IReadOnlyCollection<ProcessRegistryItem> Processes { get; init; } = [];
+    /// <summary>Caller-visible V1 service definitions, including information steps that do not become tools.</summary>
+    public IReadOnlyList<ServiceDefinition> Services { get; init; } = [];
 
     /// <summary>Capabilities and inputs without a description ("tool" or "tool.argument").</summary>
     public IReadOnlyList<string> MissingDescriptions { get; init; } = [];
@@ -191,7 +192,7 @@ internal sealed record ToolCatalog
         IsPartial = original.IsPartial;
         UnavailableServices = original.UnavailableServices;
         ProcessServices = original.ProcessServices;
-        Processes = original.Processes;
+        Services = original.Services;
         MissingDescriptions = original.MissingDescriptions;
         TruncatedNames = original.TruncatedNames;
         UnresolvedLookups = original.UnresolvedLookups;
@@ -208,11 +209,12 @@ internal sealed record ToolCatalog
     }
 
     /// <summary>Caller-visible metadata for a named step, including an information step, on one pinned service version.</summary>
-    public ProcessStepResponse? FindStepMetadata(string service, string? stepName, string? serviceVersion) =>
-        Processes.Where(x => string.Equals(x.ServiceName, service, StringComparison.OrdinalIgnoreCase)
-                && (serviceVersion is null || string.Equals(x.ServiceVersion, serviceVersion, StringComparison.Ordinal)))
-            .SelectMany(x => x.Steps ?? [])
-            .FirstOrDefault(x => string.Equals(x.Name, stepName, StringComparison.OrdinalIgnoreCase));
+    public StepDefinition? FindStepMetadata(string service, string? stepName, string? serviceVersion) =>
+        Services.Where(x => string.Equals(x.Id.Name, service, StringComparison.OrdinalIgnoreCase)
+                && (serviceVersion is null || string.Equals(x.Id.Version, serviceVersion, StringComparison.Ordinal)))
+            .SelectMany(x => x.Processes)
+            .SelectMany(x => x.Steps)
+            .FirstOrDefault(x => string.Equals(x.Id, stepName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The tool of step <paramref name="stepName"/> on <paramref name="service"/> and its version, if visible.</summary>
     public KaleidoTool? FindStep(string service, string stepName, string? serviceVersion = null) =>

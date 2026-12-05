@@ -4,6 +4,7 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 
 | Test project | Tests code in |
 | --- | --- |
+| `Kaleido.Contracts.IntegrationTests` | Registry V1 document schema, public model and fixture conformance; no POCO getter tests or runtime validation |
 | `Kaleido.UnitTests` | `src/Core/Kaleido` foundation only; do not reference Process, Queryable or Eventing |
 | `Kaleido.Eventing.UnitTests` | `src/Events/Kaleido.Eventing` generic event writer, outbox, relay and redaction |
 | `Kaleido.Eventing.FunctionalTests` | Real hosts composing event redaction, outbox and relay with capabilities |
@@ -28,11 +29,12 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Hosting.Http.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting.Http` explicit fluent mapping and host conventions |
 | `Kaleido.Hosting.Http.FunctionalTests` | HTTP roles, caller hops, ZeroTrust, async scopes and guide flows |
 | `Kaleido.Hosting.FunctionalTests` | Non-web Process/Queryable jobs without Registry; explicit provider choice |
-| `Kaleido.Registry.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry` portable contracts and API |
+| `Kaleido.Registry.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry` local V1 composer, authoring projection, semantic validator and DI startup |
 | `Kaleido.Registry.Server.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Server` authority, store, leases, status and cache |
 | `Kaleido.Registry.Client.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Client` neutral publication and hydration |
 | `Kaleido.Registry.Http.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Http` fixed URL contract |
-| `Kaleido.Registry.Http.Server.UnitTests` / `.FunctionalTests` | Registry ASP.NET listener and direct TestServer without a participant client |
+| `Kaleido.Registry.Http.Server.UnitTests` / `.FunctionalTests` | Local V1 `/registry` listener and direct peer TestServer |
+| `Kaleido.Registry.Control.Http.Server.UnitTests` / `.FunctionalTests` | V1 authority listener, publication safety, caller filtering and store-backed HTTP reads |
 | `Kaleido.Registry.Http.Client.UnitTests` / `.FunctionalTests` | Fixed-endpoint HTTP calls, ETags and service JWTs |
 | `Kaleido.Registry.IntegrationTests` | Composed Queryable publisher, hydrated outbound client, authority and inbound JWT caller exchange |
 | `Kaleido.Mcp.UnitTests` | `src/Mcp/Mcp` catalogs, schemas, tool invoker and naming |

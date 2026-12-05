@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
 
 namespace Kaleido.Process.Http.Client;
 
@@ -19,7 +20,7 @@ internal sealed class KaleidoProcessorClient(
     public async Task<ProcessStateSnapshot?> GetProcessStateAsync(Guid processId, CancellationToken cancellationToken)
     {
         var (published, target) = await ProcessorAsync(cancellationToken);
-        var path = ProcessPublishedHttpRoute.ProcessState(OperationPath(published.Bindings, target.Transport, "state", "GET"), processId, target.Transport.GatewayRoute);
+        var path = target.Transport.ProcessState(OperationPath(published.Bindings, target.Transport, "state", "GET"), processId);
         using var request = new HttpRequestMessage(HttpMethod.Get, RequestUri(path, target));
         Stamp(request, correlation.Current, target);
         using var response = await httpClientFactory.CreateClient(ClientName).SendAsync(request, cancellationToken);
@@ -36,7 +37,7 @@ internal sealed class KaleidoProcessorClient(
         var snapshot = await response.Content.ReadFromJsonAsync<ProcessStateSnapshot>(KaleidoJsonOptions.Options, cancellationToken)
             ?? throw new KaleidoHttpClientException(HttpClientErrorCodes.EmptyResponse,
                 $"Process state request for '{processId}' succeeded but returned no payload.", response.StatusCode);
-        RequireVersion(snapshot.ServiceVersion, target.Service.ServiceVersion);
+        RequireVersion(snapshot.ServiceVersion, target.Service.Service.Version);
         return snapshot;
     }
 
@@ -73,11 +74,14 @@ internal sealed class KaleidoProcessorClient(
     private async Task<ProcessResult> ExecuteStepCoreAsync(string stepName, object body, Guid? processId, string? idempotencyKey, CancellationToken cancellationToken)
     {
         var (published, target) = await ProcessorAsync(cancellationToken);
-        var step = (ProcessStepContract?)published.Steps?.FirstOrDefault(x => x is not null && string.Equals(x.Name, stepName, StringComparison.OrdinalIgnoreCase))
-            ?? published.InitialSteps.FirstOrDefault(x => x is not null && string.Equals(x.Name, stepName, StringComparison.OrdinalIgnoreCase))
-            ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                $"The Registry does not publish step '{stepName}' on service '{serviceName}' version '{target.Service.ServiceVersion}'.");
-        var path = OperationPath(step.Bindings, target.Transport, "execute", "POST");
+        var steps = published.Steps.Where(x => string.Equals(x.Id, stepName, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        if (steps.Length != 1)
+        {
+            throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
+                $"The Registry does not publish one step '{stepName}' on service '{serviceName}' version '{target.Service.Service.Version}'.");
+        }
+
+        var path = OperationPath(steps[0].Bindings, target.Transport, "execute", "POST", stepRoute: true);
         return await ExecuteAsync(path, body, processId, idempotencyKey, target, $"Process step '{stepName}' request", cancellationToken);
     }
 
@@ -104,17 +108,17 @@ internal sealed class KaleidoProcessorClient(
         var result = await response.Content.ReadFromJsonAsync<ProcessResult>(KaleidoJsonOptions.Options, cancellationToken)
             ?? throw new KaleidoHttpClientException(HttpClientErrorCodes.EmptyResponse,
                 $"{description} succeeded but returned no payload.", response.StatusCode);
-        RequireVersion(result.ServiceVersion, target.Service.ServiceVersion);
+        RequireVersion(result.ServiceVersion, target.Service.Service.Version);
         return result;
     }
 
     private void Stamp(HttpRequestMessage request, KaleidoCorrelationContext context, KaleidoRegistryTarget target, Guid? explicitProcessId = null)
     {
-        request.Options.Set(KaleidoClientCallLoggingHandler.TargetService, target.Service.ServiceName);
+        request.Options.Set(KaleidoClientCallLoggingHandler.TargetService, target.Service.Service.Name);
         if (target.Origin is null)
         {
-            request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, target.Service.ServiceName);
-            request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceVersion, target.Service.ServiceVersion);
+            request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, target.Service.Service.Name);
+            request.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceVersion, target.Service.Service.Version);
         }
 
         if (inboundCaller.IsInboundRequest)
@@ -134,26 +138,34 @@ internal sealed class KaleidoProcessorClient(
             ? new Uri(origin, path.TrimStart('/'))
             : new Uri(path.TrimStart('/'), UriKind.Relative);
 
-    private async Task<(ProcessRegistryItem Published, KaleidoRegistryTarget Target)> ProcessorAsync(CancellationToken cancellationToken)
+    private async Task<(ProcessDefinition Published, KaleidoRegistryTarget Target)> ProcessorAsync(CancellationToken cancellationToken)
     {
         var target = await targets.ResolveAsync(serviceName, serviceVersion, ["http"], cancellationToken);
-        var published = target.Registry.Processes.FirstOrDefault(x =>
-            string.Equals(x.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.ServiceVersion, target.Service.ServiceVersion, StringComparison.Ordinal));
-        return published is not null
-            ? (published, target)
+        var services = target.Registry.Services.Where(x =>
+            string.Equals(x.Id.Name, serviceName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Id.Version, target.Service.Service.Version, StringComparison.Ordinal)).Take(2).ToArray();
+        if (services.Length != 1 || !string.Equals(target.Service.Service.Name, serviceName, StringComparison.OrdinalIgnoreCase)
+            || (serviceVersion is not null && !string.Equals(serviceVersion, target.Service.Service.Version, StringComparison.Ordinal)))
+        {
+            throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
+                $"The Registry does not publish one service '{serviceName}' version '{target.Service.Service.Version}'.");
+        }
+
+        var processes = services[0].Processes.Where(x => string.Equals(x.Id, serviceName, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return processes.Length == 1
+            ? (processes[0], target)
             : throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                $"The Registry does not publish a processor on service '{serviceName}' version '{target.Service.ServiceVersion}'.");
+                $"The Registry does not publish one processor on service '{serviceName}' version '{target.Service.Service.Version}'.");
     }
 
-    private static string OperationPath(RegistryTransportBindings? bindings, RegistryTransportRoute route, string operation, string method)
+    private static string OperationPath(IReadOnlyList<BindingDefinition> bindings, TransportRouteDefinition route, string operation, string method, bool stepRoute = false)
     {
-        var paths = bindings?.Http?.Where(x => x is not null
-                && string.Equals(x.Operation, operation, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.Method, method, StringComparison.OrdinalIgnoreCase))
-            .Take(2).ToArray() ?? [];
+        var paths = bindings.Where(x => string.Equals(x.Transport, "http", StringComparison.Ordinal)
+                && string.Equals(x.Operation, operation, StringComparison.Ordinal)
+                && x.Http is not null && string.Equals(x.Http.Method, method, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
         return paths.Length == 1
-            ? ProcessPublishedHttpRoute.RequirePath(paths[0].Path, route.GatewayRoute)
+            ? route.RequirePath(paths[0].Http?.Path, operation, method, stepRoute)
             : throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
                 $"The hydrated Registry does not publish exactly one {method} {operation} operation for this Process capability.");
     }

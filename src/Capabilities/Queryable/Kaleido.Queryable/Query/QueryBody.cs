@@ -41,10 +41,10 @@ public sealed record QueryBody
 /// <remarks>
 /// The field must exist (<see cref="QueryableErrorCodes.InvalidField"/>) and be sortable
 /// (<see cref="QueryableErrorCodes.FieldNotSortable"/>), and may appear only once in a sort
-/// (compared case-insensitively; <see cref="QueryableErrorCodes.DuplicateSortField"/>). The first
+/// (<see cref="QueryableErrorCodes.DuplicateSortField"/>). The first
 /// key orders the results and each further key breaks ties of the ones before it.
 /// </remarks>
-/// <param name="Field">The query context field to sort by, matched case-insensitively.</param>
+/// <param name="Field">The published V1 query-context field ID to sort by, matched exactly.</param>
 /// <param name="Direction">The sort direction.</param>
 /// <param name="Sequence">
 /// The key's position in the sort order, lowest first. Keys without a sequence come after those

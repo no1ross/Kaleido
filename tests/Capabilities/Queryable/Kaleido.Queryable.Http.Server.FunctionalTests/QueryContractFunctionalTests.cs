@@ -23,25 +23,25 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
 
     public static TheoryData<string, string, int[]> Conditions() => new()
     {
-        { "Category", """ "operator":"notequals", "values":["Alpha"] """, [2, 3, 5, 6] },
-        { "Code", """ "operator":"notcontains", "values":["AL"] """, [2, 3, 5, 6] },
-        { "Code", """ "operator":"endswith", "values":["-006"] """, [6] },
-        { "Code", """ "operator":"startswith", "values":["GA"] """, [3, 6] },
-        { "Name", """ "operator":"contains", "values":["amma"] """, [3, 6] },
-        { "Id", """ "operator":"in", "values":[2, 5] """, [2, 5] },
-        { "Id", """ "operator":"notin", "values":[1, 2, 3] """, [4, 5, 6] },
-        { "Amount", """ "operator":"between", "values":[30, 60] """, [3, 4] },
-        { "Amount", """ "operator":"between", "values":[25.0, 40.0] """, [2, 3] },
-        { "Amount", """ "operator":"lessthan", "values":[25] """, [1] },
-        { "Amount", """ "operator":"greaterthanorequal", "values":[70] """, [5, 6] },
-        { "EffectiveDate", """ "operator":"equals", "values":["2024-01-05"] """, [2] },
-        { "EffectiveDate", """ "operator":"greaterthanorequal", "values":["2024-03-01"] """, [5, 6] },
-        { "NullableScore", """ "operator":"isnull" """, [2, 5] },
-        { "NullableScore", """ "operator":"isnotnull" """, [1, 3, 4, 6] },
-        { "IsActive", """ "operator":"isfalse" """, [2, 5] },
-        { "ExternalId", """ "operator":"equals", "values":["00000000-0000-0000-0000-000000000004"] """, [4] },
-        { "CreatedAt", """ "operator":"greaterthanorequal", "values":["2024-01-04T00:00:00Z"] """, [4, 5, 6] },
-        { "Status", """ "operator":"equals", "values":["Retired"] """, [5] },
+        { "category", """ "operator":"notequals", "values":["Alpha"] """, [2, 3, 5, 6] },
+        { "code", """ "operator":"notcontains", "values":["AL"] """, [2, 3, 5, 6] },
+        { "code", """ "operator":"endswith", "values":["-006"] """, [6] },
+        { "code", """ "operator":"startswith", "values":["GA"] """, [3, 6] },
+        { "name", """ "operator":"contains", "values":["amma"] """, [3, 6] },
+        { "id", """ "operator":"in", "values":[2, 5] """, [2, 5] },
+        { "id", """ "operator":"notin", "values":[1, 2, 3] """, [4, 5, 6] },
+        { "amount", """ "operator":"between", "values":[30, 60] """, [3, 4] },
+        { "amount", """ "operator":"between", "values":[25.0, 40.0] """, [2, 3] },
+        { "amount", """ "operator":"lessthan", "values":[25] """, [1] },
+        { "amount", """ "operator":"greaterthanorequal", "values":[70] """, [5, 6] },
+        { "effectiveDate", """ "operator":"equals", "values":["2024-01-05"] """, [2] },
+        { "effectiveDate", """ "operator":"greaterthanorequal", "values":["2024-03-01"] """, [5, 6] },
+        { "nullableScore", """ "operator":"isnull" """, [2, 5] },
+        { "nullableScore", """ "operator":"isnotnull" """, [1, 3, 4, 6] },
+        { "isActive", """ "operator":"isfalse" """, [2, 5] },
+        { "externalId", """ "operator":"equals", "values":["00000000-0000-0000-0000-000000000004"] """, [4] },
+        { "createdAt", """ "operator":"greaterthanorequal", "values":["2024-01-04T00:00:00Z"] """, [4, 5, 6] },
+        { "status", """ "operator":"equals", "values":["Retired"] """, [5] },
     };
 
     [Theory]
@@ -53,7 +53,7 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     }
 
     [Fact]
-    public async Task FieldAndOperatorNames_AreCaseInsensitiveThroughValidationAndExecution()
+    public async Task OperatorNames_AreCaseInsensitiveWithCanonicalFieldIds()
     {
         var ids = await QueryIdsAsync("""{ "query": { "filter": { "condition": { "field":"category", "operator":"EQUALS", "values":["Alpha"] } } } }""");
         Assert.Equal([1, 4], ids);
@@ -64,8 +64,8 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     {
         var ids = await QueryIdsAsync("""
             { "query": { "page": { "size": 10 }, "filter": { "group": { "operator":"or", "filters": [
-                { "condition": { "field":"Category", "operator":"equals", "values":["Alpha"] } },
-                { "condition": { "field":"Category", "operator":"equals", "values":["Beta"] } } ] } } } }
+                { "condition": { "field":"category", "operator":"equals", "values":["Alpha"] } },
+                { "condition": { "field":"category", "operator":"equals", "values":["Beta"] } } ] } } } }
             """);
         Assert.Equal([1, 2, 4], ids);
     }
@@ -75,8 +75,8 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     {
         var ids = await QueryIdsAsync("""
             { "query": { "page": { "size": 10 }, "filter": { "group": { "operator":"and", "filters": [
-                { "condition": { "field":"Category", "operator":"equals", "values":["Gamma"] } },
-                { "condition": { "field":"Amount", "operator":"greaterthanorequal", "values":[50] } } ] } } } }
+                { "condition": { "field":"category", "operator":"equals", "values":["Gamma"] } },
+                { "condition": { "field":"amount", "operator":"greaterthanorequal", "values":[50] } } ] } } } }
             """);
         Assert.Equal([6], ids);
     }
@@ -86,10 +86,10 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     {
         var ids = await QueryIdsAsync("""
             { "query": { "page": { "size": 10 }, "filter": { "group": { "operator":"and", "filters": [
-                { "condition": { "field":"IsActive", "operator":"istrue" } },
+                { "condition": { "field":"isActive", "operator":"istrue" } },
                 { "group": { "operator":"or", "filters": [
-                    { "condition": { "field":"Category", "operator":"equals", "values":["Alpha"] } },
-                    { "condition": { "field":"Category", "operator":"equals", "values":["Delta"] } } ] } } ] } } } }
+                    { "condition": { "field":"category", "operator":"equals", "values":["Alpha"] } },
+                    { "condition": { "field":"category", "operator":"equals", "values":["Delta"] } } ] } } ] } } } }
             """);
         Assert.Equal([1, 4], ids);
     }
@@ -97,14 +97,14 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     [Fact]
     public async Task SeveralSorts_AreAppliedInOrder()
     {
-        var ids = await QueryIdsAsync("""{ "query": { "page": { "size": 10 }, "sort": [ { "field":"Category", "direction":"ascending" }, { "field":"Amount", "direction":"descending" } ] } }""");
+        var ids = await QueryIdsAsync("""{ "query": { "page": { "size": 10 }, "sort": [ { "field":"category", "direction":"ascending" }, { "field":"amount", "direction":"descending" } ] } }""");
         Assert.Equal([4, 1, 2, 5, 6, 3], ids);
     }
 
     [Fact]
     public async Task ExplicitSortSequence_WinsOverListPosition()
     {
-        var ids = await QueryIdsAsync("""{ "query": { "page": { "size": 10 }, "sort": [ { "field":"Amount", "direction":"descending", "sequence": 2 }, { "field":"Category", "direction":"ascending", "sequence": 1 } ] } }""");
+        var ids = await QueryIdsAsync("""{ "query": { "page": { "size": 10 }, "sort": [ { "field":"amount", "direction":"descending", "sequence": 2 }, { "field":"category", "direction":"ascending", "sequence": 1 } ] } }""");
         Assert.Equal([4, 1, 2, 5, 6, 3], ids);
     }
 
@@ -122,8 +122,8 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     {
         var root = await QueryAsync("""
             { "query": { "searchText": "a", "page": { "size": 2, "offset": 1 },
-              "filter": { "condition": { "field":"IsActive", "operator":"istrue" } },
-              "sort": [ { "field":"Amount", "direction":"descending" } ] } }
+              "filter": { "condition": { "field":"isActive", "operator":"istrue" } },
+              "sort": [ { "field":"amount", "direction":"descending" } ] } }
             """);
         Assert.Equal(4, root.GetProperty("totalCount").GetInt32());
         Assert.Equal([4, 3], Ids(root));
@@ -132,25 +132,25 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     [Fact]
     public async Task EnumValues_AreCamelCaseAndCanBeFilteredBack()
     {
-        var root = await QueryAsync("""{ "query": { "filter": { "condition": { "field":"Id", "operator":"equals", "values":[4] } } } }""");
+        var root = await QueryAsync("""{ "query": { "filter": { "condition": { "field":"id", "operator":"equals", "values":[4] } } } }""");
         var record = Assert.Single(root.GetProperty("results").EnumerateArray());
         Assert.Equal(JsonValueKind.String, record.GetProperty("status").ValueKind);
         Assert.Equal("suspended", record.GetProperty("status").GetString());
-        var echoed = await QueryIdsAsync("""{ "query": { "filter": { "condition": { "field":"Status", "operator":"equals", "values":["suspended"] } } } }""");
+        var echoed = await QueryIdsAsync("""{ "query": { "filter": { "condition": { "field":"status", "operator":"equals", "values":["suspended"] } } } }""");
         Assert.Equal([4], echoed);
     }
 
     public static TheoryData<string, string> InvalidRequests() => new()
     {
-        { """{ "query": { "filter": { "condition": { "field":"Code", "operator":"greaterthan", "values":["A"] } } } }""", "qry_unsupported_operator" },
-        { """{ "query": { "filter": { "condition": { "field":"Region", "operator":"equals", "values":["East"] } } } }""", "qry_field_not_filterable" },
-        { """{ "query": { "sort": [ { "field":"Region", "direction":"ascending" } ] } }""", "qry_field_not_sortable" },
+        { """{ "query": { "filter": { "condition": { "field":"code", "operator":"greaterthan", "values":["A"] } } } }""", "qry_unsupported_operator" },
+        { """{ "query": { "filter": { "condition": { "field":"region", "operator":"equals", "values":["East"] } } } }""", "qry_field_not_filterable" },
+        { """{ "query": { "sort": [ { "field":"region", "direction":"ascending" } ] } }""", "qry_field_not_sortable" },
         { """{ "query": { "filter": { "group": { "operator":"and", "filters": [] } } } }""", "qry_empty_filter_group" },
         { """{ "query": { "page": { "size": 11 } } }""", "qry_invalid_page_size" },
         { """{ "query": { "page": { "offset": -1 } } }""", "qry_invalid_page_offset" },
         { """{ "query": { "filter": { } } }""", "qry_invalid_filter_node" },
-        { """{ "query": { "filter": { "condition": { "field":"Code", "operator":"equals", "values":["A"] }, "group": { "operator":"and", "filters": [ { "condition": { "field":"Code", "operator":"equals", "values":["B"] } } ] } } } }""", "qry_invalid_filter_node" },
-        { """{ "query": { "filter": { "group": { "operator":"and", "filters": [ { }, { "condition": { "field":"Code", "operator":"equals", "values":["A"] } } ] } } } }""", "qry_invalid_filter_node" },
+        { """{ "query": { "filter": { "condition": { "field":"code", "operator":"equals", "values":["A"] }, "group": { "operator":"and", "filters": [ { "condition": { "field":"code", "operator":"equals", "values":["B"] } } ] } } } }""", "qry_invalid_filter_node" },
+        { """{ "query": { "filter": { "group": { "operator":"and", "filters": [ { }, { "condition": { "field":"code", "operator":"equals", "values":["A"] } } ] } } } }""", "qry_invalid_filter_node" },
     };
 
     [Theory]
@@ -163,10 +163,10 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     }
 
     [Theory]
-    [InlineData("EffectiveDate", "\"not-a-date\"")]
-    [InlineData("Amount", "\"lots\"")]
-    [InlineData("ExternalId", "\"not-a-guid\"")]
-    [InlineData("Status", "\"Unheard\"")]
+    [InlineData("effectiveDate", "\"not-a-date\"")]
+    [InlineData("amount", "\"lots\"")]
+    [InlineData("externalId", "\"not-a-guid\"")]
+    [InlineData("status", "\"Unheard\"")]
     public async Task InvalidTypedFilterValue_Is400NotAServerError(string field, string value)
     {
         using var response = await PostRawAsync($$"""{ "query": { "filter": { "condition": { "field":"{{field}}", "operator":"equals", "values":[{{value}}] } } } }""");
@@ -176,7 +176,7 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     [Fact]
     public async Task AnAsyncSource_IsAwaitedAndFilteredLikeADirectSource()
     {
-        var root = await QueryAsync("""{ "query": { "filter": { "condition": { "field":"Category", "operator":"equals", "values":["Gamma"] } } } }""", AsyncSourceUrl);
+        var root = await QueryAsync("""{ "query": { "filter": { "condition": { "field":"category", "operator":"equals", "values":["Gamma"] } } } }""", AsyncSourceUrl);
         Assert.Equal(2, root.GetProperty("totalCount").GetInt32());
         Assert.Equal([3, 6], Ids(root));
     }
@@ -201,7 +201,7 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     [Fact]
     public async Task AView_FiltersTheContextBeforeProjecting()
     {
-        var root = await QueryAsync("""{ "query": { "filter": { "condition": { "field":"Amount", "operator":"greaterthanorequal", "values":[55] } } } }""", AsyncViewUrl);
+        var root = await QueryAsync("""{ "query": { "filter": { "condition": { "field":"amount", "operator":"greaterthanorequal", "values":[55] } } } }""", AsyncViewUrl);
         Assert.Equal(3, root.GetProperty("totalCount").GetInt32());
         Assert.Equal(["AL-004", "DE-005"], root.GetProperty("results").EnumerateArray().Select(item => item.GetProperty("code").GetString()));
     }
@@ -221,22 +221,22 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
             { "query": { "page": { "size": 10 },
               "filter": { "group": { "operator":"or", "filters": [
                 { "group": { "operator":"and", "filters": [
-                  { "condition": { "field":"Status", "operator":"equals", "values":["active"] } },
-                  { "condition": { "field":"Amount", "operator":"greaterthanorequal", "values":[40.5] } } ] } },
-                { "condition": { "field":"EffectiveDate", "operator":"equals", "values":["2024-01-05"] } } ] } },
-              "sort": [ { "field":"Amount", "direction":"descending" } ] } }
+                  { "condition": { "field":"status", "operator":"equals", "values":["active"] } },
+                  { "condition": { "field":"amount", "operator":"greaterthanorequal", "values":[40.5] } } ] } },
+                { "condition": { "field":"effectiveDate", "operator":"equals", "values":["2024-01-05"] } } ] } },
+              "sort": [ { "field":"amount", "direction":"descending" } ] } }
             """;
         var forwarded = new QueryBody(
             Filter: new QueryFilterNode(null, new QueryFilterGroup(LogicalOperator.Or,
             [
                 new QueryFilterNode(null, new QueryFilterGroup(LogicalOperator.And,
                 [
-                    QueryFilterNode.CreateCondition("Status", FilterOperator.Equals, RecordStatus.Active),
-                    QueryFilterNode.CreateCondition("Amount", FilterOperator.GreaterThanOrEqual, 40.5m),
+                    QueryFilterNode.CreateCondition("status", FilterOperator.Equals, RecordStatus.Active),
+                    QueryFilterNode.CreateCondition("amount", FilterOperator.GreaterThanOrEqual, 40.5m),
                 ])),
-                QueryFilterNode.CreateCondition("EffectiveDate", FilterOperator.Equals, new DateOnly(2024, 1, 5)),
+                QueryFilterNode.CreateCondition("effectiveDate", FilterOperator.Equals, new DateOnly(2024, 1, 5)),
             ])),
-            Sort: [new QuerySort("Amount", SortDirection.Descending)],
+            Sort: [new QuerySort("amount", SortDirection.Descending)],
             Page: new QueryPage(10, 0)).ToApiBody();
         var direct = await QueryIdsAsync(original);
         using var response = await fixture.Client.PostAsJsonAsync(SourceUrl, new QueryApiRequest<object>(null, forwarded), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
@@ -264,7 +264,7 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     [Fact]
     public async Task ADelegatedSource_RejectsAFilterOnANonFilterableField()
     {
-        using var response = await PostRawAsync("""{ "parameters": { "category": "Alpha" }, "query": { "filter": { "condition": { "field":"Region", "operator":"equals", "values":["East"] } } } }""", SummaryUrl);
+        using var response = await PostRawAsync("""{ "parameters": { "category": "Alpha" }, "query": { "filter": { "condition": { "field":"region", "operator":"equals", "values":["East"] } } } }""", SummaryUrl);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("qry_field_not_filterable", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
@@ -300,7 +300,7 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     public async Task TotalCount_IsTheMatchingRows_RegardlessOfTheReturnedPage(bool view, int? size, int? offset, bool filterToNothing, int returned, int total)
     {
         var body = new QueryBody(
-            Filter: filterToNothing ? QueryFilterNode.CreateCondition("Category", FilterOperator.Equals, "NoSuchCategory") : null,
+            Filter: filterToNothing ? QueryFilterNode.CreateCondition("category", FilterOperator.Equals, "NoSuchCategory") : null,
             Page: size is null ? null : new QueryPage(size.Value, offset ?? 0)).ToApiBody();
         using var response = view
             ? await fixture.Client.PostAsJsonAsync(GridViewUrl, new QueryApiRequest<GridParameters>(new GridParameters { Category = "Any" }, body), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)
@@ -317,8 +317,8 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     public async Task AView_ComposesFilteringSortingAndPagingBeforeProjecting()
     {
         var body = new QueryBody(
-            Filter: QueryFilterNode.CreateCondition("IsActive", FilterOperator.IsTrue),
-            Sort: [new QuerySort("Amount", SortDirection.Descending)],
+            Filter: QueryFilterNode.CreateCondition("isActive", FilterOperator.IsTrue),
+            Sort: [new QuerySort("amount", SortDirection.Descending)],
             Page: new QueryPage(1, 0)).ToApiBody();
         using var response = await fixture.Client.PostAsJsonAsync(GridViewUrl,
             new QueryApiRequest<GridParameters>(new GridParameters { Category = "Gamma" }, body),
@@ -340,9 +340,9 @@ public sealed class QueryContractFunctionalTests(ContractHost fixture) : IClassF
     }
 
     [Theory]
-    [InlineData("""{"query":{"filter":{"condition":{"field":"NullableScore","operator":"isnull"}}}}""")]
-    [InlineData("""{"query":{"filter":{"condition":{"field":"NullableScore","operator":"isnull","values":null}}}}""")]
-    [InlineData("""{"query":{"filter":{"condition":{"field":"NullableScore","operator":"isnull","values":[]}}}}""")]
+    [InlineData("""{"query":{"filter":{"condition":{"field":"nullableScore","operator":"isnull"}}}}""")]
+    [InlineData("""{"query":{"filter":{"condition":{"field":"nullableScore","operator":"isnull","values":null}}}}""")]
+    [InlineData("""{"query":{"filter":{"condition":{"field":"nullableScore","operator":"isnull","values":[]}}}}""")]
     public async Task MissingNullOrEmptyValues_MeanNoValues(string json)
     {
         var ids = await QueryIdsAsync(json);

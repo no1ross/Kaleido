@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Registry;
 
 using Kaleido.UnitTests;
@@ -8,11 +9,12 @@ public sealed class StepCandidateBuilderTests
     : SutFixture
 {
     private readonly Mock<IProcessorStepRegistry> _registry = new();
+    private readonly Mock<IProcessV1Definitions> _definitions = new();
 
     private StepCandidateBuilder Sut => CreateSut();
 
     private StepCandidateBuilder CreateSut() =>
-        new(_registry.Object);
+        new(_registry.Object, _definitions.Object);
 
     [Fact]
     public void Build_WhenRequestIsNull_Throws()
@@ -43,19 +45,30 @@ public sealed class StepCandidateBuilderTests
     }
 
     [Fact]
+    public void Build_WhenClrRegistrationHasNoPublishedDefinition_MarksCandidateUnknown()
+    {
+        _registry.Setup(r => r.Find("test-step")).Returns(new ProcessStepRegistration(
+            typeof(TestStep), typeof(object), typeof(object)));
+
+        var candidate = Assert.Single(Sut.Build(new ProcessorRequest
+        {
+            Steps = new Dictionary<string, object?> { ["test-step"] = new TestStep() }
+        }));
+
+        Assert.Equal(StepCandidateStatus.Invalid, candidate.Status);
+        Assert.True(candidate.HasErrors);
+    }
+
+    [Fact]
     public void Build_WhenStepFound_CreatesCandidateWithRegistration()
     {
         var registration = new ProcessStepRegistration(
             typeof(TestStep),
             typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "test-step", Description = "desc", DisplayName = "display" });
+            typeof(object));
 
         _registry.Setup(r => r.Find("test-step")).Returns(registration);
+        RegisterDefinition("test-step");
 
         var request = new ProcessorRequest
         {
@@ -79,14 +92,10 @@ public sealed class StepCandidateBuilderTests
         var registration = new ProcessStepRegistration(
             typeof(TestStep),
             typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "test-step", Description = "desc", DisplayName = "display" });
+            typeof(object));
 
         _registry.Setup(r => r.Find("test-step")).Returns(registration);
+        RegisterDefinition("test-step");
 
         var request = new ProcessorRequest
         {
@@ -110,14 +119,10 @@ public sealed class StepCandidateBuilderTests
         var registration = new ProcessStepRegistration(
             typeof(TestStep),
             typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "test-step", Description = "desc", DisplayName = "display" });
+            typeof(object));
 
         _registry.Setup(r => r.Find("test-step")).Returns(registration);
+        RegisterDefinition("test-step");
 
         var request = new ProcessorRequest
         {
@@ -141,25 +146,17 @@ public sealed class StepCandidateBuilderTests
         var registrationA = new ProcessStepRegistration(
             typeof(TestStep),
             typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "step-a", Description = "desc", DisplayName = "display" });
+            typeof(object));
 
         var registrationB = new ProcessStepRegistration(
             typeof(TestStep),
             typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "step-b", Description = "desc", DisplayName = "display" });
+            typeof(object));
 
         _registry.Setup(r => r.Find("step-a")).Returns(registrationA);
+        RegisterDefinition("step-a");
         _registry.Setup(r => r.Find("step-b")).Returns(registrationB);
+        RegisterDefinition("step-b");
 
         var request = new ProcessorRequest
         {
@@ -178,19 +175,23 @@ public sealed class StepCandidateBuilderTests
         Assert.All(candidates, c => Assert.Equal(StepCandidateStatus.Built, c.Status));
     }
 
+    private void RegisterDefinition(string id) =>
+        _definitions.Setup(x => x.Find(id)).Returns(new StepDefinition
+        {
+            Id = id,
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" }
+        });
+
     private ProcessStepRegistration RegisterTestStep()
     {
         var registration = new ProcessStepRegistration(
             typeof(TestStep),
             typeof(object),
-            typeof(object),
-            [],
-            [],
-            [],
-            new RepeatableOptions { Enabled = false },
-            new ProcessStepMetadata { Name = "test-step", Description = "desc", DisplayName = "display" });
+            typeof(object));
 
         _registry.Setup(r => r.Find("test-step")).Returns(registration);
+        RegisterDefinition("test-step");
 
         return registration;
     }

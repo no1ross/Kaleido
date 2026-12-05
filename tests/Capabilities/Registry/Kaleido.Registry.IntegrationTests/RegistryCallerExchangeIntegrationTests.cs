@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Contracts.Registry.V1;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -44,16 +46,16 @@ public sealed class RegistryCallerExchangeIntegrationTests
         client.BaseAddress = new Uri("https://localhost/");
         using var request = new HttpRequestMessage(HttpMethod.Post, "/registry/instances")
         {
-            Content = JsonContent.Create(new RegistryInstanceRegistration
+            Content = JsonContent.Create(new RegistryRegistration
             {
-                ServiceName = "catalog",
-                ServiceVersion = "1",
+                Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+                Service = new ServiceReference { Name = "catalog", Version = "1" },
                 BuildVersion = "1.0.0-preview.616",
                 InstanceId = Guid.NewGuid(),
                 Queryables =
                 [
-                    new QueryableRegistryItem { ServiceName = "catalog", Name = "public", Authorization = new AuthorizationMetadata(null, []) { AllowAnonymous = true } },
-                    new QueryableRegistryItem { ServiceName = "catalog", Name = "protected", Authorization = new AuthorizationMetadata(null, ["radiology"]) },
+                    new QueryableDefinition { Id = "public", Access = new AccessDefinition { Mode = "anonymous" } },
+                    new QueryableDefinition { Id = "protected", Access = new AccessDefinition { Mode = "restricted", Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = ["radiology"] }] } },
                 ],
             }, options: KaleidoJsonOptions.Options),
         };
@@ -134,7 +136,19 @@ public sealed class RegistryCallerExchangeIntegrationTests
         public async Task<IQueryable<CallerLookupRow>> CreateQueryAsync(QueryExecutionContext executionContext, CancellationToken cancellationToken)
         {
             var visible = await registry.GetRegistryAsync(null, cancellationToken);
-            return new[] { new CallerLookupRow { VisibleCount = visible.Value?.Queryables.Count ?? -1 } }.AsQueryable();
+            var document = visible.Value;
+            if (document is null)
+            {
+                return new[] { new CallerLookupRow { VisibleCount = -1 } }.AsQueryable();
+            }
+
+            Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version), (document.Contract.Name, document.Contract.Version));
+            Assert.False(document.Snapshot.Partial);
+            Assert.Empty(document.Diagnostics.Errors);
+            Assert.Empty(document.Diagnostics.MissingServices);
+            var service = Assert.Single(document.Services);
+            Assert.Equal(("catalog", "1"), (service.Id.Name, service.Id.Version));
+            return new[] { new CallerLookupRow { VisibleCount = service.Queryables.Count } }.AsQueryable();
         }
     }
 

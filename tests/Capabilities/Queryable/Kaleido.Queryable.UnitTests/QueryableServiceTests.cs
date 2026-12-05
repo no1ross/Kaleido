@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Kaleido.Exceptions;
 using Kaleido.Observability;
 using Kaleido.Queryable.Registry;
-using Kaleido.Registry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Queryable.UnitTests;
@@ -366,7 +365,7 @@ public sealed class QueryableServiceTests
             typeof(TestContext),
             resultType,
             typeof(EmptyQueryViewParameters),
-            new QuerySourceMetadata(sourceType.Name, "Test", "Test", "Unit Test", kind, null, [], [], [], AuthorizationMetadata.Unspecified));
+            kind);
 
     private static QueryViewRegistration CreateViewRegistration() =>
         new(
@@ -374,8 +373,7 @@ public sealed class QueryableServiceTests
             typeof(TestViewRecord),
             typeof(EmptyQueryViewParameters),
             typeof(TestSource),
-            typeof(TestContext),
-            new QueryViewMetadata(nameof(TestView), "Test View", "Test View", null, [], []));
+            typeof(TestContext));
 
     public sealed class TestContext : IQueryContext
     {

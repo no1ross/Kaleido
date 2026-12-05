@@ -1,9 +1,11 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Client.UnitTests;
 
 public sealed class KaleidoTransportSelectorTests : Kaleido.UnitTests.SutFixture
 {
-    private static readonly RegistryTransportRoute Http = new() { Transport = "http", GatewayRoute = "/clinic/1" };
-    private static readonly RegistryTransportRoute Grpc = new() { Transport = "grpc", GatewayRoute = "/grpc/clinic/1" };
+    private static readonly TransportRouteDefinition Http = new() { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/clinic/1" } };
+    private static readonly TransportRouteDefinition Grpc = new() { Transport = "grpc" };
 
     private static KaleidoTransportSelector CreateSut() => new();
 
@@ -17,6 +19,7 @@ public sealed class KaleidoTransportSelectorTests : Kaleido.UnitTests.SutFixture
     public void Select_UsesThePublishedHttpRouteWhenOnlyHttpIsImplemented()
     {
         Assert.Same(Http, CreateSut().Select([Grpc, Http], ["http"]));
+        Assert.Equal("/clinic/1", Http.Http?.BasePath);
     }
 
     [Fact]

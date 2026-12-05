@@ -114,8 +114,7 @@ capability; removing one side of a collision in a later deployment gives the oth
 back. A hashed name shows that some capability shares the stem, even one the caller cannot see; it
 names nothing the caller can call.
 
-Step and input descriptions are the published metadata (`[ProcessStep]`, `[Description]`,
-`[Display]`): they are the interface the agent reads (ADR 0007). A query field's description is
+Step and input descriptions come from the caller-filtered Registry V1 `StepDefinition` and `ValueDefinition`, projected from supported authoring annotations once at the publisher's startup: they are the interface the agent reads (ADR 0007). A query field's description is
 shown where the field first appears in the tool (`filters`, else `searchText`, else `sort`). When
 the tools are built (the first request, and again whenever the registry changes) the adapter logs, at Warning, every capability, input and query field without a
 description, once per property (`service.Source.Field`), not once per tool.
@@ -154,7 +153,7 @@ confirmation. This raises the bar, not proof of consent: the client relays the f
 and Kaleido cannot tell a person from a client that answers forms itself. A step whose consent must be
 proven checks it in its service (for example a signed approval in its input).
 
-Classified fields (`DataClassificationAttribute`, e.g. `[PHI]`) are marked in input descriptions
+V1-classified fields (for example a `privacy:PHI` classification projected from `[PHI]`) are marked in input descriptions
 ("Sensitive (PHI).") and in the "Returns:" list (`Name (PHI)`), so an agent does not repeat or store
 them carelessly.
 

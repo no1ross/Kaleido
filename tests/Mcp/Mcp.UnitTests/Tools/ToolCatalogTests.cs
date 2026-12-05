@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using ModelContextProtocol.Protocol;
 
 namespace Kaleido.Mcp.Tools.UnitTests;
@@ -13,6 +14,21 @@ public sealed class ToolCatalogTests
     private static readonly KaleidoTool StartVisit = Tool("clinic_start_visit", KaleidoToolKind.Step);
 
     private static ToolCatalog CreateSut(params KaleidoTool[] tools) => new() { Tools = tools };
+
+    private static StepDefinition Step(string id, string? description = null) => new()
+    {
+        Id = id,
+        Description = description,
+        Availability = new StepAvailabilityDefinition(),
+        Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+    };
+
+    private static ServiceDefinition Service(string version, params StepDefinition[] steps) => new()
+    {
+        Id = new ServiceReference { Name = "clinic", Version = version },
+        Availability = new AvailabilityDefinition { Status = "available" },
+        Processes = [new ProcessDefinition { Id = "visits", Steps = steps }],
+    };
 
     [Fact]
     public void Find_ByTheExactToolName()
@@ -42,10 +58,10 @@ public sealed class ToolCatalogTests
     [Fact]
     public void FindStepMetadata_IgnoresCase()
     {
-        var step = new ProcessStepResponse { Name = "StartVisitStep" };
+        var step = Step("StartVisitStep");
         var sut = CreateSut(Patient, StartVisit) with
         {
-            Processes = [new ProcessRegistryItem { ServiceName = "clinic", Name = "clinic", ServiceVersion = "1", Steps = [step] }],
+            Services = [Service("1", step)],
         };
 
         Assert.Same(step, sut.FindStepMetadata("CLINIC", "startvisitstep", "1"));
@@ -60,7 +76,7 @@ public sealed class ToolCatalogTests
     {
         var sut = CreateSut(Patient, Tool("get_process_state")) with
         {
-            Processes = [new ProcessRegistryItem { ServiceName = "clinic", Name = "clinic", Steps = [new ProcessStepResponse { Name = "StartVisitStep" }] }],
+            Services = [Service("1", Step("StartVisitStep"))],
         };
 
         Assert.Null(sut.FindStepMetadata("clinic", name, serviceVersion: null));
@@ -70,15 +86,11 @@ public sealed class ToolCatalogTests
     [Fact]
     public void FindStepMetadata_ForDuplicateNames_ReturnsTheFirstPublication()
     {
-        var first = new ProcessStepResponse { Name = "StartVisitStep", DisplayName = "First" };
+        var first = Step("StartVisitStep") with { DisplayName = "First" };
         var second = first with { DisplayName = "Second" };
         var sut = CreateSut(Patient) with
         {
-            Processes =
-            [
-                new ProcessRegistryItem { ServiceName = "clinic", Name = "clinic", Steps = [first] },
-                new ProcessRegistryItem { ServiceName = "clinic", Name = "clinic", Steps = [second] },
-            ],
+            Services = [Service("1", first), Service("1", second)],
         };
 
         Assert.Same(first, sut.FindStepMetadata("clinic", "StartVisitStep", serviceVersion: null));
@@ -99,21 +111,19 @@ public sealed class ToolCatalogTests
     [Fact]
     public void FindStepMetadata_MatchesThePublishedServiceVersionWithoutDerivingItFromAUrl()
     {
-        var v1 = new ProcessStepResponse { Name = "Ask", Description = "First version" };
+        var v1 = Step("Ask", "First version");
         var v2 = v1 with { Description = "Second version" };
         var sut = CreateSut() with
         {
-            Processes =
-            [
-                new ProcessRegistryItem { ServiceName = "clinic", ServiceVersion = "1", Name = "clinic", Steps = [v1] },
-                new ProcessRegistryItem { ServiceName = "clinic", ServiceVersion = "2", Name = "clinic", Steps = [v2] },
-            ],
+            Services = [Service("1", v1), Service("2", v2)],
         };
 
         Assert.Same(v1, sut.FindStepMetadata("CLINIC", "ask", "1"));
         Assert.Same(v2, sut.FindStepMetadata("clinic", "Ask", "2"));
         Assert.Null(sut.FindStepMetadata("clinic", "Ask", "3"));
         Assert.Same(v1, (sut with { Tools = [] }).FindStepMetadata("clinic", "Ask", "1"));
+        Assert.Same(v2, (sut with { Services = [Service("2", v2)] }).FindStepMetadata("clinic", "Ask", "2"));
+        Assert.Null((sut with { Services = [Service("2", v2)] }).FindStepMetadata("clinic", "Ask", "1"));
     }
 
     [Fact]

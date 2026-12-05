@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<Description>Explicit HTTP endpoint composition for locally hosted Process/Queryable capabilities or the central Registry authority.</Description>
+		<Description>Explicit HTTP endpoint composition for locally hosted Process/Queryable capabilities and the local Registry.</Description>
 		<PackageTags>kaleido;hosting;http;server</PackageTags>
 	</PropertyGroup>
 	<ItemGroup>
@@ -9,6 +9,10 @@
 		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Http.Server\Kaleido.Process.Http.Server.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Http.Server\Kaleido.Queryable.Http.Server.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Http.Server\Kaleido.Registry.Http.Server.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<!-- The central authority's mapping hook reuses the local HTTP composition root. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido" />

@@ -415,7 +415,7 @@ public sealed class ProcessorStepInvokerTests
         var seen = Assert.IsType<KaleidoCorrelationContext>(recorder.Seen);
         Assert.Equal("req-1", seen.RequestId);
         Assert.Equal(context.ProcessId, seen.ProcessId);
-        Assert.Equal("test-step", seen.ExecutingStepName);
+        Assert.Equal(nameof(TestStep), seen.ExecutingStepName);
         Assert.Equal("intake", seen.CallingProcessorName);
         Assert.Equal("route", seen.CallingStepName);
     }
@@ -632,11 +632,6 @@ public sealed class ProcessorStepInvokerTests
             typeof(TestStep),
             typeof(TestStepResponse),
             typeof(THandler),
-            [],
-            [],
-            [],
-            new RepeatableOptions(),
-            new ProcessStepMetadata { Name = "test-step", Description = "Test step.", DisplayName = "displayname" },
             getResultFromTask,
             invokeHandlerAsync);
     }

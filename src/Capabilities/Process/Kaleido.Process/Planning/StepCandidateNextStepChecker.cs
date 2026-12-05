@@ -1,4 +1,5 @@
 using Kaleido.Process.Context;
+using Kaleido.Process.Registry;
 
 namespace Kaleido.Process.Planning;
 
@@ -18,7 +19,8 @@ internal interface IStepCandidateNextStepChecker
 
 internal sealed class StepCandidateNextStepChecker(
     IStepAvailabilityResolver availabilityResolver,
-    IInformationValidator informationValidator)
+    IInformationValidator informationValidator,
+    IProcessV1Definitions definitions)
     : IStepCandidateNextStepChecker
 {
     public void Check(
@@ -63,7 +65,7 @@ internal sealed class StepCandidateNextStepChecker(
                 continue;
             }
 
-            if (candidate.Registration?.IsInformationStep == true)
+            if (candidate.Registration is { } registration && definitions.Step(registration.StepType).Behavior.Purpose is "information")
             {
                 var problems = CheckAnswers(candidate, context);
 

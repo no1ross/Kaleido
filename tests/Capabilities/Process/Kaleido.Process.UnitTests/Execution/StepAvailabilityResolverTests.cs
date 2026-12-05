@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 using Kaleido.Process.Registry;
 
@@ -8,6 +9,8 @@ namespace Kaleido.Process.Execution.UnitTests;
 public sealed class StepAvailabilityResolverTests
     : SutFixture
 {
+    private readonly Dictionary<ProcessStepRegistration, StepDefinition> _steps = [];
+
     [Fact]
     public void ResolveCurrent_UsesOnlyCompletedSteps()
     {
@@ -725,25 +728,30 @@ public sealed class StepAvailabilityResolverTests
         };
     }
 
-    private static ProcessStepRegistration CreateRegistration<TStep>(
+    private ProcessStepRegistration CreateRegistration<TStep>(
         string name,
         IReadOnlyCollection<ProcessStepRegistration>? dependencies = null,
         IReadOnlyCollection<ProcessStepRegistration>? availableAfter = null,
         IReadOnlyCollection<ProcessStepRegistration>? availableUntil = null,
         bool repeatable = false)
     {
-        return new ProcessStepRegistration(
-            typeof(TStep),
-            typeof(TestStepResponse),
-            typeof(TestStepHandler),
-            dependencies ?? [],
-            availableAfter ?? [],
-            availableUntil ?? [],
-            new RepeatableOptions
+        var registration = new ProcessStepRegistration(typeof(TStep), typeof(TestStepResponse), typeof(TestStepHandler));
+        _steps.Add(registration, new StepDefinition
+        {
+            Id = name,
+            Availability = new StepAvailabilityDefinition
             {
-                Enabled = repeatable
+                DependsOn = (dependencies ?? []).Select(x => _steps[x].Id).ToArray(),
+                AvailableAfter = (availableAfter ?? []).Select(x => _steps[x].Id).ToArray(),
+                AvailableUntil = (availableUntil ?? []).Select(x => _steps[x].Id).ToArray()
             },
-            new ProcessStepMetadata { Name = name, Description = $"{name} description", DisplayName = $"{name} displayname" });
+            Behavior = new StepBehaviorDefinition
+            {
+                Purpose = typeof(IInformationStep).IsAssignableFrom(typeof(TStep)) ? "information" : "operation",
+                Repeatable = repeatable
+            }
+        });
+        return registration;
     }
 
     private static ProcessContext CreateContext(
@@ -765,27 +773,15 @@ public sealed class StepAvailabilityResolverTests
         };
     }
 
-    private static StepAvailabilityResolver CreateSut(
+    private StepAvailabilityResolver CreateSut(
         params ProcessStepRegistration[] registrations)
     {
-        var registry =
-            new Mock<IProcessorStepRegistry>();
-
-        registry
-            .Setup(x => x.Registrations)
-            .Returns(registrations);
-
-        foreach (var registration in registrations)
-        {
-            registry
-                .Setup(x =>
-                    x.Find(
-                        registration.Metadata.Name))
-                .Returns(registration);
-        }
-
-        return new StepAvailabilityResolver(
-            registry.Object);
+        var steps = registrations.Select(x => _steps[x]).ToArray();
+        var definitions = new Mock<IProcessV1Definitions>();
+        definitions.Setup(x => x.Process()).Returns(new ProcessDefinition { Id = "test-processor", Steps = steps });
+        definitions.Setup(x => x.Find(It.IsAny<string>()))
+            .Returns((string id) => steps.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)));
+        return new StepAvailabilityResolver(definitions.Object);
     }
 
     /// <summary>

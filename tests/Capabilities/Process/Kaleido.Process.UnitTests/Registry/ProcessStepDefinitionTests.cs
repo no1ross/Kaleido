@@ -9,12 +9,11 @@ public sealed class ProcessStepDefinitionTests
 
     private sealed record StepB : IProcessStep;
 
-    private static ProcessStepDefinition CreateSut(string name = "StepA") =>
+    private static ProcessStepDefinition CreateSut(Type? stepType = null) =>
         new()
         {
-            StepType = typeof(StepA),
+            StepType = stepType ?? typeof(StepA),
             HandlerType = typeof(object),
-            Metadata = new ProcessStepMetadata { Name = name, Description = "d", DisplayName = name },
         };
 
     // Relationships are collected as types while steps are discovered, resolved to definitions later.
@@ -37,7 +36,7 @@ public sealed class ProcessStepDefinitionTests
     public void TheResolvedRelationships_AreCollected_EachInItsOwnList()
     {
         var sut = CreateSut();
-        var other = CreateSut("StepB");
+        var other = CreateSut(typeof(StepB));
 
         sut.AddDependency(other);
         sut.AddAvailableAfter(other);
@@ -46,6 +45,27 @@ public sealed class ProcessStepDefinitionTests
         Assert.Equal([other], sut.Dependencies);
         Assert.Equal([other], sut.AvailableAfter);
         Assert.Equal([sut], sut.AvailableUntil);
+    }
+
+    [Fact]
+    public void MultipleAvailabilityRules_RetainTheirTargetsAndOrder()
+    {
+        var sut = CreateSut();
+        var other = CreateSut(typeof(StepB));
+
+        sut.AddAvailableAfterType(typeof(StepA));
+        sut.AddAvailableAfterType(typeof(StepB));
+        sut.AddAvailableUntilType(typeof(StepB));
+        sut.AddAvailableUntilType(typeof(StepA));
+        sut.AddAvailableAfter(sut);
+        sut.AddAvailableAfter(other);
+        sut.AddAvailableUntil(other);
+        sut.AddAvailableUntil(sut);
+
+        Assert.Equal([typeof(StepA), typeof(StepB)], sut.AvailableAfterTypes);
+        Assert.Equal([typeof(StepB), typeof(StepA)], sut.AvailableUntilTypes);
+        Assert.Equal([sut, other], sut.AvailableAfter);
+        Assert.Equal([other, sut], sut.AvailableUntil);
     }
 
     [Fact]

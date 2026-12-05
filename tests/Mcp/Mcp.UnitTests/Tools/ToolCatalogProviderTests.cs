@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Mcp.Observability;
 using Kaleido.Observability;
 using Microsoft.Extensions.Logging;
@@ -18,17 +19,24 @@ public sealed class ToolCatalogProviderTests
     private readonly Mock<IToolCatalogCache> cache = new();
     private readonly Dictionary<string, ToolCatalog> cached = new(StringComparer.Ordinal);
 
+    private static RegistryDocument Document(string? revision) => new()
+    {
+        Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
+        Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.UtcNow, Revision = revision },
+        Diagnostics = new RegistryDiagnostics(),
+    };
+
     public ToolCatalogProviderTests()
     {
         caller.SetupGet(x => x.IsInboundRequest).Returns(true);
         caller.SetupGet(x => x.Principal).Returns(new System.Security.Claims.ClaimsPrincipal(
             new System.Security.Claims.ClaimsIdentity(authenticationType: "test")));
         registry.Setup(x => x.GetRegistryAsync(null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new KaleidoRegistryDocument<KaleidoRegistry>(new KaleidoRegistry { Revision = revision }, null, false));
+            .ReturnsAsync(() => new KaleidoRegistryDocument<RegistryDocument>(Document(revision), null, false));
         unfiltered.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new KaleidoRegistry { Revision = unfilteredRevision });
-        builder.Setup(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()))
-            .Returns((KaleidoRegistry response, KaleidoRegistry _) => new ToolCatalog { Revision = response.Revision });
+            .ReturnsAsync(() => Document(unfilteredRevision));
+        builder.Setup(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()))
+            .Returns((RegistryDocument response, RegistryDocument _) => new ToolCatalog { Revision = response.Snapshot.Revision });
 
         // The cache is ToolCatalogCache's to test; here it remembers what it was given.
         ToolCatalog? known = null;
@@ -65,13 +73,13 @@ public sealed class ToolCatalogProviderTests
 
     private void RegistryRevisionIs(string? value) =>
         registry.Setup(x => x.GetRegistryAsync(null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new KaleidoRegistryDocument<KaleidoRegistry>(new KaleidoRegistry { Revision = value }, null, false));
+            .ReturnsAsync(new KaleidoRegistryDocument<RegistryDocument>(Document(value), null, false));
 
     [Fact]
     public async Task GetAsync_ReportsWhatTheOwnerShouldFix_AsWarnings_OncePerRevision()
     {
         var logger = new RecordingLogger();
-        builder.Setup(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()))
+        builder.Setup(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()))
             .Returns(new ToolCatalog
             {
                 MissingDescriptions = ["clinic_patient", "clinic_patient.name"],
@@ -108,7 +116,7 @@ public sealed class ToolCatalogProviderTests
     {
         var logger = new Mock<ILogger<ToolCatalogProvider>>();
         logger.Setup(x => x.IsEnabled(It.IsAny<LogLevel>())).Returns(false);
-        builder.Setup(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()))
+        builder.Setup(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()))
             .Returns(new ToolCatalog
             {
                 MissingDescriptions = ["clinic_patient"],
@@ -159,32 +167,48 @@ public sealed class ToolCatalogProviderTests
         Assert.Empty(logger.Entries);
     }
 
-    // #464: a registry without a revision has no known content: translated every time, never kept.
+    // A view without a revision is translated on every read, never cached.
     [Fact]
-    public async Task GetAsync_ACallerRegistryWithoutARevision_IsTranslatedEveryTime_AndNotKept()
+    public async Task GetAsync_ACallerRegistryWithoutARevision_IsTranslatedButNotCached()
     {
         RegistryRevisionIs(null);
 
         var first = await CreateSut().GetAsync(Cancel);
         var second = await CreateSut().GetAsync(Cancel);
 
-        Assert.Null(first.Revision);
+        Assert.Null(first.Unavailable);
         Assert.NotSame(first, second);
-        builder.Verify(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()), Times.Exactly(2));
+        builder.Verify(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()), Times.Exactly(2));
         cache.Verify(x => x.Add(It.IsAny<string>(), It.IsAny<ToolCatalog>()), Times.Never);
+        cache.Verify(x => x.TryGet(It.IsAny<string>(), out It.Ref<ToolCatalog?>.IsAny), Times.Never);
         observability.Verify(x => x.RegistryRead(McpTelemetry.RegistryFetched, string.Empty), Times.Exactly(2));
     }
 
     [Fact]
-    public async Task GetAsync_AnUnfilteredRegistryWithoutARevision_IsTranslatedEveryTime_AndNotKept()
+    public async Task GetAsync_AnUnfilteredRegistryWithoutARevision_IsTranslatedButNotCached()
     {
         unfiltered.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new KaleidoRegistry { Revision = null });
+            .ReturnsAsync(Document(null));
 
-        await CreateSut().GetAsync(Cancel);
-        await CreateSut().GetAsync(Cancel);
+        var first = await CreateSut().GetAsync(Cancel);
+        var second = await CreateSut().GetAsync(Cancel);
 
-        builder.Verify(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()), Times.Exactly(2));
+        Assert.Null(first.Unavailable);
+        Assert.Null(second.Unavailable);
+        builder.Verify(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()), Times.Exactly(2));
+        cache.Verify(x => x.Add(It.IsAny<string>(), It.IsAny<ToolCatalog>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetAsync_WithoutACallerVisibleDocument_FailsClosed()
+    {
+        registry.Setup(x => x.GetRegistryAsync(null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new KaleidoRegistryDocument<RegistryDocument>(null, null, false));
+
+        await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().GetAsync(Cancel));
+
+        builder.Verify(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()), Times.Never);
+        unfiltered.Verify(x => x.GetAsync(It.IsAny<CancellationToken>()), Times.Never);
         cache.Verify(x => x.Add(It.IsAny<string>(), It.IsAny<ToolCatalog>()), Times.Never);
     }
 
@@ -194,7 +218,7 @@ public sealed class ToolCatalogProviderTests
     {
         var catalog = await CreateSut().GetAsync(Cancel);
 
-        cache.Verify(x => x.Add("r-1|u-1", catalog), Times.Once);
+        cache.Verify(x => x.Add("3:r-13:u-1", catalog), Times.Once);
     }
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -215,7 +239,7 @@ public sealed class ToolCatalogProviderTests
         var second = await CreateSut().GetAsync(Cancel);
 
         Assert.Same(first, second);
-        builder.Verify(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()), Times.Once);
+        builder.Verify(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()), Times.Once);
         registry.Verify(x => x.GetRegistryAsync(null, It.IsAny<CancellationToken>()), Times.Exactly(2));
         observability.Verify(x => x.RegistryRead(McpTelemetry.RegistryHit, revision));
     }
@@ -227,12 +251,12 @@ public sealed class ToolCatalogProviderTests
 
         var other = "r-2";
         registry.Setup(x => x.GetRegistryAsync(null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new KaleidoRegistryDocument<KaleidoRegistry>(new KaleidoRegistry { Revision = other }, null, false));
+            .ReturnsAsync(new KaleidoRegistryDocument<RegistryDocument>(Document(other), null, false));
 
         var catalog = await CreateSut().GetAsync(Cancel);
 
         Assert.Equal(other, catalog.Revision);
-        builder.Verify(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()), Times.Exactly(2));
+        builder.Verify(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()), Times.Exactly(2));
     }
 
     // #435: the caller's registry gives the tools, the unfiltered one gives their names.
@@ -242,8 +266,8 @@ public sealed class ToolCatalogProviderTests
         await CreateSut().GetAsync(Cancel);
 
         builder.Verify(x => x.Build(
-            It.Is<KaleidoRegistry>(r => r.Revision == revision),
-            It.Is<KaleidoRegistry>(r => r.Revision == unfilteredRevision)), Times.Once);
+            It.Is<RegistryDocument>(r => r.Snapshot.Revision == revision),
+            It.Is<RegistryDocument>(r => r.Snapshot.Revision == unfilteredRevision)), Times.Once);
     }
 
     [Fact]
@@ -252,10 +276,10 @@ public sealed class ToolCatalogProviderTests
         await CreateSut().GetAsync(Cancel);
 
         unfiltered.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new KaleidoRegistry { Revision = "u-2" });
+            .ReturnsAsync(Document("u-2"));
         await CreateSut().GetAsync(Cancel);
 
-        builder.Verify(x => x.Build(It.IsAny<KaleidoRegistry>(), It.IsAny<KaleidoRegistry>()), Times.Exactly(2));
+        builder.Verify(x => x.Build(It.IsAny<RegistryDocument>(), It.IsAny<RegistryDocument>()), Times.Exactly(2));
     }
 
 }

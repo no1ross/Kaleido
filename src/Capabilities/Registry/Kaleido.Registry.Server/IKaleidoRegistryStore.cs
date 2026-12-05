@@ -1,3 +1,5 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Server;
 
 /// <summary>
@@ -27,7 +29,7 @@ public interface IKaleidoRegistryStore
     /// <param name="registration">The service, route version and deployed build.</param>
     /// <param name="capabilities">The registered capability model; the provider chooses its persistence representation.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    Task AddRegistrationAsync(RegistryRegistrationRecord registration, KaleidoRegistry capabilities, CancellationToken cancellationToken);
+    Task AddRegistrationAsync(RegistryRegistrationRecord registration, RegistryDocument capabilities, CancellationToken cancellationToken);
 
     /// <summary>Saves an instance at its registration, replacing the instance with the same id.</summary>
     Task SaveInstanceAsync(RegistryInstanceRecord instance, CancellationToken cancellationToken);
@@ -85,7 +87,7 @@ public interface IKaleidoRegistryStore
     /// The capabilities for the requested builds of one service version, keyed by build version. A build
     /// the store no longer has is left out. A build's published shape never changes.
     /// </summary>
-    Task<IReadOnlyDictionary<string, KaleidoRegistry>> GetCapabilitiesAsync(string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, RegistryDocument>> GetCapabilitiesAsync(string serviceName, string serviceVersion, IReadOnlyCollection<string> buildVersions, CancellationToken cancellationToken);
 }
 
 /// <summary>The outcome of a conditional renewal or removal of an instance.</summary>

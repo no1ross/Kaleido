@@ -1,3 +1,5 @@
+using Kaleido.Contracts.Registry.V1;
+
 namespace Kaleido.Registry.Server;
 
 // The control registry's writes (#553): an instance registers, heartbeats and deregisters. Each is checked
@@ -7,7 +9,7 @@ namespace Kaleido.Registry.Server;
 // service against what the caller may register in the same statement.
 internal interface IControlRegistry
 {
-    Task<RegistryAnswer> RegisterAsync(RegistryInstanceRegistration registration, RegistryCaller registrant, CancellationToken cancellationToken);
+    Task<RegistryAnswer> RegisterAsync(RegistryRegistration registration, RegistryCaller registrant, CancellationToken cancellationToken);
 
     Task<RegistryAnswer> HeartbeatAsync(Guid instanceId, RegistryHeartbeat heartbeat, RegistryCaller registrant, CancellationToken cancellationToken);
 
@@ -26,19 +28,38 @@ internal sealed class ControlRegistry(
 {
     private readonly IRegistryTransportPublicationValidator[] _validators = [.. validators];
 
-    public async Task<RegistryAnswer> RegisterAsync(RegistryInstanceRegistration registration, RegistryCaller registrant, CancellationToken cancellationToken)
+    public async Task<RegistryAnswer> RegisterAsync(RegistryRegistration registration, RegistryCaller registrant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
-        var transports = registration.Transports is { Count: > 0 } declared
-            ? declared
-            : [.. _validators.Select(validator => validator.DefaultRoute(registration)).OfType<RegistryTransportRoute>()];
+        if (!ValidContract(registration.Contract) || registration.Service is null)
+        {
+            return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, "Unsupported Registry contract or missing service.");
+        }
 
-        if (Invalid(registration, transports) is { } problem)
+        // Check caller-controlled identity and collections before asking an installed validator for a default.
+        if (InvalidIdentity(registration) is { } invalidIdentity)
+        {
+            return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, invalidIdentity);
+        }
+
+        if (registration.Routing is null)
+        {
+            return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, "A registration's routing must be a collection.");
+        }
+
+        var routes = registration.Routing is { Count: > 0 } declared
+            ? declared
+            : [new RouteDefinition
+            {
+                Service = registration.Service,
+                Transports = [.. _validators.Select(validator => validator.DefaultRoute(registration)).OfType<TransportRouteDefinition>()],
+            }];
+        if (Invalid(registration, routes) is { } problem)
         {
             return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, problem);
         }
 
-        if (serverOptions.AuthorizationMode != KaleidoAuthorizationMode.None && !registrants.MayRegister(registrant, registration.ServiceName))
+        if (serverOptions.AuthorizationMode != KaleidoAuthorizationMode.None && !registrants.MayRegister(registrant, registration.Service.Name))
         {
             return NotAllowed();
         }
@@ -47,31 +68,48 @@ internal sealed class ControlRegistry(
 
         // One record per service version and build: the capabilities are stamped with the version and
         // stored once; every instance of that build adds only its own row.
-        var publishedTransports = transports.Select(x => x with { Transport = x.Transport.ToLowerInvariant() }).ToArray();
-        var capabilities = new KaleidoRegistry
-        {
-            Processes = [.. registration.Processes.Select(x => x with { ServiceVersion = registration.ServiceVersion })],
-            Queryables = [.. registration.Queryables.Select(x => x with { ServiceVersion = registration.ServiceVersion })],
-            Routes = [new RegistryServiceRoute { ServiceName = registration.ServiceName, ServiceVersion = registration.ServiceVersion, Transports = publishedTransports }],
-        };
+        var capabilities = Publication(registration, routes, now);
         await store.AddRegistrationAsync(
-            new RegistryRegistrationRecord { ServiceName = registration.ServiceName, ServiceVersion = registration.ServiceVersion, BuildVersion = registration.BuildVersion, RegisteredUtc = now },
+            new RegistryRegistrationRecord { ServiceName = registration.Service.Name, ServiceVersion = registration.Service.Version, BuildVersion = registration.BuildVersion, RegisteredUtc = now },
             capabilities,
             cancellationToken);
         await store.SaveInstanceAsync(
-            new RegistryInstanceRecord { InstanceId = registration.InstanceId, ServiceName = registration.ServiceName, ServiceVersion = registration.ServiceVersion, BuildVersion = registration.BuildVersion, RegisteredUtc = now, LastHeartbeatUtc = now },
+            new RegistryInstanceRecord { InstanceId = registration.InstanceId, ServiceName = registration.Service.Name, ServiceVersion = registration.Service.Version, BuildVersion = registration.BuildVersion, RegisteredUtc = now, LastHeartbeatUtc = now },
             cancellationToken);
 
         // The first version registered becomes the service's current one; a later one never takes over here.
-        await store.GetOrSetCurrentVersionAsync(registration.ServiceName, registration.ServiceVersion, cancellationToken);
+        await store.GetOrSetCurrentVersionAsync(registration.Service.Name, registration.Service.Version, cancellationToken);
         await cache.InvalidateViewAsync(cancellationToken);
 
         return RegistryAnswer.Leased(Lease(registration.InstanceId, now));
     }
 
+    private static RegistryDocument Publication(RegistryRegistration registration, IReadOnlyList<RouteDefinition> routes, DateTimeOffset now) =>
+        new()
+        {
+            Contract = registration.Contract,
+            Snapshot = new RegistrySnapshot { GeneratedAt = now },
+            Diagnostics = new RegistryDiagnostics(),
+            Services = [new ServiceDefinition
+            {
+                Id = registration.Service,
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+                Processes = registration.Processes,
+                Queryables = registration.Queryables,
+            }],
+            Routing = [.. routes.Select(route => route with
+            {
+                Transports = [.. route.Transports.Select(transport => transport with { Transport = transport.Transport.ToLowerInvariant() })],
+            })],
+        };
+
     public async Task<RegistryAnswer> HeartbeatAsync(Guid instanceId, RegistryHeartbeat heartbeat, RegistryCaller registrant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(heartbeat);
+        if (!ValidContract(heartbeat.Contract))
+        {
+            return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, "Unsupported Registry contract.");
+        }
 
         var now = time.GetUtcNow();
         var change = await store.RenewInstanceAsync(instanceId, now, heartbeat.Healthy, AllowedServices(registrant), cancellationToken);
@@ -93,19 +131,40 @@ internal sealed class ControlRegistry(
 
     // Null (any service) when authorization is not enforced (development only).
     private IReadOnlyCollection<string>? AllowedServices(RegistryCaller registrant) =>
-        serverOptions.AuthorizationMode != KaleidoAuthorizationMode.None ? registrants.ServicesOf(registrant) : null;
+        serverOptions.AuthorizationMode != KaleidoAuthorizationMode.None ? registrants.ServicesOf(registrant) ?? [] : null;
 
     private RegistryLease Lease(Guid instanceId, DateTimeOffset now) =>
-        new() { InstanceId = instanceId, HeartbeatInterval = options.HeartbeatInterval, LeaseUntilUtc = now + options.Lease };
+        new() { Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version }, InstanceId = instanceId, HeartbeatIntervalMilliseconds = (long)options.HeartbeatInterval.TotalMilliseconds, LeaseUntilUtc = now + options.Lease };
 
-    private string? Invalid(RegistryInstanceRegistration registration, IReadOnlyCollection<RegistryTransportRoute> transports)
+    private static bool ValidContract(RegistryContractDescriptor? contract) =>
+        contract is { Name: RegistryContractNames.Registry, Version: RegistryContractNames.Version };
+
+    private string? Invalid(RegistryRegistration registration, IReadOnlyList<RouteDefinition> routes)
     {
-        if (!KaleidoServiceOptions.IsValidServiceName(registration.ServiceName))
+        var lookups = registration.Processes.SelectMany(process => process.Steps ?? [])
+            .Where(step => step is not null)
+            .SelectMany(step => step.Inputs ?? [])
+            .Where(input => input is not null)
+            .Select(input => input.ValueSource)
+            .OfType<ValueSourceDefinition>();
+        if (lookups.Any(source => !string.Equals(source.Kind, "lookup", StringComparison.Ordinal) || source.Lookup?.Service is null
+            || !KaleidoServiceOptions.IsValidServiceName(source.Lookup.Service.Name)
+            || !KaleidoServiceOptions.IsValidServiceVersion(source.Lookup.Service.Version)))
         {
-            return $"'{registration.ServiceName}' is not a service name.";
+            return "Each published lookup must name a valid target service and version.";
         }
 
-        if (!KaleidoServiceOptions.IsValidServiceVersion(registration.ServiceVersion))
+        return InvalidTransports(registration, routes);
+    }
+
+    private static string? InvalidIdentity(RegistryRegistration registration)
+    {
+        if (!KaleidoServiceOptions.IsValidServiceName(registration.Service.Name))
+        {
+            return $"'{registration.Service.Name}' is not a service name.";
+        }
+
+        if (!KaleidoServiceOptions.IsValidServiceVersion(registration.Service.Version))
         {
             return "Every registration names its service version: 1 to 64 ASCII letters, digits, '.', '-' or '_', starting with a letter or digit.";
         }
@@ -126,41 +185,31 @@ internal sealed class ControlRegistry(
             return "A registration's capabilities must be collections without null entries.";
         }
 
-        if (registration.Processes.Select(x => x.ServiceName).Concat(registration.Queryables.Select(x => x.ServiceName))
-            .Any(x => !string.Equals(x, registration.ServiceName, StringComparison.OrdinalIgnoreCase)))
-        {
-            return $"A registration of '{registration.ServiceName}' carries capabilities of another service.";
-        }
-
-        var lookups = registration.Processes.SelectMany(process => process.Steps ?? [])
-            .Where(step => step is not null)
-            .SelectMany(step => step.Fields ?? [])
-            .Where(field => field is not null)
-            .Select(field => field.Lookup)
-            .OfType<ProcessFieldLookup>();
-        if (lookups.Any(lookup => !KaleidoServiceOptions.IsValidServiceName(lookup.ServiceName)
-            || !KaleidoServiceOptions.IsValidServiceVersion(lookup.ServiceVersion)))
-        {
-            return "Each published lookup must name a valid target service and version.";
-        }
-
-        return InvalidTransports(registration, transports);
+        return null;
     }
 
-    private string? InvalidTransports(RegistryInstanceRegistration registration, IReadOnlyCollection<RegistryTransportRoute> transports)
+    private string? InvalidTransports(RegistryRegistration registration, IReadOnlyList<RouteDefinition> routes)
     {
-        if (registration.Transports is null)
+        if (registration.Routing?.Any(route => route is null) != false || routes.Count != 1)
         {
-            return "A registration's transports must be a collection.";
+            return "A registration must publish one route for its service version.";
         }
 
-        if (transports.Count == 0 && (registration.Processes.Count > 0 || registration.Queryables.Count > 0))
+        var route = routes[0];
+        if (route.Service is null || !string.Equals(route.Service.Name, registration.Service.Name, StringComparison.Ordinal)
+            || !string.Equals(route.Service.Version, registration.Service.Version, StringComparison.Ordinal)
+            || route.Transports is null)
+        {
+            return "A route must identify the exact registered service version and have transports.";
+        }
+
+        if (route.Transports.Count == 0 && (registration.Processes.Count > 0 || registration.Queryables.Count > 0))
         {
             return "A capability registration must declare a supported transport.";
         }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var transport in transports)
+        foreach (var transport in route.Transports)
         {
             if (transport is null || string.IsNullOrWhiteSpace(transport.Transport) || !seen.Add(transport.Transport))
             {

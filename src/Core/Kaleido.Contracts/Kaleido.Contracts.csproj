@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Implementation-neutral, versioned Kaleido Registry transport data contracts.</Description>
+		<PackageTags>kaleido;registry;contracts;interop</PackageTags>
+	</PropertyGroup>
+</Project>

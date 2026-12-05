@@ -111,9 +111,10 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
         return owner switch
         {
             "Kaleido" => true,
-            "Kaleido.Eventing" or "Kaleido.Registry" or "Kaleido.Server" => dependency != "Kaleido",
+            "Kaleido.Eventing" or "Kaleido.Server" => dependency != "Kaleido",
+            "Kaleido.Registry" => dependency is not ("Kaleido" or "Kaleido.Contracts"),
             "Kaleido.Process" or "Kaleido.Queryable" =>
-                dependency is not ("Kaleido" or "Kaleido.Eventing" or "Kaleido.Registry"),
+                dependency is not ("Kaleido" or "Kaleido.Contracts" or "Kaleido.Eventing" or "Kaleido.Registry"),
             "Kaleido.Http" => true,
             "Kaleido.Http.Server" => dependency is not ("Kaleido" or "Kaleido.Server" or "Kaleido.Http"),
             _ => false

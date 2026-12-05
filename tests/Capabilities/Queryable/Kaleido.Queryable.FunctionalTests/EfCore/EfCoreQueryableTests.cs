@@ -80,19 +80,19 @@ public sealed class EfCoreQueryableTests : IAsyncLifetime
     public static TheoryData<string, FilterOperator, object?[], int[]> Conditions() =>
         new()
         {
-            { nameof(MemberQueryContext.Name), FilterOperator.Contains, ["Stone"], [1, 3] },
-            { nameof(MemberQueryContext.Name), FilterOperator.StartsWith, ["Da"], [4] },
-            { nameof(MemberQueryContext.Name), FilterOperator.EndsWith, ["sh"], [5] },
-            { nameof(MemberQueryContext.City), FilterOperator.NotEquals, ["Austin"], [2, 4, 5] },
-            { nameof(MemberQueryContext.City), FilterOperator.In, ["Austin", "Denver"], [1, 3, 4] },
-            { nameof(MemberQueryContext.Plan), FilterOperator.Equals, [MemberPlan.Gold], [1, 4, 5] },
-            { nameof(MemberQueryContext.Plan), FilterOperator.In, [MemberPlan.Silver, MemberPlan.Bronze], [2, 3] },
-            { nameof(MemberQueryContext.Id), FilterOperator.Between, [2, 4], [2, 3, 4] },
-            { nameof(MemberQueryContext.IsActive), FilterOperator.IsFalse, [], [2, 5] },
-            { nameof(MemberQueryContext.JoinedUtc), FilterOperator.GreaterThanOrEqual, [new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc)], [3, 4, 5] },
-            { nameof(MemberQueryContext.Score), FilterOperator.IsNull, [], [2, 4] },
-            { nameof(MemberQueryContext.Score), FilterOperator.GreaterThan, [0.5], [1, 5] },
-            { nameof(MemberQueryContext.ExternalId), FilterOperator.Equals, [new Guid("00000000-0000-0000-0000-000000000003")], [3] },
+            { "name", FilterOperator.Contains, ["Stone"], [1, 3] },
+            { "name", FilterOperator.StartsWith, ["Da"], [4] },
+            { "name", FilterOperator.EndsWith, ["sh"], [5] },
+            { "city", FilterOperator.NotEquals, ["Austin"], [2, 4, 5] },
+            { "city", FilterOperator.In, ["Austin", "Denver"], [1, 3, 4] },
+            { "plan", FilterOperator.Equals, [MemberPlan.Gold], [1, 4, 5] },
+            { "plan", FilterOperator.In, [MemberPlan.Silver, MemberPlan.Bronze], [2, 3] },
+            { "id", FilterOperator.Between, [2, 4], [2, 3, 4] },
+            { "isActive", FilterOperator.IsFalse, [], [2, 5] },
+            { "joinedUtc", FilterOperator.GreaterThanOrEqual, [new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc)], [3, 4, 5] },
+            { "score", FilterOperator.IsNull, [], [2, 4] },
+            { "score", FilterOperator.GreaterThan, [0.5], [1, 5] },
+            { "externalId", FilterOperator.Equals, [new Guid("00000000-0000-0000-0000-000000000003")], [3] },
         };
 
     [Theory]
@@ -121,15 +121,15 @@ public sealed class EfCoreQueryableTests : IAsyncLifetime
                                 new QueryFilterGroup(
                                     LogicalOperator.Or,
                                     [
-                                        QueryFilterNode.CreateCondition(nameof(MemberQueryContext.Plan), FilterOperator.Equals, MemberPlan.Gold),
-                                        QueryFilterNode.CreateCondition(nameof(MemberQueryContext.City), FilterOperator.Equals, "Boston"),
+                                        QueryFilterNode.CreateCondition("plan", FilterOperator.Equals, MemberPlan.Gold),
+                                        QueryFilterNode.CreateCondition("city", FilterOperator.Equals, "Boston"),
                                     ])),
-                            QueryFilterNode.CreateCondition(nameof(MemberQueryContext.IsActive), FilterOperator.IsTrue),
+                            QueryFilterNode.CreateCondition("isActive", FilterOperator.IsTrue),
                         ])),
                 Sort:
                 [
-                    new QuerySort(nameof(MemberQueryContext.City), SortDirection.Ascending),
-                    new QuerySort(nameof(MemberQueryContext.Name), SortDirection.Descending),
+                    new QuerySort("city", SortDirection.Ascending),
+                    new QuerySort("name", SortDirection.Descending),
                 ]);
 
         var ids = await IdsAsync(body);
@@ -154,7 +154,7 @@ public sealed class EfCoreQueryableTests : IAsyncLifetime
     {
         var result =
             await QueryAsync<MemberCardView, MemberCard>(
-                new QueryBody(Filter: QueryFilterNode.CreateCondition(nameof(MemberQueryContext.Plan), FilterOperator.Equals, MemberPlan.Gold)));
+                new QueryBody(Filter: QueryFilterNode.CreateCondition("plan", FilterOperator.Equals, MemberPlan.Gold)));
 
         Assert.Equal(3, result.TotalCount);
         Assert.Equal(["Ava Stone (Austin)", "Dan Reyes (Denver)", "Eve Marsh (Boston)"], result.Results.Select(x => x.Label));

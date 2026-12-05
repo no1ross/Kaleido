@@ -1,0 +1,177 @@
+{
+  "contract": { "name": "kaleido-registry", "version": "1.0" },
+  "snapshot": { "generatedAt": "2026-11-30T12:00:00+00:00", "revision": "revision-7", "partial": true },
+  "services": [
+    {
+      "id": { "name": "orders", "version": "1" },
+      "availability": { "status": "available" },
+      "processes": [
+        {
+          "id": "orders", "displayName": "Orders", "description": "Create and track orders.", "entryPoint": true,
+          "initialSteps": ["PlaceOrderStep"],
+          "steps": [
+            {
+              "id": "PlaceOrderStep", "displayName": "Place order", "description": "Creates an order for a customer.",
+              "availability": { "dependsOn": [], "availableAfter": [], "availableUntil": [] },
+              "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": true, "requiresConfirmation": true },
+              "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["order-writer"], "match": "any" }] },
+              "inputs": [
+                {
+                  "id": "CustomerId", "displayName": "Customer", "prompt": "Which customer?",
+                  "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                  "valueSource": {
+                    "kind": "lookup",
+                    "lookup": {
+                      "service": { "name": "customers", "version": "1" },
+                      "queryable": "CustomerQuery", "view": "ActiveCustomers", "valueField": "Id",
+                      "displayFields": ["Name"], "group": "customer"
+                    }
+                  },
+                  "classifications": [{ "namespace": "orders", "code": "personal-data" }]
+                },
+                {
+                  "id": "Quantity", "presence": { "required": true, "nullable": false },
+                  "schema": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 100, "allowedValues": [], "deniedValues": [] },
+                  "classifications": []
+                },
+                {
+                  "id": "LineItems", "presence": { "required": false, "nullable": false },
+                  "schema": {
+                    "type": "array", "minItems": 1, "maxItems": 10,
+                    "items": {
+                      "type": "object", "properties": {
+                        "Code": {
+                          "id": "Code", "presence": { "required": true, "nullable": false },
+                          "schema": { "type": "string", "minLength": 1, "maxLength": 32, "allowedValues": [], "deniedValues": [] },
+                          "classifications": []
+                        }
+                      }, "allowedValues": [], "deniedValues": []
+                    }, "allowedValues": [], "deniedValues": []
+                  },
+                  "classifications": []
+                },
+                {
+                  "id": "Tags", "presence": { "required": false, "nullable": true },
+                  "schema": { "type": "object", "additionalProperties": { "type": "string", "allowedValues": [], "deniedValues": [] }, "allowedValues": [], "deniedValues": [] },
+                  "classifications": []
+                },
+                {
+                  "id": "ReferenceNumber", "presence": { "required": false, "nullable": false },
+                  "schema": {
+                    "type": "integer", "format": "int64", "minimum": 9007199254740993,
+                    "allowedValues": [{ "kind": "integer", "numericValue": 9007199254740993, "id": "special", "displayName": "Special reference" }],
+                    "deniedValues": []
+                  },
+                  "classifications": []
+                },
+                {
+                  "id": "Content", "presence": { "required": false, "nullable": true },
+                  "schema": { "type": "binary", "allowedValues": [], "deniedValues": [] },
+                  "classifications": []
+                }
+              ],
+              "result": {
+                "id": "Result", "presence": { "required": false, "nullable": false },
+                "schema": {
+                  "type": "object", "properties": {
+                    "OrderId": {
+                      "id": "OrderId", "presence": { "required": true, "nullable": false },
+                      "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                      "classifications": []
+                    },
+                    "Total": {
+                      "id": "Total", "presence": { "required": true, "nullable": false },
+                      "schema": { "type": "number", "format": "decimal", "minimum": 0.01, "allowedValues": [], "deniedValues": [] },
+                      "classifications": []
+                    }
+                  }, "allowedValues": [], "deniedValues": []
+                }, "classifications": []
+              },
+              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/placeorderstep" } }]
+            }
+          ],
+          "bindings": [{ "transport": "http", "operation": "state", "http": { "method": "GET", "path": "/processes/{processId}" } }]
+        }
+      ],
+      "queryables": []
+    },
+    {
+      "id": { "name": "customers", "version": "1" },
+      "availability": { "status": "degraded" }, "processes": [],
+      "queryables": [
+        {
+          "id": "CustomerQuery", "displayName": "Customer search", "description": "Find customers by name.",
+          "access": { "mode": "authenticated", "requirements": [] },
+          "fields": [
+            {
+              "id": "Name", "presence": { "required": false, "nullable": false },
+              "schema": { "type": "string", "allowedValues": [], "deniedValues": [] },
+              "capabilities": {
+                "filter": { "operators": ["equals", "contains"] },
+                "search": { "priority": 1, "match": "contains" },
+                "sort": { "directions": ["ascending", "descending"] }
+              }, "classifications": []
+            }
+          ],
+          "parameters": [],
+          "result": {
+            "kind": "collection",
+            "itemSchema": { "type": "object", "properties": {
+              "Id": { "id": "Id", "presence": { "required": true, "nullable": false }, "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] }, "classifications": [] },
+              "Name": { "id": "Name", "presence": { "required": true, "nullable": false }, "schema": { "type": "string", "allowedValues": [], "deniedValues": [] }, "classifications": [] }
+            }, "allowedValues": [], "deniedValues": [] }
+          },
+          "views": [
+            {
+              "id": "ActiveCustomers", "displayName": "Active customers",
+              "access": { "mode": "restricted", "requirements": [
+                { "type": "policy-reference", "namespace": "customers", "values": ["customers.read"], "match": "all" }
+              ] },
+              "parameters": [
+                {
+                  "id": "Region", "presence": { "required": false, "nullable": true },
+                  "schema": {
+                    "type": "string",
+                    "allowedValues": [
+                      { "kind": "string", "stringValue": "north", "id": "north", "displayName": "Northern region" },
+                      { "kind": "string", "stringValue": "south", "id": "south", "displayName": "Southern region" }
+                    ], "deniedValues": []
+                  }, "classifications": []
+                }
+              ],
+              "result": {
+                "kind": "collection",
+                "itemSchema": {
+                  "type": "object", "properties": {
+                    "Id": {
+                      "id": "Id", "presence": { "required": true, "nullable": false },
+                      "schema": { "type": "string", "format": "uuid", "allowedValues": [], "deniedValues": [] },
+                      "classifications": []
+                    },
+                    "Name": {
+                      "id": "Name", "presence": { "required": true, "nullable": false },
+                      "schema": { "type": "string", "allowedValues": [], "deniedValues": [] },
+                      "classifications": []
+                    }
+                  }, "allowedValues": [], "deniedValues": []
+                }
+              },
+              "paging": { "defaultPageSize": 25, "maximumPageSize": 100, "defaultSort": [{ "field": "Name", "direction": "ascending" }] },
+              "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/customerquery/activecustomers/query" } }]
+            }
+          ],
+          "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/customerquery/query" } }]
+        }
+      ]
+    }
+  ],
+  "routing": [
+    { "service": { "name": "orders", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] },
+    { "service": { "name": "customers", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] }
+  ],
+  "diagnostics": {
+    "errors": [{ "code": "registry_refresh_failed", "source": "registry", "message": "A Registry read could not be refreshed." }],
+    "missingServices": [{ "service": { "name": "shipping", "version": "1" }, "reason": "expected", "message": "An expected service did not register." }]
+  }
+}

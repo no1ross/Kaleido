@@ -78,11 +78,11 @@ Both message collections are present on Process execution responses. `BusinessMe
 | `IdempotencyInProgress` | `pro_idempotency_in_progress` | The first request with this `Idempotency-Key` is still running, so this one did not run; retry with the same key after `Retry-After` to get its answer (409) |
 | `IdempotencyOutcomeUnknown` | `pro_idempotency_outcome_unknown` | The first request with this `Idempotency-Key` did not finish with an answer - it never finished within its lease (e.g. the service stopped), or failed after its step may have run (a 5xx, an unexpected error, a cancellation) - so it may or may not have run and is not run again with this key until `IdempotencyUnknownOutcomeRetention` passes; read the process state and decide, or continue with a new key (409) |
 | `InvalidRequest` | `pro_invalid_request` | An execute request names a step more than once (400), or a step reached the runtime as something other than its step type |
-| `ValidationFailed` | `pro_validation_failed` | Generic, custom, or object-level step validation failed |
+| `ValidationFailed` | `pro_validation_failed` | A supplied step input violates a Registry V1 value rule without a more specific Process code |
 | `Required` | `pro_required` | Required step field is missing |
-| `InvalidLength` | `pro_invalid_length` | Step field violates a length constraint |
+| `InvalidLength` | `pro_invalid_length` | Step field violates a V1 text-length or collection-count constraint |
 | `OutOfRange` | `pro_out_of_range` | Step field violates a range constraint |
-| `InvalidFormat` | `pro_invalid_format` | Step field violates a format constraint |
+| `InvalidFormat` | `pro_invalid_format` | Step field's typed value does not match its declared Registry V1 type |
 | `AlreadyProcessed` | `pro_already_processed` | Previously completed step needs no further execution |
 | `DependencyNotSatisfied` | `pro_dependency_not_satisfied` | Required step dependency is incomplete |
 | `InvalidRequiredStep` | `pro_invalid_required_step` | Required next step is invalid |
@@ -208,7 +208,7 @@ The reference provider owns its own code; core knows nothing about it.
 
 ## `RegistryErrorCodes` - control registry (`Kaleido.Registry`)
 
-Answered by the central HTTP listener (`Kaleido.Registry.Http.Server`) in a `KaleidoErrorResponse` (#553), and shared so participants recognize them; see [the authority README](../src/Capabilities/Registry/Kaleido.Registry.Server/README.md).
+Answered by the separate central HTTP listener (`Kaleido.Registry.Control.Http.Server`) or local Registry HTTP listener in a V1 `RegistryErrorResponse`, and shared so participants recognize them; see [the authority README](../src/Capabilities/Registry/Kaleido.Registry.Server/README.md).
 
 | Constant | Code | Meaning |
 | --- | --- | --- |
@@ -216,6 +216,7 @@ Answered by the central HTTP listener (`Kaleido.Registry.Http.Server`) in a `Kal
 | `ReaderNotAllowed` | `registry_reader_not_allowed` | 403: only Kaleido hosts (`Kaleido:Registry:ReaderPolicy`) read the documents for keeping a copy fresh (`/registry/capabilities`, `/registry/availability`) and the status (`/registry/status`); anyone else reads `GET /registry`, filtered for them |
 | `InstanceUnknown` | `registry_instance_unknown` | 404: the registry does not know the instance (it restarted, failed over or removed it); the instance registers again |
 | `InvalidRegistration` | `registry_invalid_registration` | 400: invalid service identity/version or instance id, a capability of another service, or an unsupported transport or unsafe published logical route |
+| `UnsupportedContractVersion` | `registry_unsupported_contract_version` | 406: a local or central Registry GET pins a contract version this listener does not support; no catalog or authority data is returned |
 
 ## `McpErrorCodes` - MCP adapter (`Kaleido.Mcp`)
 

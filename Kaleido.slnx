@@ -37,6 +37,7 @@
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Client/Kaleido.Registry.Client.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http/Kaleido.Registry.Http.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http.Server/Kaleido.Registry.Http.Server.csproj" />
+    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Control.Http.Server/Kaleido.Registry.Control.Http.Server.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http.Client/Kaleido.Registry.Http.Client.csproj" />
   </Folder>
   <Folder Name="/src/Capabilities/Queryable/">
@@ -60,6 +61,7 @@
   </Folder>
   <Folder Name="/src/Core/">
     <File Path="src/Core/AGENTS.md" />
+    <Project Path="src/Core/Kaleido.Contracts/Kaleido.Contracts.csproj" />
     <Project Path="src/Core/Kaleido/Kaleido.csproj" />
   </Folder>
   <Folder Name="/src/Events/">
@@ -100,8 +102,10 @@
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Client.UnitTests/Kaleido.Registry.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.UnitTests/Kaleido.Registry.Http.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.UnitTests/Kaleido.Registry.Http.Server.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.UnitTests/Kaleido.Registry.Control.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Client.UnitTests/Kaleido.Registry.Http.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.FunctionalTests/Kaleido.Registry.Http.Server.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.FunctionalTests/Kaleido.Registry.Control.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Client.FunctionalTests/Kaleido.Registry.Http.Client.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.IntegrationTests/Kaleido.Registry.IntegrationTests.csproj" />
   </Folder>
@@ -136,6 +140,7 @@
     <Project Path="tests/Events/Kaleido.Eventing.UnitTests/Kaleido.Eventing.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Core/">
+    <Project Path="tests/Core/Kaleido.Contracts.IntegrationTests/Kaleido.Contracts.IntegrationTests.csproj" />
     <Project Path="tests/Core/Kaleido.UnitTests/Kaleido.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Transports/">

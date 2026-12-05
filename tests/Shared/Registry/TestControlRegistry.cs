@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Hosting.Http;
-using Kaleido.Registry.Http.Server;
+using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Registry.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -85,7 +86,8 @@ public sealed class TestControlRegistry : IAsyncDisposable
             await registry.RefreshAsync(TestContext.Current.CancellationToken);
             await hydrated.RefreshAsync(TestContext.Current.CancellationToken);
             var view = await hydrated.GetAsync(TestContext.Current.CancellationToken);
-            if (view.Routes.Any(route => route.ServiceName == service.ServiceName && route.ServiceVersion == service.ServiceVersion))
+            if (view.Routing.Any(route => string.Equals(route.Service.Name, service.ServiceName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(route.Service.Version, service.ServiceVersion, StringComparison.Ordinal)))
             {
                 return;
             }
@@ -112,10 +114,10 @@ public sealed class TestControlRegistry : IAsyncDisposable
             var response = await base.SendAsync(request, cancellationToken);
             if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/registry/instances" && response.IsSuccessStatusCode && request.Content is not null)
             {
-                var instance = await request.Content.ReadFromJsonAsync<RegistryInstanceRegistration>(KaleidoJsonOptions.Options, cancellationToken);
+                var instance = await request.Content.ReadFromJsonAsync<RegistryRegistration>(KaleidoJsonOptions.Options, cancellationToken);
                 if (instance is not null)
                 {
-                    registry.registered.GetOrAdd((instance.ServiceName, instance.ServiceVersion), _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+                    registry.registered.GetOrAdd((instance.Service.Name, instance.Service.Version), _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
                 }
             }
 

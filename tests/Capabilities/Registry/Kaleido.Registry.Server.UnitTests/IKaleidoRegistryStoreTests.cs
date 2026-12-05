@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Contracts.Registry.V1;
 using static Kaleido.Registry.Server.UnitTests.RegistryTestData;
 
 namespace Kaleido.Registry.Server.UnitTests;
@@ -11,8 +12,36 @@ public abstract class IKaleidoRegistryStoreTests
 {
     private static readonly DateTimeOffset At = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly (RegistryRegistrationRecord Record, KaleidoRegistry Capabilities) V1 = Registration("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []));
-    private static readonly (RegistryRegistrationRecord Record, KaleidoRegistry Capabilities) V2 = Registration("radiology", "2", Entry([ProcessorWith("radiology", "ReviewStep")], []));
+    private static readonly (RegistryRegistrationRecord Record, RegistryDocument Capabilities) V1 = Registration("radiology", "1", "OrderScanStep");
+    private static readonly (RegistryRegistrationRecord Record, RegistryDocument Capabilities) V2 = Registration("radiology", "2", "ReviewStep");
+
+    private static (RegistryRegistrationRecord Record, RegistryDocument Capabilities) Registration(string service, string version, string processId)
+    {
+        var identity = new ServiceReference { Name = service, Version = version };
+        return (new RegistryRegistrationRecord
+        {
+            ServiceName = service,
+            ServiceVersion = version,
+            BuildVersion = "1.0.0-preview.1",
+            RegisteredUtc = At,
+        }, new RegistryDocument
+        {
+            Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
+            Snapshot = new RegistrySnapshot { GeneratedAt = At, Revision = $"{service}-{version}" },
+            Diagnostics = new RegistryDiagnostics(),
+            Services = [new ServiceDefinition
+            {
+                Id = identity,
+                Availability = new AvailabilityDefinition { Status = "notReported" },
+                Processes = [new ProcessDefinition { Id = processId }],
+            }],
+            Routing = [new RouteDefinition
+            {
+                Service = identity,
+                Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }],
+            }],
+        });
+    }
 
     protected static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -26,7 +55,7 @@ public abstract class IKaleidoRegistryStoreTests
         var store = CreateStore();
 
         await store.AddRegistrationAsync(V1.Record, V1.Capabilities, Cancel);
-        await store.AddRegistrationAsync(V1.Record with { RegisteredUtc = At.AddHours(1) }, new KaleidoRegistry(), Cancel);
+        await store.AddRegistrationAsync(V1.Record with { RegisteredUtc = At.AddHours(1) }, V2.Capabilities, Cancel);
         await store.AddRegistrationAsync(V2.Record, V2.Capabilities, Cancel);
 
         Assert.Equal([V1.Record, V2.Record], (await CreateStore().ReadAsync(Cancel)).Registrations.OrderBy(x => x.ServiceVersion, StringComparer.Ordinal));

@@ -1,25 +1,24 @@
+using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kaleido.Registry.Client.UnitTests;
 
-// #553: a participant's registry is the control registry's, kept in memory: two documents, each checked on
-// its own interval with its ETag, composed into the one registry every reader gets.
-public sealed class CentralRegistrySourceTests
-    : Kaleido.UnitTests.SutFixture, IDisposable
+public sealed class CentralRegistrySourceTests : Kaleido.UnitTests.SutFixture, IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
-    // The pace the registry hands out with its availability.
     private static readonly TimeSpan AvailabilityEvery = TimeSpan.FromSeconds(10);
-
-    private static readonly KaleidoRegistry Capabilities = new()
+    private static readonly RegistryContractDescriptor Contract = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+    private static readonly ServiceReference CodeSets = new() { Name = "code-sets", Version = "3" };
+    private static readonly RegistryDocument Capabilities = new()
     {
-        Processes = [new ProcessRegistryItem { Name = "code-sets", ServiceName = "code-sets", ServiceVersion = "3" }],
-        Revision = "caps-1",
+        Contract = Contract,
+        Snapshot = new RegistrySnapshot { GeneratedAt = Start, Revision = "caps-1" },
+        Diagnostics = new RegistryDiagnostics(),
+        Services = [new ServiceDefinition { Id = CodeSets, Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported } }],
     };
-
-    private static readonly KaleidoRegistryAvailability Available = Availability(RegistryStatusNames.Available, "avail-1");
+    private static readonly RegistryAvailabilityDocument Available = Availability(RegistryAvailabilityNames.Available, "avail-1");
 
     private readonly FakeTimeProvider time = new(Start);
     private readonly Mock<IKaleidoRegistryClient> client = new();
@@ -32,9 +31,9 @@ public sealed class CentralRegistrySourceTests
         answers["capabilities"] = _ => Ok(Capabilities, "caps-1");
         answers["availability"] = _ => Ok(Available, "avail-1");
         client.Setup(x => x.GetCapabilitiesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Returns((string? etag, CancellationToken _) => AnswerAsync<KaleidoRegistry>("capabilities", etag));
+            .Returns((string? etag, CancellationToken _) => AnswerAsync<RegistryDocument>("capabilities", etag));
         client.Setup(x => x.GetAvailabilityAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Returns((string? etag, CancellationToken _) => AnswerAsync<KaleidoRegistryAvailability>("availability", etag));
+            .Returns((string? etag, CancellationToken _) => AnswerAsync<RegistryAvailabilityDocument>("availability", etag));
     }
 
     private Task<KaleidoRegistryDocument<T>> AnswerAsync<T>(string document, string? etag) where T : class
@@ -65,20 +64,23 @@ public sealed class CentralRegistrySourceTests
         {
             sut.Dispose();
         }
-
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static KaleidoRegistryAvailability Availability(string status, string revision) =>
-        new()
+    private static RegistryAvailabilityDocument Availability(string status, string revision) => new()
+    {
+        Contract = Contract,
+        Services = [new RegistryServiceAvailability
         {
-            Services = [new RegistryServiceAvailability { ServiceName = "code-sets", ServiceVersion = "3", IsCurrent = true, Status = status }],
-            AvailabilityInterval = AvailabilityEvery,
-            CapabilitiesRevision = "caps-1",
-            Revision = revision,
-            GeneratedAt = Start,
-        };
+            Service = CodeSets,
+            IsCurrent = true,
+            Availability = new AvailabilityDefinition { Status = status },
+        }],
+        AvailabilityIntervalMilliseconds = (long)AvailabilityEvery.TotalMilliseconds,
+        CapabilitiesRevision = "caps-1",
+        Snapshot = new RegistrySnapshot { GeneratedAt = Start, Revision = revision },
+    };
 
     private static KaleidoRegistryDocument<T> Ok<T>(T value, string etag) where T : class =>
         new(value, $"\"{etag}\"", NotModified: false);
@@ -95,39 +97,36 @@ public sealed class CentralRegistrySourceTests
     public async Task BeforeTheFirstRead_TheRegistryIsEmpty_AndPartial()
     {
         var sut = CreateSut();
-
         var registry = await sut.GetAsync(Cancel);
 
-        Assert.Empty(registry.Processes);
-        Assert.Equal(CentralRegistrySource.ErrorSource, Assert.Single(registry.Errors).Source);
-        Assert.Null(registry.Revision);
+        Assert.Empty(registry.Services);
+        Assert.True(registry.Snapshot.Partial);
+        Assert.Equal(RegistryClientErrorCodes.RequestFailed, Assert.Single(registry.Diagnostics.Errors).Code);
+        Assert.Equal(CentralRegistrySource.ErrorSource, Assert.Single(registry.Diagnostics.Errors).Source);
+        Assert.Null(registry.Snapshot.Revision);
         Assert.False(sut.HasRead);
     }
 
-    // Each capability carries its version's overall status; the revision follows both documents.
     [Fact]
     public async Task AfterASync_TheRegistry_IsTheCapabilitiesWithTheirStatus()
     {
         var sut = CreateSut();
-
         await sut.SyncAsync(force: true, Cancel);
 
         var registry = await sut.GetAsync(Cancel);
-        Assert.Equal(RegistryStatusNames.Available, Assert.Single(registry.Processes).Status);
-        Assert.Empty(registry.Errors);
-        Assert.Equal("avail-1", registry.Revision);
-        Assert.Equal(RegistryStatusNames.Available, Assert.Single((await sut.GetAvailabilityAsync(Cancel)).Services).Status);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(registry.Services).Availability.Status);
+        Assert.Empty(registry.Diagnostics.Errors);
+        Assert.Equal("avail-1", registry.Snapshot.Revision);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single((await sut.GetAvailabilityAsync(Cancel)).Services).Availability.Status);
         Assert.True(sut.HasRead);
         client.Verify(x => x.GetCapabilitiesAsync(null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // The capabilities held are the ones the availability names: never read again, however long.
     [Fact]
     public async Task CurrentCapabilities_AreNotReadAgain()
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-
         for (var i = 0; i < 10; i++)
         {
             time.Advance(AvailabilityEvery);
@@ -137,31 +136,37 @@ public sealed class CentralRegistrySourceTests
         Assert.Equal((1, 11), (Reads("capabilities"), Reads("availability")));
     }
 
-    // A deployment: the availability names other capabilities, which are read in the same check.
     [Fact]
     public async Task NewCapabilities_AreReadInTheSameCheck()
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-        var deployed = Capabilities with { Processes = [.. Capabilities.Processes, new ProcessRegistryItem { Name = "member", ServiceName = "member", ServiceVersion = "1" }], Revision = "caps-2" };
+        var deployed = Capabilities with
+        {
+            Services = [.. Capabilities.Services, new ServiceDefinition
+            {
+                Id = new ServiceReference { Name = "member", Version = "1" },
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+            }],
+            Snapshot = Capabilities.Snapshot with { Revision = "caps-2" },
+        };
         answers["capabilities"] = _ => Ok(deployed, "caps-2");
-        answers["availability"] = _ => Ok(Available with { CapabilitiesRevision = "caps-2", Revision = "avail-2" }, "avail-2");
+        answers["availability"] = _ => Ok(Available with { CapabilitiesRevision = "caps-2", Snapshot = Available.Snapshot with { Revision = "avail-2" } }, "avail-2");
 
         time.Advance(AvailabilityEvery);
         await sut.SyncAsync(force: false, Cancel);
 
         Assert.Equal(2, Reads("capabilities"));
-        Assert.Equal(["code-sets", "member"], (await sut.GetAsync(Cancel)).Processes.Select(x => x.ServiceName).Order());
+        Assert.Equal(["code-sets", "member"], (await sut.GetAsync(Cancel)).Services.Select(x => x.Id.Name).Order());
     }
 
-    // An availability naming no capabilities revision: they are checked each time, with their ETag.
     [Fact]
     public async Task WithoutACapabilitiesRevision_TheCapabilitiesAreCheckedEachTime()
     {
         answers["availability"] = _ => Ok(Available with { CapabilitiesRevision = null }, "avail-1");
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-        answers["capabilities"] = _ => Unchanged<KaleidoRegistry>();
+        answers["capabilities"] = _ => Unchanged<RegistryDocument>();
 
         time.Advance(AvailabilityEvery);
         await sut.SyncAsync(force: false, Cancel);
@@ -177,40 +182,36 @@ public sealed class CentralRegistrySourceTests
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-
         time.Advance(AvailabilityEvery + TimeSpan.FromTicks(ticksFromTheInterval));
-        answers["availability"] = _ => Unchanged<KaleidoRegistryAvailability>();
+        answers["availability"] = _ => Unchanged<RegistryAvailabilityDocument>();
         await sut.SyncAsync(force: false, Cancel);
 
         Assert.Equal(reads, Reads("availability"));
     }
 
-    // A check sends the held ETag; 304 keeps the registry, and its revision, as they were.
     [Fact]
     public async Task ANotModifiedAnswer_KeepsTheRegistry()
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
         var first = await sut.GetAsync(Cancel);
-
-        answers["capabilities"] = _ => Unchanged<KaleidoRegistry>();
-        answers["availability"] = _ => Unchanged<KaleidoRegistryAvailability>();
+        answers["capabilities"] = _ => Unchanged<RegistryDocument>();
+        answers["availability"] = _ => Unchanged<RegistryAvailabilityDocument>();
         await sut.SyncAsync(force: true, Cancel);
 
-        Assert.Equal(first.Revision, (await sut.GetAsync(Cancel)).Revision);
+        Assert.Equal(first.Snapshot.Revision, (await sut.GetAsync(Cancel)).Snapshot.Revision);
         Assert.Equal("\"caps-1\"", requests.Last(x => x.Document == "capabilities").ETag);
     }
 
     [Fact]
     public async Task ANotModifiedAnswerBeforeTheFirstRead_IsAPartialFailure()
     {
-        answers["availability"] = _ => Unchanged<KaleidoRegistryAvailability>();
+        answers["availability"] = _ => Unchanged<RegistryAvailabilityDocument>();
         var sut = CreateSut();
-
         await sut.SyncAsync(force: true, Cancel);
 
         Assert.False(sut.HasRead);
-        Assert.Contains("availability unchanged before it was read", Assert.Single((await sut.GetAsync(Cancel)).Errors).Reason, StringComparison.Ordinal);
+        Assert.Contains("availability unchanged before it was read", Assert.Single((await sut.GetAsync(Cancel)).Diagnostics.Errors).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,34 +219,31 @@ public sealed class CentralRegistrySourceTests
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-        answers["availability"] = _ => new KaleidoRegistryDocument<KaleidoRegistryAvailability>(null, null, NotModified: false);
-
+        answers["availability"] = _ => new KaleidoRegistryDocument<RegistryAvailabilityDocument>(null, null, NotModified: false);
         await sut.SyncAsync(force: true, Cancel);
 
         var registry = await sut.GetAsync(Cancel);
-        Assert.Single(registry.Processes);
-        Assert.Null(registry.Revision);
-        Assert.Contains("availability with no payload", Assert.Single(registry.Errors).Reason, StringComparison.Ordinal);
+        Assert.Single(registry.Services);
+        Assert.True(registry.Snapshot.Partial);
+        Assert.Null(registry.Snapshot.Revision);
+        Assert.Contains("availability with no payload", Assert.Single(registry.Diagnostics.Errors).Message, StringComparison.Ordinal);
     }
 
-    // A status flip is a new revision: the host rebuilds what it serves.
     [Fact]
     public async Task AStatusFlip_IsANewRegistry()
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
         var first = await sut.GetAsync(Cancel);
-
-        answers["availability"] = _ => Ok(Availability(RegistryStatusNames.Unavailable, "avail-2"), "avail-2");
+        answers["availability"] = _ => Ok(Availability(RegistryAvailabilityNames.Unavailable, "avail-2"), "avail-2");
         time.Advance(AvailabilityEvery);
         await sut.SyncAsync(force: false, Cancel);
 
         var flipped = await sut.GetAsync(Cancel);
-        Assert.Equal(RegistryStatusNames.Unavailable, Assert.Single(flipped.Processes).Status);
-        Assert.NotEqual(first.Revision, flipped.Revision);
+        Assert.Equal(RegistryAvailabilityNames.Unavailable, Assert.Single(flipped.Services).Availability.Status);
+        Assert.NotEqual(first.Snapshot.Revision, flipped.Snapshot.Revision);
     }
 
-    // A failed read keeps the last copy, partial and without a revision; the next good read recovers it.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -254,18 +252,18 @@ public sealed class CentralRegistrySourceTests
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
         answers["availability"] = _ => unreachable ? Failed(null) : Failed("503");
-
         await sut.SyncAsync(force: true, Cancel);
         var failed = await sut.GetAsync(Cancel);
         answers["availability"] = _ => Ok(Available, "avail-1");
         await sut.SyncAsync(force: true, Cancel);
         var recovered = await sut.GetAsync(Cancel);
 
-        Assert.Single(failed.Processes);
-        Assert.Equal(CentralRegistrySource.ErrorSource, Assert.Single(failed.Errors).Source);
-        Assert.Null(failed.Revision);
-        Assert.Empty(recovered.Errors);
-        Assert.NotNull(recovered.Revision);
+        Assert.Single(failed.Services);
+        Assert.True(failed.Snapshot.Partial);
+        Assert.Equal(CentralRegistrySource.ErrorSource, Assert.Single(failed.Diagnostics.Errors).Source);
+        Assert.Null(failed.Snapshot.Revision);
+        Assert.Empty(recovered.Diagnostics.Errors);
+        Assert.NotNull(recovered.Snapshot.Revision);
     }
 
     [Theory]
@@ -277,7 +275,6 @@ public sealed class CentralRegistrySourceTests
         var logger = new Mock<ILogger<CentralRegistrySource>>();
         logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
         var sut = CreateSut(logger.Object);
-
         await sut.SyncAsync(force: true, Cancel);
 
         var log = Assert.Single(logger.Invocations, x => x.Method.Name == nameof(ILogger.Log));
@@ -292,41 +289,37 @@ public sealed class CentralRegistrySourceTests
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-
         await sut.RefreshAsync(Cancel);
-
         Assert.Equal((2, 2), (Reads("capabilities"), Reads("availability")));
     }
 
-    // A read that never succeeded says why.
     [Fact]
     public async Task WhenTheFirstReadFails_TheRegistryStaysEmpty_WithTheReason()
     {
         answers["capabilities"] = _ => Failed("403");
         var sut = CreateSut();
-
         await sut.SyncAsync(force: true, Cancel);
 
         var registry = await sut.GetAsync(Cancel);
-        Assert.Empty(registry.Processes);
-        Assert.Contains("403", Assert.Single(registry.Errors).Reason, StringComparison.Ordinal);
+        Assert.Empty(registry.Services);
+        Assert.Contains("403", Assert.Single(registry.Diagnostics.Errors).Message, StringComparison.Ordinal);
         Assert.False(sut.HasRead);
     }
 
-    // The registry sets the pace: the next check is when its interval is due.
     [Fact]
     public async Task TheNextCheck_FollowsTheRegistrysInterval()
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-
         Assert.Equal(AvailabilityEvery, sut.NextCheck);
         time.Advance(TimeSpan.FromSeconds(4));
         Assert.Equal(AvailabilityEvery - TimeSpan.FromSeconds(4), sut.NextCheck);
-
-        answers["availability"] = _ => Ok(Available with { AvailabilityInterval = TimeSpan.FromMinutes(5), Revision = "avail-slow" }, "avail-slow");
+        answers["availability"] = _ => Ok(Available with
+        {
+            AvailabilityIntervalMilliseconds = (long)TimeSpan.FromMinutes(5).TotalMilliseconds,
+            Snapshot = Available.Snapshot with { Revision = "avail-slow" },
+        }, "avail-slow");
         await sut.SyncAsync(force: true, Cancel);
-
         Assert.Equal(TimeSpan.FromMinutes(5), sut.NextCheck);
     }
 
@@ -335,56 +328,148 @@ public sealed class CentralRegistrySourceTests
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
-
         time.Advance(AvailabilityEvery + TimeSpan.FromTicks(1));
-
         Assert.Equal(TimeSpan.Zero, sut.NextCheck);
     }
 
-    // Nothing to follow yet, or a read that failed: the retry, 1 s doubling - never an interval of the host's.
     [Fact]
     public async Task WithoutTheRegistrysPace_TheNextCheck_IsTheRetry()
     {
         answers["availability"] = _ => Failed("503");
         var sut = CreateSut();
-
         Assert.Equal(RegistryRetry.First, sut.NextCheck);
         await sut.SyncAsync(force: true, Cancel);
         Assert.Equal(RegistryRetry.First, sut.NextCheck);
         await sut.SyncAsync(force: false, Cancel);
         Assert.Equal(RegistryRetry.After(1), sut.NextCheck);
-
         answers["availability"] = _ => Ok(Available, "avail-1");
         await sut.SyncAsync(force: false, Cancel);
         Assert.Equal(AvailabilityEvery, sut.NextCheck);
     }
 
-    // A registry naming no interval is checked at the retry's pace, never at one the host invents.
     [Fact]
-    public async Task ARegistryNamingNoInterval_IsCheckedAtTheRetrysPace()
+    public async Task ARegistryNamingNoInterval_IsRejectedAndRetried()
     {
-        answers["availability"] = _ => Ok(Available with { AvailabilityInterval = TimeSpan.Zero }, "avail-1");
+        answers["availability"] = _ => Ok(Available with { AvailabilityIntervalMilliseconds = 0 }, "avail-1");
         var sut = CreateSut();
-
         await sut.SyncAsync(force: true, Cancel);
         await sut.SyncAsync(force: false, Cancel);
-
-        Assert.Equal(RegistryRetry.First, sut.NextCheck);
+        Assert.False(sut.HasRead);
+        Assert.Equal(RegistryRetry.After(1), sut.NextCheck);
+        Assert.Equal(RegistryClientErrorCodes.RequestFailed, Assert.Single((await sut.GetAsync(Cancel)).Diagnostics.Errors).Code);
         Assert.Equal(2, Reads("availability"));
     }
 
-    // A registry that stops answering after a good read: the host backs off, never checking at the
-    // registry's interval while it cannot be read.
     [Fact]
     public async Task AfterAGoodRead_AFailedRead_BacksOff()
     {
         var sut = CreateSut();
         await sut.SyncAsync(force: true, Cancel);
         answers["availability"] = _ => Failed("503");
-
         await sut.SyncAsync(force: true, Cancel);
         Assert.Equal(RegistryRetry.First, sut.NextCheck);
         await sut.SyncAsync(force: true, Cancel);
         Assert.Equal(RegistryRetry.After(1), sut.NextCheck);
+    }
+
+    [Fact]
+    public async Task ComposedRegistry_PreservesCapabilityMetadataRoutesAndDiagnostics()
+    {
+        var missing = new MissingServiceDefinition
+        {
+            Service = new MissingServiceReference { Name = "absent" },
+            Reason = "expected",
+        };
+        var route = new RouteDefinition { Service = CodeSets };
+        var process = new ProcessDefinition { Id = "lookup" };
+        var queryable = new QueryableDefinition { Id = "search" };
+        answers["capabilities"] = _ => Ok(Capabilities with
+        {
+            Services = [Capabilities.Services[0] with { Processes = [process], Queryables = [queryable] }],
+            Routing = [route],
+            Diagnostics = new RegistryDiagnostics { MissingServices = [missing] },
+            Snapshot = Capabilities.Snapshot with { Partial = true },
+        }, "caps-1");
+        var sut = CreateSut();
+        await sut.SyncAsync(force: true, Cancel);
+
+        var registry = await sut.GetAsync(Cancel);
+        Assert.Same(process, Assert.Single(Assert.Single(registry.Services).Processes));
+        Assert.Same(queryable, Assert.Single(Assert.Single(registry.Services).Queryables));
+        Assert.Same(route, Assert.Single(registry.Routing));
+        Assert.Same(missing, Assert.Single(registry.Diagnostics.MissingServices));
+        Assert.True(registry.Snapshot.Partial);
+    }
+
+    [Fact]
+    public async Task UnknownContract_FailsClosedAndKeepsLastGoodCopy()
+    {
+        var sut = CreateSut();
+        await sut.SyncAsync(force: true, Cancel);
+        answers["availability"] = _ => Ok(Available with
+        {
+            Contract = Contract with { Version = "2.0" },
+            Snapshot = Available.Snapshot with { Revision = "unknown" },
+        }, "unknown");
+        await sut.SyncAsync(force: true, Cancel);
+
+        var registry = await sut.GetAsync(Cancel);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(registry.Services).Availability.Status);
+        Assert.True(registry.Snapshot.Partial);
+        Assert.Null(registry.Snapshot.Revision);
+        Assert.Equal(RegistryClientErrorCodes.RequestFailed, Assert.Single(registry.Diagnostics.Errors).Code);
+        Assert.Equal("avail-1", (await sut.GetAvailabilityAsync(Cancel)).Snapshot.Revision);
+    }
+
+    [Fact]
+    public async Task UnknownCapabilitiesContract_DoesNotReplaceHeldDefinitions()
+    {
+        var sut = CreateSut();
+        await sut.SyncAsync(force: true, Cancel);
+        answers["capabilities"] = _ => Ok(Capabilities with
+        {
+            Contract = Contract with { Name = "other-registry" },
+            Services = [],
+        }, "invalid");
+        await sut.SyncAsync(force: true, Cancel);
+
+        var registry = await sut.GetAsync(Cancel);
+        Assert.Single(registry.Services);
+        Assert.True(registry.Snapshot.Partial);
+        Assert.Equal(RegistryClientErrorCodes.RequestFailed, Assert.Single(registry.Diagnostics.Errors).Code);
+        Assert.Equal("\"caps-1\"", requests.Last(x => x.Document == "capabilities").ETag);
+    }
+
+    [Fact]
+    public async Task Availability_IsMatchedByServiceNameAndExactVersion()
+    {
+        var otherVersion = new ServiceReference { Name = "CODE-SETS", Version = "4" };
+        answers["capabilities"] = _ => Ok(Capabilities with
+        {
+            Services = [.. Capabilities.Services, Capabilities.Services[0] with { Id = otherVersion }],
+        }, "caps-1");
+        answers["availability"] = _ => Ok(Available with
+        {
+            Services = [.. Available.Services, new RegistryServiceAvailability
+            {
+                Service = otherVersion,
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.Degraded },
+            }],
+        }, "avail-1");
+        var sut = CreateSut();
+        await sut.SyncAsync(force: true, Cancel);
+
+        var services = (await sut.GetAsync(Cancel)).Services;
+        Assert.Equal(RegistryAvailabilityNames.Available, services[0].Availability.Status);
+        Assert.Equal(RegistryAvailabilityNames.Degraded, services[1].Availability.Status);
+    }
+
+    [Fact]
+    public async Task TransportExceptionMessage_IsNotPublishedInDiagnostics()
+    {
+        answers["availability"] = _ => new KaleidoRegistryClientException(RegistryClientErrorCodes.RequestFailed, "secret-token");
+        var sut = CreateSut();
+        await sut.SyncAsync(force: true, Cancel);
+        Assert.DoesNotContain("secret-token", Assert.Single((await sut.GetAsync(Cancel)).Diagnostics.Errors).Message, StringComparison.Ordinal);
     }
 }
