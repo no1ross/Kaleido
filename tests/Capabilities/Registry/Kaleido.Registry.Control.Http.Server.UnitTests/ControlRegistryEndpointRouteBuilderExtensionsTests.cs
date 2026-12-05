@@ -141,6 +141,33 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
         Assert.Same(document, Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
     }
 
+    [Fact]
+    public void RegistryResult_CompleteStrictReadReturnsThePrivateUncachedDocument()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?strict");
+        var document = CreateDocument();
+
+        var result = context.RegistryResult(document, cacheTtl: null);
+
+        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Same(document, Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        Assert.Equal("private, no-cache", context.Response.Headers.CacheControl);
+        Assert.Equal("W/\"caller-revision\"", context.Response.Headers.ETag);
+    }
+
+    [Fact]
+    public void RegistryResult_WildcardIfNoneMatch_AnswersNotModifiedForTheSameCallerView()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.IfNoneMatch = "*";
+
+        var result = context.RegistryResult(CreateDocument(), cacheTtl: null);
+
+        Assert.Equal(StatusCodes.Status304NotModified, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal("private, no-cache", context.Response.Headers.CacheControl);
+    }
+
     private static RegistryDocument CreateDocument() => new()
     {
         Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },

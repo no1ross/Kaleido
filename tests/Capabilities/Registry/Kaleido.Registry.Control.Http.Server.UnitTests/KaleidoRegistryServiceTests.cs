@@ -308,6 +308,18 @@ public sealed class KaleidoRegistryServiceTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public async Task GetForCaller_CompleteCatalog_ReportsPublishedCountsAtDebug()
+    {
+        var logger = CreateLogger();
+
+        var registry = await CreateSut(logger.Object).GetForCallerAsync(false, Cancel);
+
+        Assert.False(registry.Snapshot.Partial);
+        Assert.Contains(Logs(logger), entry => entry.Level == LogLevel.Debug
+            && entry.Message == "Registry response built: 1 process(es), 1 queryable(s).");
+    }
+
+    [Fact]
     public async Task GetForCaller_PreservesPartialDiagnosticsAndUnfilteredRevision()
     {
         var missing = new MissingServiceDefinition { Service = new MissingServiceReference { Name = "clinic" }, Reason = "lookup" };

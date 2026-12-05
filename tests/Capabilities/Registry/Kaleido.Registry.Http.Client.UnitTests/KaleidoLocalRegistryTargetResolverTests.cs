@@ -65,7 +65,8 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         factory.Setup(x => x.CreateClient(KaleidoHttpRegistryClient.ClientName)).Returns(client);
         var selector = new Mock<IKaleidoTransportSelector>();
         selector.Setup(x => x.Select(It.IsAny<IReadOnlyCollection<TransportRouteDefinition>>(), It.IsAny<IReadOnlyCollection<string>>()))
-            .Returns((IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> _) => Assert.Single(routes));
+            .Returns((IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> supported) =>
+                routes.SingleOrDefault(route => supported.Contains(route.Transport, StringComparer.OrdinalIgnoreCase)));
         var correlation = new Mock<IKaleidoCorrelationContextAccessor>();
         correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
         return new KaleidoLocalRegistryTargetResolver(factory.Object, selector.Object, correlation.Object,
@@ -89,6 +90,17 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         Assert.Equal(new Uri("https://member.test/"), target.Origin);
         Assert.Equal("https://member.test/registry", Assert.Single(requests).RequestUri?.AbsoluteUri);
         Assert.Equal(RegistryContractNames.Version, Assert.Single(Assert.Single(requests).Headers.GetValues("X-Kaleido-Registry-Contract-Version")));
+    }
+
+    [Fact]
+    public async Task LocalCatalogWithoutASupportedTransport_DoesNotOfferAnUncallableTarget()
+    {
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", ["grpc"], Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Single(requests);
     }
 
     [Fact]
@@ -225,6 +237,45 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
     }
 
     [Fact]
+    public async Task SuccessfulReadWithNoBody_ReportsEmptyResponse()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(string.Empty) };
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ResolveAsync("member", "2", ["http"], Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.EmptyResponse, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task NotModifiedBeforeTheFirstCatalogRead_DoesNotCreateAnEmptyCacheEntry()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.NotModified);
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ResolveAsync("member", "2", ["http"], Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task CatalogWithoutAnEtag_IsRefreshedWithoutAConditionalHeader()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(Registry(), options: KaleidoJsonOptions.Options),
+        };
+        var resolver = CreateSut();
+
+        await resolver.ResolveAsync("member", "2", ["http"], Cancel);
+        time.Advance(TimeSpan.FromSeconds(30));
+        await resolver.ResolveAsync("member", "2", ["http"], Cancel);
+
+        Assert.Equal(2, requests.Count);
+        Assert.Empty(requests[1].Headers.IfNoneMatch);
+    }
+
+    [Fact]
     public async Task MissingCollections_ReportInvalidResponse()
     {
         answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -250,7 +301,16 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
     [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","steps":[null]}]}]}""")]
     [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","steps":[{"id":"Invalid","inputs":null}]}]}]}""")]
     [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":[{"id":"Members","views":[null]}]}]}""")]
-    public async Task NullEntriesInTheLocalCatalog_ReportInvalidResponse(string document)
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":null}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":null}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","steps":[{"id":"Invalid","inputs":[],"bindings":null}]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":[{"id":"Members","views":null}]}]}""")]
+    [InlineData("""{"routing":[{"service":{"name":"member","version":"2"},"transports":[{"transport":""}]}]}""")]
+    [InlineData("""{"routing":[{"service":{"name":"member","version":"2"},"transports":[{"transport":"http"}]}]}""")]
+    [InlineData("""{"contract":null}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":null,"processes":[],"queryables":[]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","initialSteps":[],"steps":[],"bindings":null}]}]}""")]
+    public async Task InvalidLocalCatalogEntries_ReportInvalidResponse(string document)
     {
         var payload = (JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(Registry(), KaleidoJsonOptions.Options))
             ?? throw new InvalidOperationException()).AsObject();
@@ -290,6 +350,17 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         var resolver = CreateSut();
 
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", ["http"], Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task UnreachableTargetTimeout_ReportsRouteUnavailableWithoutCentralFallback()
+    {
+        answer = _ => throw new TaskCanceledException("Direct target timed out");
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ResolveAsync("member", "2", ["http"], Cancel));
 
         Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
         Assert.Single(requests);
