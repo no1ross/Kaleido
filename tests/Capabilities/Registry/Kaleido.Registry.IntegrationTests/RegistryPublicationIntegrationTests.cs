@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Hosting.Http;
 using Kaleido.Registry.Control.Http.Server;
 using Microsoft.Extensions.Compliance.Classification;
 using Microsoft.Extensions.Caching.Memory;
@@ -84,6 +85,39 @@ public sealed class RegistryPublicationIntegrationTests
         var availability = Assert.Single(Assert.IsType<RegistryAvailabilityDocument>(await availabilityResponse.Content.ReadFromJsonAsync<RegistryAvailabilityDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
         Assert.Equal(service.Id, availability.Service);
         Assert.Equal(RegistryAvailabilityNames.Unavailable, availability.Availability.Status);
+    }
+
+    [Fact]
+    public async Task AHeartbeatAfterTheAuthorityLosesAnInstance_ReRegistersTheRunningPublisher()
+    {
+        var time = new HeartbeatClock(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
+        await using var authority = await StartAuthorityAsync(time);
+        var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reRegistered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var publisher = await StartPublisherAsync(authority, registered, time, reRegistered: reRegistered);
+        await registered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await time.HeartbeatScheduled.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        using var client = authority.GetTestClient();
+        using var before = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
+        var service = Assert.Single(Assert.IsType<RegistryStatusDocument>(await before.Content.ReadFromJsonAsync<RegistryStatusDocument>(
+            KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        var instanceId = Assert.Single(service.Instances).InstanceId;
+
+        using var removed = await client.DeleteAsync($"/registry/instances/{instanceId}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        for (var seconds = 0; seconds < 12 && !reRegistered.Task.IsCompleted; seconds++)
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+
+        await reRegistered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        using var after = await client.GetAsync("/registry/status", TestContext.Current.CancellationToken);
+        var restored = Assert.Single(Assert.IsType<RegistryStatusDocument>(await after.Content.ReadFromJsonAsync<RegistryStatusDocument>(
+            KaleidoJsonOptions.Options, TestContext.Current.CancellationToken)).Services);
+        Assert.Equal(instanceId, Assert.Single(restored.Instances).InstanceId);
+        Assert.Equal(RegistryAvailabilityNames.Available, restored.Availability.Status);
+        await publisher.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -280,7 +314,7 @@ public sealed class RegistryPublicationIntegrationTests
 
     private static async Task<WebApplication> StartPublisherAsync(WebApplication authority, TaskCompletionSource<bool> registered,
         FakeTimeProvider? time = null, LocalHealth? health = null, TaskCompletionSource<bool>? heartbeat = null, TaskCompletionSource<bool>? refreshed = null,
-        TaskCompletionSource<bool>? readsDrained = null)
+        TaskCompletionSource<bool>? readsDrained = null, TaskCompletionSource<bool>? reRegistered = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -314,7 +348,7 @@ public sealed class RegistryPublicationIntegrationTests
             .AddHttp()
             .AddQueryableHttpBindings();
         builder.Services.Configure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("kaleido-registry", options =>
-            options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new ObserveRegistrationHandler(registered, heartbeat, refreshed, readsDrained)
+            options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new ObserveRegistrationHandler(registered, heartbeat, refreshed, readsDrained, reRegistered)
             {
                 InnerHandler = authority.GetTestServer().CreateHandler(),
             }));
@@ -341,13 +375,12 @@ public sealed class RegistryPublicationIntegrationTests
             Assemblies = [typeof(RegistryPublicationIntegrationTests).Assembly],
             TypeFilter = _ => false,
         })
-            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
-            .AddHttp()
-            .AddControlRegistry(new KaleidoRegistryOptions { Cache = new KaleidoRegistryCacheOptions { ViewTtl = time is null ? TimeSpan.FromHours(1) : TimeSpan.FromSeconds(1) } })
-            .AddInMemoryRegistryStore()
-            .AddRegistryHttpServer();
+            .AddCentralRegistryHttpHosting(
+                serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None },
+                registryOptions: new() { Cache = new KaleidoRegistryCacheOptions { ViewTtl = time is null ? TimeSpan.FromHours(1) : TimeSpan.FromSeconds(1) } })
+            .AddInMemoryRegistryStore();
         var app = builder.Build();
-        app.MapKaleidoControlRegistry();
+        app.MapKaleido().MapCentralRegistry();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
     }
@@ -500,10 +533,11 @@ public sealed class RegistryPublicationIntegrationTests
     }
 
     private sealed class ObserveRegistrationHandler(TaskCompletionSource<bool> observed, TaskCompletionSource<bool>? heartbeat,
-        TaskCompletionSource<bool>? refreshed, TaskCompletionSource<bool>? readsDrained) : DelegatingHandler
+        TaskCompletionSource<bool>? refreshed, TaskCompletionSource<bool>? readsDrained, TaskCompletionSource<bool>? reRegistered) : DelegatingHandler
     {
         private int inFlightReads;
         private int heartbeatSeen;
+        private int registrations;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -522,6 +556,10 @@ public sealed class RegistryPublicationIntegrationTests
                     && response.IsSuccessStatusCode)
                 {
                     observed.TrySetResult(true);
+                    if (Interlocked.Increment(ref registrations) == 2)
+                    {
+                        reRegistered?.TrySetResult(true);
+                    }
                 }
 
                 if (request.Method == HttpMethod.Get

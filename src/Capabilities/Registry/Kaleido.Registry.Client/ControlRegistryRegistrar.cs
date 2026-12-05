@@ -192,7 +192,11 @@ internal sealed partial class ControlRegistryRegistrar(
             using var scope = scopeFactory.CreateScope();
             await scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>().DeregisterAsync(serviceOptions.InstanceId, cancellationToken);
         }
-        catch (KaleidoRegistryClientException exception) when (!cancellationToken.IsCancellationRequested)
+        catch (KaleidoRegistryClientException exception)
+        {
+            LogUnreachable(logger, operation, exception);
+        }
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
         {
             LogUnreachable(logger, operation, exception);
         }
