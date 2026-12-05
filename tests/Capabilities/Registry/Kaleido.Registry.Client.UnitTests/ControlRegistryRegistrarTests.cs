@@ -359,6 +359,26 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public async Task RenewedLeaseChangesTheNextHeartbeatInterval()
+    {
+        var sut = CreateSut();
+        await sut.StartAsync(Cancel);
+        await CalledAsync(1);
+        await time.WaitForTimer(Interval).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        leaseIntervalMilliseconds = 20_000;
+        time.Advance(Interval);
+        await CalledAsync(2);
+        await time.WaitForTimer(TimeSpan.FromSeconds(20)).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        time.Advance(TimeSpan.FromSeconds(20) - TimeSpan.FromTicks(1));
+        Assert.Equal(2, Calls.Length);
+        time.Advance(TimeSpan.FromTicks(1));
+        await CalledAsync(3);
+        await sut.StopAsync(Cancel);
+
+        Assert.Equal([RegistryOperation.Register, RegistryOperation.Heartbeat, RegistryOperation.Heartbeat], Calls.Take(3).Select(x => x.Operation));
+    }
+
+    [Fact]
     public async Task TheHealthReported_ComesFromLocalChecksOnly()
     {
         Func<HealthCheckRegistration, bool>? predicate = null;
@@ -453,6 +473,30 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
 
         Assert.Equal(RegistryOperation.Deregister, Calls[^1].Operation);
         AssertLogged(logger, LogLevel.Warning, "deregistration");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AtShutdown_CanceledDeregistration_DoesNotFailHostShutdown(bool wrappedFailure)
+    {
+        var sut = CreateSut();
+        await sut.StartAsync(Cancel);
+        await CalledAsync(1);
+        using var shutdown = new CancellationTokenSource();
+        client.Setup(x => x.DeregisterAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns((Guid _, CancellationToken token) =>
+            {
+                Record(RegistryOperation.Deregister);
+                shutdown.Cancel();
+                return wrappedFailure
+                    ? Task.FromException(new KaleidoRegistryClientException(RegistryClientErrorCodes.RequestFailed, "Registry unreachable."))
+                    : Task.FromCanceled(token);
+            });
+
+        await sut.StopAsync(shutdown.Token);
+
+        Assert.Equal(RegistryOperation.Deregister, Calls[^1].Operation);
     }
 
     [Fact]
