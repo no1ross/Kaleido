@@ -475,6 +475,7 @@ sections.
   The packages still target `net8.0`.
 
 ### Fixed
+- **Central Registry participant shutdown** (#650): a canceled best-effort deregistration no longer fails host shutdown. Integration coverage also proves that a live publisher re-registers after the authority forgets its instance, using the separate central HTTP host and the composed hosting entry points; local-only hosts still do not join the authority.
 - **Truthful V1 input shapes and bounds** (#647): reject a text input bound to an array declaration rather than treating `string` as `IEnumerable<char>`; reject single-sided exclusive decimal limits that cannot accept any value. Tests cover the published rules, not an execution-time compatibility workaround.
 - **Nullable enum Registry V1 choices** (#648, #647): enum fields and nested enum array/map values that permit null now publish an explicit `null` choice alongside their named enum values. Omitted or explicitly null Process inputs remain valid; non-nullable enums still reject null, and general allowed/denied-choice validation is unchanged.
 - **Process HTTP keyed in-progress retry** (#627): only the named Process client retries a keyed POST answered `409` with `Retry-After`, waiting for the server's delay and reusing its original key within the configured attempt budget. Other conflicts, key-reuse `422`, unrelated/unkeyed writes and requests marked `NoRetry` are not retried; safe-read behavior stays in the shared HTTP pipeline.
