@@ -83,6 +83,9 @@
   <Folder Name="/src/Transports/">
     <Project Path="src/Transports/Kaleido.Server/Kaleido.Server.csproj" />
   </Folder>
+  <Folder Name="/src/Transports/Grpc/">
+    <Project Path="src/Transports/Grpc/Kaleido.Grpc/Kaleido.Grpc.csproj" />
+  </Folder>
   <Folder Name="/src/Transports/Http/">
     <Project Path="src/Transports/Http/Kaleido.Http/Kaleido.Http.csproj" />
     <Project Path="src/Transports/Http/Kaleido.Http.Server/Kaleido.Http.Server.csproj" />
@@ -152,6 +155,9 @@
   </Folder>
   <Folder Name="/test/Transports/">
     <Project Path="tests/Transports/Kaleido.Server.UnitTests/Kaleido.Server.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Transports/Grpc/">
+    <Project Path="tests/Transports/Grpc/Kaleido.Grpc.FunctionalTests/Kaleido.Grpc.FunctionalTests.csproj" />
   </Folder>
   <Folder Name="/test/Transports/Http/">
     <Project Path="tests/Transports/Http/Kaleido.Http.UnitTests/Kaleido.Http.UnitTests.csproj" />
