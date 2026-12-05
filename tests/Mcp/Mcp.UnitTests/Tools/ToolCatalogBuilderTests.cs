@@ -38,6 +38,35 @@ public sealed class ToolCatalogBuilderTests
             new KaleidoMcpOptions { Instructions = "test", ToolListing = listing, ListedTools = listedTools ?? [], RequireConfirmation = requireConfirmation });
     }
 
+    [Theory]
+    [InlineData("integer", "integer", "7")]
+    [InlineData("number", "number", "7.5")]
+    [InlineData("boolean", "boolean", "true")]
+    [InlineData("string", "string", "ready")]
+    public void QueryTool_FilterDescriptionsUseExactTypedAllowedValues(string type, string kind, string expected)
+    {
+        var schema = new ValueSchema
+        {
+            Type = type,
+            AllowedValues = [new AllowedValueDefinition
+            {
+                Kind = kind,
+                NumericValue = type is "integer" ? 7 : type is "number" ? 7.5m : null,
+                BooleanValue = type is "boolean" ? true : null,
+                StringValue = type is "string" ? "ready" : null,
+            }],
+        };
+        var field = Value("status", schema, "The status.") with
+        {
+            Capabilities = new FieldCapabilities { Filter = new FilterCapability { Operators = ["equals"] } },
+        };
+        var catalog = Build(Registry(queryables: [Patients() with { Fields = [field] }]));
+        var tool = Tool(catalog, "clinic_patientsource");
+        var filters = tool.Definition.InputSchema.GetProperty("properties").GetProperty("filters");
+
+        Assert.Contains($"status ({expected}", filters.GetProperty("description").GetString(), StringComparison.Ordinal);
+    }
+
     private static readonly ValueSchema Text = new() { Type = "string" };
     private static readonly StepAvailabilityDefinition Available = new();
     private static readonly StepBehaviorDefinition Operation = new() { Purpose = "operation" };
@@ -331,6 +360,29 @@ public sealed class ToolCatalogBuilderTests
     }
 
     [Fact]
+    public void QueryTool_FilterAndSortSchemasRestrictEachFieldToItsOwnOperatorsAndDirections()
+    {
+        var patients = Patients() with
+        {
+            Fields =
+            [
+                Value("Id", new ValueSchema { Type = "integer" }, "The id.") with { Capabilities = new FieldCapabilities { Filter = new FilterCapability { Operators = ["equals", "in"] }, Sort = new SortCapability { Directions = ["ascending"] } } },
+                Value("Name", description: "The name.") with { Capabilities = new FieldCapabilities { Filter = new FilterCapability { Operators = ["contains"] }, Sort = new SortCapability { Directions = ["descending"] } } },
+            ],
+        };
+        var properties = Tool(Build(Registry(queryables: [patients])), "clinic_patientsource").Definition.InputSchema.GetProperty("properties");
+        var filters = properties.GetProperty("filters").GetProperty("items").GetProperty("oneOf").EnumerateArray().ToArray();
+        var sort = properties.GetProperty("sort").GetProperty("items").GetProperty("oneOf").EnumerateArray().ToArray();
+
+        Assert.Equal(["Id", "Name"], filters.Select(x => x.GetProperty("properties").GetProperty("field").GetProperty("const").GetString()));
+        Assert.Equal(["equals", "in"], filters[0].GetProperty("properties").GetProperty("operator").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["contains"], filters[1].GetProperty("properties").GetProperty("operator").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["ascending"], sort[0].GetProperty("properties").GetProperty("direction").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["descending"], sort[1].GetProperty("properties").GetProperty("direction").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.False(properties.TryGetProperty("searchText", out _));
+    }
+
+    [Fact]
     public void QueryTool_WithARequiredParameter_RequiresParameters()
     {
         var schema = Tool(Build(Registry(queryables: [Patients()])), "clinic_patientsource").Definition.InputSchema;
@@ -386,6 +438,48 @@ public sealed class ToolCatalogBuilderTests
         Assert.Equal(("clinic", "PatientSource", "PatientCardViewSource"), (tool.Service, tool.SourceName, tool.ViewName));
         Assert.Contains("A view of Patients.", tool.Definition.Description, StringComparison.Ordinal);
         Assert.True(tool.Definition.InputSchema.GetProperty("properties").TryGetProperty("searchText", out _));
+    }
+
+    [Fact]
+    public void ViewTool_UsesItsOwnPagingParametersAndResult_NotTheSourcesDirectQueryShape()
+    {
+        var patients = Patients() with
+        {
+            Parameters = [Value("ClinicId", required: true)],
+            Result = Result([Value("SourceId", description: "The source id.")]),
+            Views = [Patients().Views[0] with
+            {
+                Parameters = [Value("CardId", description: "The card id.", required: true)],
+                Paging = new PagingDefinition { DefaultPageSize = 5, MaximumPageSize = 10 },
+                Result = Result([Value("CardId", description: "The card returned.")]),
+            }],
+        };
+        var catalog = Build(Registry(queryables: [patients]));
+        var source = Tool(catalog, "clinic_patientsource");
+        var view = Tool(catalog, "clinic_patientcardviewsource");
+        var properties = view.Definition.InputSchema.GetProperty("properties");
+
+        Assert.Equal(["cardId"], properties.GetProperty("parameters").GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+        Assert.False(properties.GetProperty("parameters").GetProperty("properties").TryGetProperty("clinicId", out _));
+        Assert.Equal(10, properties.GetProperty("page").GetProperty("properties").GetProperty("size").GetProperty("maximum").GetInt32());
+        Assert.Contains("Default size 5", properties.GetProperty("page").GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Returns: CardId.", view.Definition.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("SourceId", view.Definition.Description, StringComparison.Ordinal);
+        Assert.Equal("The card returned.", view.OutputDescriptions["cardId"]);
+        Assert.Equal("The source id.", source.OutputDescriptions["sourceId"]);
+        Assert.Equal(100, source.Definition.InputSchema.GetProperty("properties").GetProperty("page").GetProperty("properties").GetProperty("size").GetProperty("maximum").GetInt32());
+    }
+
+    [Fact]
+    public void QueryTool_WithoutADescribedDirectResult_DoesNotInventReturnedFields()
+    {
+        var patients = Patients() with { Result = null };
+        var catalog = Build(Registry(queryables: [patients]));
+        var source = Tool(catalog, "clinic_patientsource");
+
+        Assert.DoesNotContain("Returns:", source.Definition.Description, StringComparison.Ordinal);
+        Assert.Empty(source.OutputDescriptions);
+        Assert.Contains("clinic_patientcardviewsource", catalog.Tools.Select(x => x.Definition.Name));
     }
 
     [Fact]
@@ -505,6 +599,33 @@ public sealed class ToolCatalogBuilderTests
     }
 
     [Fact]
+    public void StepTool_UsesInitialIdsNotDependenciesOrAccessToDecideWhichStepsCanStart()
+    {
+        var access = new AccessDefinition { Mode = "restricted", Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = ["clinician"] }] };
+        var visits = Visits() with
+        {
+            Steps =
+            [
+                Visits().Steps[0] with { Access = access },
+                Visits().Steps[2] with { Access = access, Availability = Available with { DependsOn = ["StartVisitStep"], AvailableAfter = ["StartVisitStep"] } },
+                Visits().Steps[1],
+            ],
+        };
+        var catalog = Build(Registry(processes: [visits]));
+        var initial = Tool(catalog, "clinic_startvisitstep");
+        var dependent = Tool(catalog, "clinic_closevisitstep");
+
+        Assert.True(initial.IsInitial);
+        Assert.False(dependent.IsInitial);
+        Assert.Equal(["processId"], dependent.Definition.InputSchema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["StartVisitStep"], catalog.FindStepMetadata("clinic", "CloseVisitStep", "1")?.Availability.DependsOn);
+        Assert.Equal("restricted", catalog.FindStepMetadata("clinic", "CloseVisitStep", "1")?.Access?.Mode);
+        Assert.Equal("restricted", catalog.FindStepMetadata("clinic", "StartVisitStep", "1")?.Access?.Mode);
+        Assert.Null(catalog.FindStep("clinic", "VisitQuestionsStep", "1"));
+        Assert.Equal("information", catalog.FindStepMetadata("clinic", "VisitQuestionsStep", "1")?.Behavior.Purpose);
+    }
+
+    [Fact]
     public void BuiltInTools_OfferTheServicesThatHaveProcesses()
     {
         var catalog = Build(Registry(processes: [Visits()]));
@@ -619,6 +740,24 @@ public sealed class ToolCatalogBuilderTests
     }
 
     [Fact]
+    public void Build_AVisibleSourceCollidingWithAHiddenView_KeepsTheFullScopesNameWithoutExposingTheView()
+    {
+        var sut = CreateSut((_, _) => new ToolName("clinic_patient", false));
+        var everything = Registry(queryables: [Patients()]);
+        var sourceOnly = Registry(queryables: [Patients() with { Views = [] }]);
+
+        var full = sut.Build(everything, everything);
+        var limited = sut.Build(sourceOnly, everything);
+        var name = Hashed("clinic_patient", "clinic|1|source|PatientSource");
+
+        Assert.Equal(name, Assert.Single(limited.Tools).Definition.Name);
+        Assert.Equal(name, Tool(full, name).Definition.Name);
+        Assert.Null(limited.Find(Hashed("clinic_patient", "clinic|1|view|PatientSource|PatientCardViewSource")));
+        Assert.Equal(["clinic/PatientSource -> " + name + " (derives clinic_patient, shared with another capability)"], limited.NameCollisions);
+        Assert.False(limited.IsPartial);
+    }
+
+    [Fact]
     public void Build_AUniqueName_StaysPlain_WhateverElseTheRegistryHolds()
     {
         var sut = CreateSut();
@@ -728,6 +867,45 @@ public sealed class ToolCatalogBuilderTests
 
         Assert.True(catalog.IsPartial);
         Assert.Equal(["radiology"], catalog.UnavailableServices);
+    }
+
+    [Fact]
+    public void Build_ARestrictedCallerSeesOnlyItsPublishedServicesAndSteps_NotTheNameScopesCapabilities()
+    {
+        var full = Document([Service("clinic", processes: [Visits()], queryables: [Patients()]), Service("referrals", processes: [Referrals()])]);
+        var caller = Document([Service("clinic", processes: [Visits() with { InitialSteps = [], Steps = [Visits().Steps[2]] }])], revision: "caller-r8");
+
+        var catalog = CreateSut().Build(caller, full);
+
+        Assert.Equal(["clinic_closevisitstep", "answer_information_request", "get_process_state"], catalog.Tools.Select(x => x.Definition.Name));
+        Assert.Equal(["clinic"], catalog.ProcessServices);
+        Assert.Equal(["clinic"], Tool(catalog, ToolCatalogBuilder.GetProcessStateTool).Definition.InputSchema.GetProperty("properties").GetProperty("service").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal("caller-r8", catalog.Revision);
+        Assert.False(catalog.IsPartial);
+        Assert.Empty(catalog.UnavailableServices);
+        Assert.Single(catalog.Services);
+        Assert.Null(catalog.FindStep("clinic", "StartVisitStep"));
+        Assert.Null(catalog.FindStepMetadata("clinic", "VisitQuestionsStep", "1"));
+    }
+
+    [Fact]
+    public void Build_MissingServicesAndReadErrors_MarkTheCatalogPartialWithoutInventingTools()
+    {
+        var registry = Registry(queryables: [Patients()]) with
+        {
+            Diagnostics = new RegistryDiagnostics
+            {
+                Errors = [new RegistryError { Source = "radiology", Code = "timeout" }],
+                MissingServices = [new MissingServiceDefinition { Service = new MissingServiceReference { Name = "billing", Version = "1" }, Reason = "lookup" }],
+            },
+        };
+
+        var catalog = Build(registry);
+
+        Assert.True(catalog.IsPartial);
+        Assert.Equal(["radiology", "billing"], catalog.UnavailableServices);
+        Assert.DoesNotContain(catalog.Tools, x => x.Service is "radiology" or "billing");
+        Assert.Null(catalog.Find(ToolCatalogBuilder.GetProcessStateTool));
     }
 
     [Fact]
@@ -1076,6 +1254,48 @@ public sealed class ToolCatalogBuilderTests
     }
 
     [Fact]
+    public void StepTool_AViewLookupDoesNotFallBackToTheVisibleDirectSource_WhenTheViewIsRestricted()
+    {
+        var full = Registry(processes: [Referrals()], queryables: [Patients()]);
+        var caller = Registry(processes: [Referrals()], queryables: [Patients() with { Views = [] }]);
+
+        var catalog = CreateSut().Build(caller, full);
+        var tool = Tool(catalog, "referrals_referpatientstep");
+        var lookup = Assert.Single(tool.Lookups);
+
+        Assert.NotNull(catalog.Find("clinic_patientsource"));
+        Assert.Null(catalog.Find("clinic_patientcardviewsource"));
+        Assert.Null(lookup.QueryTool);
+        Assert.Equal("PatientCardViewSource", lookup.View);
+        Assert.Equal(
+            ["referrals_referpatientstep.patientId -> clinic@1:PatientSource:PatientCardViewSource", "referrals_referpatientstep.patientName -> clinic@1:PatientSource:PatientCardViewSource"],
+            catalog.UnresolvedLookups);
+        Assert.Contains("which you cannot search: ask the user", ArgumentDescription(tool, "patientId"), StringComparison.Ordinal);
+        Assert.DoesNotContain("search with clinic_patientsource", tool.Definition.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StepTool_ADirectSourceLookupDoesNotUseAVisibleView_WhenDirectAccessIsRestricted()
+    {
+        var referrals = Referrals() with
+        {
+            Steps = [Referrals().Steps[0] with { Inputs = [Value("PatientId", description: "The patient.") with { ValueSource = Lookup("clinic", "PatientSource", "Id", view: null) }] }],
+        };
+        var full = Registry(processes: [referrals], queryables: [Patients()]);
+        var caller = Registry(processes: [referrals], queryables: [Patients(queryUrl: null)]);
+
+        var catalog = CreateSut().Build(caller, full);
+        var tool = Tool(catalog, "referrals_referpatientstep");
+
+        Assert.NotNull(catalog.Find("clinic_patientcardviewsource"));
+        Assert.Null(catalog.Find("clinic_patientsource"));
+        Assert.Null(Assert.Single(tool.Lookups).QueryTool);
+        Assert.Equal(["referrals_referpatientstep.patientId -> clinic@1:PatientSource"], catalog.UnresolvedLookups);
+        Assert.Contains("which you cannot search: ask the user", ArgumentDescription(tool, "patientId"), StringComparison.Ordinal);
+        Assert.DoesNotContain("clinic_patientcardviewsource", tool.Definition.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StepTool_ALookupOfASourceTheCallerCannotSearch_NamesTheSource()
     {
         var referrals = Referrals() with
@@ -1178,5 +1398,117 @@ public sealed class ToolCatalogBuilderTests
         var catalog = Build(Registry(processes: [Referrals("NoSuchView")], queryables: [Patients()]));
 
         Assert.Equal(2, catalog.UnresolvedLookups.Count);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Build_AViewWithoutExactlyOnePublishedQueryOperation_IsNotCallableEvenWhenItsSourceIs(int operations)
+    {
+        var binding = Patients().Views[0].Bindings.Single();
+        var patients = Patients() with { Views = [Patients().Views[0] with { Bindings = Enumerable.Repeat(binding, operations).ToArray() }] };
+        var catalog = Build(Registry(queryables: [patients]));
+
+        Assert.NotNull(catalog.Find("clinic_patientsource"));
+        Assert.Null(catalog.Find("clinic_patientcardviewsource"));
+    }
+
+    [Fact]
+    public void QueryTool_OptionalDeclaredProcessIdAndOtherParameters_StaySeparateAndOptional()
+    {
+        var patients = Patients() with { Parameters = [Value("ProcessId", description: "The visit."), Value("ClinicId", description: "The clinic.")] };
+        var tool = Tool(Build(Registry(processes: [Visits()], queryables: [patients])), "clinic_patientsource");
+        var schema = tool.Definition.InputSchema;
+        var properties = schema.GetProperty("properties");
+
+        Assert.True(tool.ParametersTakeProcessId);
+        Assert.False(schema.TryGetProperty("required", out _));
+        Assert.Equal("The visit. Also sent with the query so it is recorded with the process.", properties.GetProperty("processId").GetProperty("description").GetString());
+        Assert.Equal(["clinicId"], properties.GetProperty("parameters").GetProperty("properties").EnumerateObject().Select(x => x.Name));
+        Assert.False(properties.GetProperty("parameters").TryGetProperty("required", out _));
+        Assert.Contains("Pass the processId of the process you are working on, when there is one.", tool.Definition.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ViewTool_ClassifiedResultListsItsOwnClassification_WithoutInheritingTheSources()
+    {
+        var patients = Patients() with
+        {
+            Result = Result([Value("Id") with { Classifications = Classes("Clinic:PHI") }]),
+            Views = [Patients().Views[0] with { Result = Result([Value("Card", description: "The printable card.") with { Classifications = Classes("Clinic:PII") }]) }],
+        };
+        var catalog = Build(Registry(queryables: [patients]));
+        var view = Tool(catalog, "clinic_patientcardviewsource");
+
+        Assert.Contains("Returns: Card (PII).", view.Definition.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("PHI", view.Definition.Description, StringComparison.Ordinal);
+        Assert.Equal("The printable card.", view.OutputDescriptions["card"]);
+        Assert.Contains("Returns: Id (PHI).", Tool(catalog, "clinic_patientsource").Definition.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_MissingDescriptionsOfOptionalParametersAndDistinctQueryFields_AreReportedOnce()
+    {
+        var patients = Patients() with
+        {
+            Parameters = [Value("Since")],
+            Fields =
+            [
+                Value("Id") with { Capabilities = new FieldCapabilities { Filter = new FilterCapability { Operators = ["equals"] }, Search = new SearchCapability { Priority = 1, Match = "exact" }, Sort = new SortCapability { Directions = ["ascending"] } } },
+                Value("Name") with { Capabilities = new FieldCapabilities { Sort = new SortCapability { Directions = ["descending"] } } },
+            ],
+        };
+        var catalog = Build(Registry(queryables: [patients]));
+
+        Assert.Equal(["clinic.PatientSource.Id", "clinic.PatientSource.Name", "clinic_patientsource.parameters.since"], catalog.MissingDescriptions);
+        Assert.False(Tool(catalog, "clinic_patientsource").Definition.InputSchema.TryGetProperty("required", out _));
+    }
+
+    [Fact]
+    public void Build_SourceAndStepNameCollision_StaysStableWhenTheCallerCanOnlySeeTheStep()
+    {
+        var sut = CreateSut((_, type) => new ToolName(type is "PatientSource" or "StartVisitStep" ? "clinic_entry" : $"clinic_{type}".ToLowerInvariant(), false));
+        var full = Registry(processes: [Visits()], queryables: [Patients()]);
+        var caller = Registry(processes: [Visits()]);
+        var name = Hashed("clinic_entry", "clinic|1|step|StartVisitStep");
+
+        var catalog = sut.Build(caller, full);
+
+        Assert.Equal(name, Tool(catalog, name).Definition.Name);
+        Assert.True(Tool(catalog, name).IsInitial);
+        Assert.Null(catalog.Find(Hashed("clinic_entry", "clinic|1|source|PatientSource")));
+        Assert.Single(catalog.NameCollisions, x => x.Contains($"StartVisitStep -> {name}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void StepTool_RepeatableContinuingStepWithConfirmation_RemainsNonIdempotentWhenFormsAreEnabled()
+    {
+        var visits = Visits() with
+        {
+            Steps = [Visits().Steps[2] with { Behavior = Operation with { Repeatable = true, RequiresConfirmation = true } }],
+        };
+        var tool = Tool(CreateSut(requireConfirmation: true).Build(Registry(processes: [visits])), "clinic_closevisitstep");
+
+        Assert.False(tool.IsInitial);
+        Assert.True(tool.Repeatable);
+        Assert.False(tool.Definition.Annotations?.IdempotentHint);
+        Assert.True(tool.RequiresConfirmation);
+        Assert.Contains("Continues an existing process: pass its processId.", tool.Definition.Description, StringComparison.Ordinal);
+        Assert.Contains("it runs only when they accept", tool.Definition.Description, StringComparison.Ordinal);
+        Assert.Equal(["processId"], tool.Definition.InputSchema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
+    public void FrontDoor_OnlyListsCallerVisibleConfiguredTools_AndDoesNotExposeHiddenNames()
+    {
+        var full = Registry(processes: [Visits(), Referrals()], queryables: [Patients()]);
+        var caller = Registry(processes: [Visits() with { InitialSteps = [], Steps = [Visits().Steps[2]] }], queryables: [Patients() with { Views = [] }]);
+        var catalog = CreateSut(listing: McpToolListing.FrontDoor, listedTools: ["clinic_closevisitstep", "referrals_referpatientstep"]).Build(caller, full);
+
+        Assert.True(Tool(catalog, "clinic_closevisitstep").Listed);
+        Assert.False(Tool(catalog, "clinic_patientsource").Listed);
+        Assert.Null(catalog.Find("referrals_referpatientstep"));
+        Assert.Equal(["referrals_referpatientstep"], catalog.UnknownListedTools);
+        Assert.Equal(["clinic_closevisitstep", "answer_information_request", "get_process_state", "search_tools", "describe_tool", "call_tool"], Listed(catalog));
     }
 }

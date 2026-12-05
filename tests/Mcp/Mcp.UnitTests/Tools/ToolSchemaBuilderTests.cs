@@ -172,6 +172,41 @@ public sealed class ToolSchemaBuilderTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void ForValue_ObjectWithOnlyOptionalProperties_DoesNotRequireAny()
+    {
+        var schema = CreateSut().ForValue(Value(new ValueSchema
+        {
+            Type = "object",
+            Properties = new Dictionary<string, ValueDefinition>
+            {
+                ["note"] = Value(new ValueSchema { Type = "string" }) with { Id = "note" },
+            },
+        }));
+
+        Assert.NotNull(schema["properties"]?["note"]);
+        Assert.Null(schema["required"]);
+    }
+
+    [Fact]
+    public void ForValue_IncompatibleShapesAndContainerChoices_FailClosed()
+    {
+        ValueSchema[] shapes =
+        [
+            new() { Type = "array", Items = new ValueSchema { Type = "string" }, Properties = new Dictionary<string, ValueDefinition>() },
+            new() { Type = "array", Items = new ValueSchema { Type = "string" }, AdditionalProperties = new ValueSchema { Type = "string" } },
+            new() { Type = "object", Properties = new Dictionary<string, ValueDefinition> { ["note"] = Value(new ValueSchema { Type = "string" }) with { Id = "note" } }, Items = new ValueSchema { Type = "string" } },
+            new() { Type = "string", Items = new ValueSchema { Type = "string" } },
+            new() { Type = "binary", AllowedValues = [new AllowedValueDefinition { Kind = "string", StringValue = "AA==" }] },
+            new() { Type = "array", Items = new ValueSchema { Type = "string" }, DeniedValues = [new AllowedValueDefinition { Kind = "null" }] },
+        ];
+
+        foreach (var shape in shapes)
+        {
+            Assert.Throws<KaleidoFrameworkException>(() => CreateSut().ForValue(Value(shape)));
+        }
+    }
+
+    [Fact]
     public void ForValue_BinaryBytes_DoNotClaimAnEncoding()
     {
         var schema = CreateSut().ForValue(Value(new ValueSchema { Type = "binary" }));

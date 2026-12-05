@@ -65,10 +65,12 @@ internal sealed class KaleidoLocalRegistrySource(
             var views = new List<QueryableViewDefinition>();
             foreach (var view in queryable.Views)
             {
-                if (await CanAccessAsync(view.Access, serviceName, authorizer, context, cancellationToken))
+                if (!await CanAccessAsync(view.Access, serviceName, authorizer, context, cancellationToken))
                 {
-                    views.Add(view);
+                    continue;
                 }
+
+                views.Add(view);
             }
 
             if (allowed || views.Count > 0)
@@ -94,10 +96,12 @@ internal sealed class KaleidoLocalRegistrySource(
             var steps = new List<StepDefinition>();
             foreach (var step in process.Steps)
             {
-                if (await CanAccessAsync(step.Access, service.Id.Name, authorizer, context, cancellationToken))
+                if (!await CanAccessAsync(step.Access, service.Id.Name, authorizer, context, cancellationToken))
                 {
-                    steps.Add(step);
+                    continue;
                 }
+
+                steps.Add(step);
             }
 
             if (process.Steps.Count > 0 && steps.Count == 0)

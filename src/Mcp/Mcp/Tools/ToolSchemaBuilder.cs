@@ -106,14 +106,15 @@ internal sealed class ToolSchemaBuilder : IToolSchemaBuilder
 
     private static void ValidateShape(ValueSchema schema)
     {
-        if (schema.Type is "array" && schema.Items is null ||
-            schema.Type is "object" && schema.Properties is not { Count: > 0 } && schema.AdditionalProperties is null ||
-            schema.Type is not "array" and not "object" &&
-                (schema.Items is not null || schema.Properties is not null || schema.AdditionalProperties is not null) ||
-            schema.Type is "array" && (schema.Properties is not null || schema.AdditionalProperties is not null) ||
-            schema.Type is "object" && schema.Items is not null ||
-            schema.Type is ("array" or "object" or "binary") &&
-                (schema.AllowedValues.Count > 0 || schema.DeniedValues.Count > 0))
+        var invalidShape = schema.Type switch
+        {
+            "array" => schema.Items is null || schema.Properties is not null || schema.AdditionalProperties is not null,
+            "object" => (schema.Properties is not { Count: > 0 } && schema.AdditionalProperties is null) || schema.Items is not null,
+            _ => schema.Items is not null || schema.Properties is not null || schema.AdditionalProperties is not null,
+        };
+        var invalidChoices = (schema.Type is "array" or "object" or "binary") &&
+            (schema.AllowedValues.Count > 0 || schema.DeniedValues.Count > 0);
+        if (invalidShape || invalidChoices)
         {
             throw new KaleidoFrameworkException(FrameworkErrorCodes.UnsupportedDataType,
                 $"Unsupported or incomplete Registry V1 {schema.Type} shape.");
@@ -125,7 +126,7 @@ internal sealed class ToolSchemaBuilder : IToolSchemaBuilder
         if (schema.Properties is { } properties)
         {
             var fields = new JsonObject();
-            var required = new JsonArray();
+            var required = new List<string>();
             foreach (var (key, property) in properties)
             {
                 if (!string.Equals(key, property.Id, StringComparison.Ordinal))
@@ -144,7 +145,7 @@ internal sealed class ToolSchemaBuilder : IToolSchemaBuilder
             result["properties"] = fields;
             if (required.Count > 0)
             {
-                result["required"] = required;
+                result["required"] = new JsonArray([.. required.Select(key => (JsonNode)key)]);
             }
         }
 

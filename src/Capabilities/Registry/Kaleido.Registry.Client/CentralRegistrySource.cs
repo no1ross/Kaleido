@@ -116,11 +116,11 @@ internal sealed partial class CentralRegistrySource(
             x => (x.Service.Name.ToUpperInvariant(), x.Service.Version), x => x.Availability);
         var services = availability.Services.Count == 0
             ? capabilities.Services
-            : (IReadOnlyList<ServiceDefinition>)[.. capabilities.Services.Select(x => x with
+            : capabilities.Services.Select(x => x with
             {
                 Availability = states.GetValueOrDefault((x.Id.Name.ToUpperInvariant(), x.Id.Version))
                     ?? new AvailabilityDefinition { Status = RegistryAvailabilityNames.Unavailable },
-            })];
+            }).ToArray();
 
         return capabilities with
         {

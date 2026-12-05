@@ -182,11 +182,14 @@ internal sealed class RegistryV1DefinitionValidator : IRegistryV1DefinitionValid
         }
     }
 
-    private static bool SupportedOperator(string op) => op is
-        "equals" or "notEquals" or "greaterThan" or "lessThan" or
-        "greaterThanOrEqual" or "lessThanOrEqual" or "contains" or "notContains" or
-        "startsWith" or "endsWith" or "in" or "notIn" or "between" or
-        "notBetween" or "isNull" or "isNotNull" or "isTrue" or "isFalse";
+    private static readonly HashSet<string> SupportedOperators = new(StringComparer.Ordinal)
+    {
+        "equals", "notEquals", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual",
+        "contains", "notContains", "startsWith", "endsWith", "in", "notIn", "between", "notBetween",
+        "isNull", "isNotNull", "isTrue", "isFalse",
+    };
+
+    private static bool SupportedOperator(string op) => SupportedOperators.Contains(op);
 
     private static void ValidateAccess(AccessDefinition? access)
     {
@@ -355,6 +358,11 @@ internal sealed class RegistryV1DefinitionValidator : IRegistryV1DefinitionValid
 
     private static void ValidateNumericBounds(ValueSchema schema)
     {
+        if (schema.ExclusiveMinimum == decimal.MaxValue || schema.ExclusiveMaximum == decimal.MinValue)
+        {
+            throw Invalid("Numeric bounds leave no accepted value.");
+        }
+
         var lower = schema.Minimum is { } minimum &&
             (schema.ExclusiveMinimum is null || minimum > schema.ExclusiveMinimum)
                 ? (Value: minimum, Exclusive: false)
@@ -388,21 +396,11 @@ internal sealed class RegistryV1DefinitionValidator : IRegistryV1DefinitionValid
         var last = decimal.Floor(high.Value);
         if (first == low.Value && low.Exclusive)
         {
-            if (first == decimal.MaxValue)
-            {
-                throw Invalid("Integer bounds leave no accepted value.");
-            }
-
             first++;
         }
 
         if (last == high.Value && high.Exclusive)
         {
-            if (last == decimal.MinValue)
-            {
-                throw Invalid("Integer bounds leave no accepted value.");
-            }
-
             last--;
         }
 

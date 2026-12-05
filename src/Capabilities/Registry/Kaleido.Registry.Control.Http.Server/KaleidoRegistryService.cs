@@ -124,10 +124,12 @@ internal sealed partial class KaleidoRegistryService(
             var steps = new List<StepDefinition>();
             foreach (var step in process.Steps)
             {
-                if (await CanAccessAsync(step.Access, service.Id.Name, cancellationToken))
+                if (!await CanAccessAsync(step.Access, service.Id.Name, cancellationToken))
                 {
-                    steps.Add(step);
+                    continue;
                 }
+
+                steps.Add(step);
             }
 
             if (process.Steps.Count > 0 && steps.Count == 0)
@@ -208,10 +210,12 @@ internal sealed partial class KaleidoRegistryService(
             var views = new List<QueryableViewDefinition>();
             foreach (var view in queryable.Views)
             {
-                if (await CanAccessAsync(view.Access, service.Id.Name, cancellationToken))
+                if (!await CanAccessAsync(view.Access, service.Id.Name, cancellationToken))
                 {
-                    views.Add(view);
+                    continue;
                 }
+
+                views.Add(view);
             }
 
             if (allowed || views.Count > 0)
@@ -229,8 +233,8 @@ internal sealed partial class KaleidoRegistryService(
     {
         if (access is null || access.Mode is "unspecified")
         {
-            return access?.Requirements.Count is > 0 ? false
-                : await authorizer.CanAccessAsync(AuthorizationMetadata.Unspecified, cancellationToken);
+            return access?.Requirements.Count is not > 0 &&
+                await authorizer.CanAccessAsync(AuthorizationMetadata.Unspecified, cancellationToken);
         }
 
         if (access.Mode is "anonymous")

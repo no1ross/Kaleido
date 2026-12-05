@@ -134,7 +134,7 @@ internal sealed partial class ProcessV1RegistryContributor : IKaleidoV1LocalCapa
                 attribute.GetType().GetGenericTypeDefinition() == attributeDefinition)
             .OfType<IStepRelationshipAttribute>()
             .Select(attribute => attribute.StepType.Name)
-            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)];
+            .Order(StringComparer.OrdinalIgnoreCase)];
 
     private static ValueDefinition[] ToInputs(Type type, IRegistryV1ValueProjector projector)
     {
@@ -267,8 +267,13 @@ internal sealed partial class ProcessV1RegistryContributor : IKaleidoV1LocalCapa
         }
         else if (schema.Type is "array" && schema.Items is { } item)
         {
-            var element = type.IsArray ? type.GetElementType() : type.GetInterfaces().Append(type)
-                .FirstOrDefault(candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GenericTypeArguments[0];
+            Type? element = null;
+            if (type != typeof(string))
+            {
+                element = type.IsArray ? type.GetElementType() : type.GetInterfaces().Append(type)
+                    .FirstOrDefault(candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GenericTypeArguments[0];
+            }
+
             if (element is null)
             {
                 throw new KaleidoConfigurationException(ProcessorErrorCodes.InvalidRegistration,

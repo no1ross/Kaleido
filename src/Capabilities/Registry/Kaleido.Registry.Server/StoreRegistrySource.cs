@@ -195,7 +195,7 @@ internal sealed class StoreRegistrySource(
             .ToArray();
         var route = new RouteDefinition { Service = reference, Transports = transports };
         var baseService = oldest?.Services.FirstOrDefault(x => Is(x.Id.Name, x.Id.Version, service, version));
-        var publications = builds.Select(x => x.Services.FirstOrDefault(s => Is(s.Id.Name, s.Id.Version, service, version))).ToList();
+        var publications = builds.ConvertAll(x => x.Services.FirstOrDefault(s => Is(s.Id.Name, s.Id.Version, service, version)));
         var processes = baseService?.Processes ?? [];
         var queryables = baseService?.Queryables ?? [];
         if (builds.Count > 1)

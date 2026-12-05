@@ -84,17 +84,12 @@ internal sealed class QueryRequestCompiler(IQueryableV1Definitions definitions) 
             return null;
         }
 
-        var fields = new List<CompiledSearchField>();
-        foreach (var field in source.Fields)
-        {
-            if (field.Capabilities?.Search is { } search)
-            {
-                fields.Add(new CompiledSearchField(Bind(source, contextType, field.Id),
-                    Match(search.Match), search.Priority));
-            }
-        }
-
-        return new CompiledSearch(searchText, [.. fields.OrderBy(field => field.Priority)]);
+        var fields = source.Fields.Select(field => field.Capabilities?.Search is { } search
+                ? new CompiledSearchField(Bind(source, contextType, field.Id), Match(search.Match), search.Priority)
+                : null)
+            .OfType<CompiledSearchField>()
+            .OrderBy(field => field.Priority);
+        return new CompiledSearch(searchText, [.. fields]);
     }
 
     // The request's sort; without one, a pageable capability's default sort, so pages are stable.

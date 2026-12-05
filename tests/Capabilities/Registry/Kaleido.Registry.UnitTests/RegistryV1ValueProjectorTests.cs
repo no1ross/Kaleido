@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
@@ -189,6 +190,220 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
     [InlineData("ID", "id")]
     public void Name_PreservesCanonicalAcronymBoundaries(string source, string expected) =>
         Assert.Equal(expected, RegistryV1ValueProjector.Name(source));
+
+    [Theory]
+    [InlineData(nameof(ScalarStep.Id), "string", "uuid")]
+    [InlineData(nameof(ScalarStep.Date), "string", "date")]
+    [InlineData(nameof(ScalarStep.Time), "string", "time")]
+    [InlineData(nameof(ScalarStep.Timestamp), "string", "date-time")]
+    [InlineData(nameof(ScalarStep.Offset), "string", "date-time")]
+    [InlineData(nameof(ScalarStep.Duration), "string", null)]
+    [InlineData(nameof(ScalarStep.Flag), "boolean", null)]
+    [InlineData(nameof(ScalarStep.Signed), "integer", null)]
+    [InlineData(nameof(ScalarStep.Unsigned), "integer", null)]
+    [InlineData(nameof(ScalarStep.Decimal), "number", null)]
+    [InlineData(nameof(ScalarStep.Single), "number", null)]
+    [InlineData(nameof(ScalarStep.Double), "number", null)]
+    public void Describe_SupportedTypedScalarsHavePortableShapes(string member, string type, string? format)
+    {
+        var property = typeof(ScalarStep).GetProperty(member) ?? throw new InvalidOperationException("Property missing.");
+        var definition = CreateSut().Describe(property);
+
+        Assert.Equal(type, definition.Schema.Type);
+        Assert.Equal(format, definition.Schema.Format);
+        Assert.False(definition.Presence.Required);
+        Assert.False(definition.Presence.Nullable);
+        Assert.Null(definition.Schema.Nullable);
+    }
+
+    [Fact]
+    public void Describe_RequiredNullableFieldSeparatesPresenceFromNullability()
+    {
+        var property = typeof(ScalarStep).GetProperty(nameof(ScalarStep.RequiredNullable))
+            ?? throw new InvalidOperationException("Property missing.");
+        var definition = CreateSut().Describe(property);
+
+        Assert.True(definition.Presence.Required);
+        Assert.True(definition.Presence.Nullable);
+        Assert.Null(definition.Schema.Nullable);
+    }
+
+    [Theory]
+    [InlineData(nameof(ScalarStep.Array), "array", "integer", false)]
+    [InlineData(nameof(ScalarStep.OptionalArray), "array", "string", true)]
+    [InlineData(nameof(ScalarStep.Map), "object", "boolean", false)]
+    [InlineData(nameof(ScalarStep.OptionalMap), "object", "string", true)]
+    public void Describe_CollectionsCarryElementNullabilitySeparatelyFromField(string member, string type, string nestedType, bool nullable)
+    {
+        var property = typeof(ScalarStep).GetProperty(member) ?? throw new InvalidOperationException("Property missing.");
+        var definition = CreateSut().Describe(property);
+        var nested = type == "array" ? definition.Schema.Items : definition.Schema.AdditionalProperties;
+
+        Assert.Equal(type, definition.Schema.Type);
+        Assert.Equal(nestedType, Assert.IsType<ValueSchema>(nested).Type);
+        Assert.Equal(nullable, nested.Nullable);
+        Assert.Equal(nullable, definition.Presence.Nullable);
+    }
+
+    [Theory]
+    [InlineData(typeof(int[,]))]
+    [InlineData(typeof(Dictionary<int, string>))]
+    [InlineData(typeof(object))]
+    [InlineData(typeof(EmptyShape))]
+    [InlineData(typeof(CollidingShape))]
+    public void DescribeType_UnsupportedAuthoringShapesFailClosed(Type type) =>
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut().DescribeType(type, "result"));
+
+    [Fact]
+    public void DescribeType_NullableScalarResultDoesNotRequirePresence()
+    {
+        var result = CreateSut().DescribeType(typeof(int?), "result");
+        Assert.False(result.Presence.Required);
+        Assert.True(result.Presence.Nullable);
+        Assert.Equal("integer", result.Schema.Type);
+    }
+
+    [Theory]
+    [InlineData(nameof(BoundsStep.Minimum), 2, null, null, null)]
+    [InlineData(nameof(BoundsStep.Maximum), null, 4, null, null)]
+    [InlineData(nameof(BoundsStep.MinItems), null, null, 1, null)]
+    [InlineData(nameof(BoundsStep.MaxItems), null, null, null, 3)]
+    public void Describe_LengthAnnotationsApplyOnlyToSupportedStringAndArrayKinds(
+        string member, int? minLength, int? maxLength, int? minItems, int? maxItems)
+    {
+        var property = typeof(BoundsStep).GetProperty(member) ?? throw new InvalidOperationException("Property missing.");
+        var schema = CreateSut().Describe(property).Schema;
+        Assert.Equal(minLength, schema.MinLength);
+        Assert.Equal(maxLength, schema.MaxLength);
+        Assert.Equal(minItems, schema.MinItems);
+        Assert.Equal(maxItems, schema.MaxItems);
+    }
+
+    [Fact]
+    public void Describe_MatchingDecimalOperandRangeIsPublished()
+    {
+        var property = typeof(BoundsStep).GetProperty(nameof(BoundsStep.DecimalRange))
+            ?? throw new InvalidOperationException("Property missing.");
+        var schema = CreateSut().Describe(property).Schema;
+        Assert.Equal("number", schema.Type);
+        Assert.Equal(1m, schema.Minimum);
+        Assert.Equal(10m, schema.Maximum);
+    }
+
+    [Fact]
+    public void Describe_LongBoundsRetainPrecisionBeyondDouble()
+    {
+        var property = typeof(BoundsStep).GetProperty(nameof(BoundsStep.LongRange))
+            ?? throw new InvalidOperationException("Property missing.");
+        var schema = CreateSut().Describe(property).Schema;
+        Assert.Equal(9007199254740993m, schema.Minimum);
+        Assert.Equal(9007199254740995m, schema.Maximum);
+    }
+
+    [Theory]
+    [InlineData(nameof(InvalidBoundsStep.StringBounds))]
+    [InlineData(nameof(InvalidBoundsStep.ArrayBounds))]
+    [InlineData(nameof(InvalidBoundsStep.NumericBounds))]
+    public void Describe_ContradictorySupportedBoundsRejectTheRegistration(string member)
+    {
+        var property = typeof(InvalidBoundsStep).GetProperty(member)
+            ?? throw new InvalidOperationException("Property missing.");
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut().Describe(property));
+    }
+
+    [Fact]
+    public void Describe_NonStringMapKeysRejectTheRegistration()
+    {
+        var property = typeof(InvalidBoundsStep).GetProperty(nameof(InvalidBoundsStep.NumericKeys))
+            ?? throw new InvalidOperationException("Property missing.");
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut().Describe(property));
+    }
+
+    [Fact]
+    public void Describe_DisplayAndDescriptionHints_PreserveAuthorIntent()
+    {
+        var projector = CreateSut();
+        var display = projector.Describe(typeof(DisplayStep).GetProperty(nameof(DisplayStep.Field))
+            ?? throw new InvalidOperationException("Field was not found."));
+        var described = projector.Describe(typeof(DisplayStep).GetProperty(nameof(DisplayStep.Override))
+            ?? throw new InvalidOperationException("Override was not found."));
+
+        Assert.Equal(("Field name", "Displayed meaning", "Ask for field"),
+            (display.DisplayName, display.Description, display.Prompt));
+        Assert.Equal(("Override name", "Explicit meaning", "Ask for override"),
+            (described.DisplayName, described.Description, described.Prompt));
+    }
+
+    private sealed record DisplayStep
+    {
+        [Display(Name = "Field name", Description = "Displayed meaning", Prompt = "Ask for field")]
+        public string Field { get; init; } = string.Empty;
+
+        [Display(Name = "Override name", Description = "Fallback meaning", Prompt = "Ask for override")]
+        [Description("Explicit meaning")]
+        public string Override { get; init; } = string.Empty;
+    }
+
+    private sealed record InvalidBoundsStep
+    {
+        [MinLength(3)]
+        [MaxLength(2)]
+        public string StringBounds { get; init; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(2)]
+        public int[] ArrayBounds { get; init; } = [];
+
+        [Range(10, 1)]
+        public int NumericBounds { get; init; }
+
+        public Dictionary<int, string> NumericKeys { get; init; } = [];
+    }
+
+    private sealed record ScalarStep
+    {
+        public Guid Id { get; init; }
+        public DateOnly Date { get; init; }
+        public TimeOnly Time { get; init; }
+        public DateTime Timestamp { get; init; }
+        public DateTimeOffset Offset { get; init; }
+        public TimeSpan Duration { get; init; }
+        public bool Flag { get; init; }
+        public long Signed { get; init; }
+        public ulong Unsigned { get; init; }
+        public decimal Decimal { get; init; }
+        public float Single { get; init; }
+        public double Double { get; init; }
+        public required string? RequiredNullable { get; init; }
+        public int[] Array { get; init; } = [];
+        public string?[]? OptionalArray { get; init; }
+        public Dictionary<string, bool> Map { get; init; } = [];
+        public Dictionary<string, string?>? OptionalMap { get; init; }
+    }
+
+    private sealed record EmptyShape;
+
+    private sealed record CollidingShape
+    {
+        public int URL { get; init; }
+        public int Url { get; init; }
+    }
+
+    private sealed record BoundsStep
+    {
+        [MinLength(2)]
+        public string Minimum { get; init; } = string.Empty;
+        [MaxLength(4)]
+        public string Maximum { get; init; } = string.Empty;
+        [MinLength(1)]
+        public int[] MinItems { get; init; } = [];
+        [MaxLength(3)]
+        public int[] MaxItems { get; init; } = [];
+        [Range(typeof(decimal), "1", "10")]
+        public decimal DecimalRange { get; init; }
+        [Range(typeof(long), "9007199254740993", "9007199254740995")]
+        public long LongRange { get; init; }
+    }
 
     private enum BodySide { Left, Right }
 

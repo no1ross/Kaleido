@@ -67,6 +67,7 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         Assert.Equal([nameof(SecondView), nameof(TestView)], published[1].Views.Select(x => x.Id));
         Assert.Equal(nameof(OtherView), Assert.Single(published[0].Views).Id);
         sources.VerifyGet(x => x.Registrations, Times.Once);
+        views.VerifyGet(x => x.Registrations, Times.Once);
     }
 
     [Fact]
@@ -223,6 +224,238 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
         Assert.Throws<KaleidoConfigurationException>(() => CreateSut(Sources().Object, catalog.Object, Projector().Object));
     }
 
+    [Fact]
+    public void Queryables_SourceAndViewPublishIndependentParametersResultsAndPaging()
+    {
+        var source = Source(typeof(PagedSource)) with { ParametersType = typeof(TestParameters) };
+        var view = View(typeof(PagedSource), typeof(SecondView)) with
+        {
+            ViewParametersType = typeof(ViewParameters),
+            ViewType = typeof(ViewResult),
+        };
+        var projector = Projector();
+        projector.Setup(x => x.DescribeType(typeof(ViewResult), "item")).Returns(new ValueDefinition
+        {
+            Id = "item",
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = new ValueSchema
+            {
+                Type = "object",
+                Properties = new Dictionary<string, ValueDefinition>
+                {
+                    ["summary"] = new ValueDefinition
+                    {
+                        Id = "summary",
+                        Presence = new PresenceDefinition { Required = true, Nullable = false },
+                        Schema = new ValueSchema { Type = "string" },
+                    },
+                },
+            },
+        });
+
+        var catalog = CreateSut(Sources(source).Object, Views(view).Object, projector.Object);
+        var published = Assert.Single(catalog.Queryables());
+        var publishedView = Assert.Single(published.Views);
+
+        Assert.Equal("collection", published.Result?.Kind);
+        Assert.Equal("collection", publishedView.Result.Kind);
+        Assert.Equal(["id"], published.Result?.ItemSchema.Properties?.Keys);
+        Assert.Equal(["summary"], publishedView.Result.ItemSchema.Properties?.Keys);
+        Assert.Equal("term", Assert.Single(published.Parameters).Id);
+        Assert.Equal("region", Assert.Single(publishedView.Parameters).Id);
+        Assert.Equal(nameof(ViewParameters.Region), catalog.Parameter(typeof(ViewParameters), "region").Name);
+        Assert.Equal((20, 80), (published.Paging?.DefaultPageSize, published.Paging?.MaximumPageSize));
+        Assert.Null(publishedView.Paging);
+        projector.Verify(x => x.DescribeType(typeof(TestResult), "item"), Times.Once);
+        projector.Verify(x => x.DescribeType(typeof(ViewResult), "item"), Times.Once);
+    }
+
+    [Fact]
+    public void Queryables_ViewParametersAndPagingDoNotLeakToDirectSource()
+    {
+        var catalog = CreateSut(Sources(Source(typeof(TestSource)) with { ParametersType = typeof(EmptyQueryViewParameters) }).Object,
+            Views(View(typeof(TestSource), typeof(TestView)) with { ViewParametersType = typeof(ViewParameters) }).Object,
+            Projector().Object);
+        var published = Assert.Single(catalog.Queryables());
+
+        Assert.Empty(published.Parameters);
+        Assert.Null(published.Paging);
+        Assert.Equal("region", Assert.Single(Assert.Single(published.Views).Parameters).Id);
+        Assert.NotNull(Assert.Single(published.Views).Paging);
+        Assert.Throws<KaleidoFrameworkException>(() => catalog.Parameter(typeof(EmptyQueryViewParameters), "region"));
+    }
+
+    [Fact]
+    public void Queryables_UnspecifiedAccessAndInheritedDefaultRemainDistinctFromDeclaredViewAccess()
+    {
+        var defaults = new global::Kaleido.Registry.AuthorizationMetadata("default-policy", ["reader"]);
+        var catalog = CreateSut(Sources(Source(typeof(OtherSource))).Object,
+            Views(View(typeof(OtherSource), typeof(InheritingView)), View(typeof(OtherSource), typeof(TestView))).Object,
+            Projector().Object, defaults);
+        var source = Assert.Single(catalog.Queryables());
+        var inherited = Assert.Single(source.Views, x => x.Id == nameof(InheritingView));
+        var declared = Assert.Single(source.Views, x => x.Id == nameof(TestView));
+
+        Assert.Equal(source.Access?.Mode, inherited.Access?.Mode);
+        Assert.Equal(source.Access?.Requirements.SelectMany(x => x.Values), inherited.Access?.Requirements.SelectMany(x => x.Values));
+        Assert.Equal("restricted", inherited.Access?.Mode);
+        Assert.Equal("member", Assert.Single(inherited.Access!.Requirements, x => x.Type == "policy-reference").Namespace);
+        Assert.Equal("default-policy", Assert.Single(inherited.Access.Requirements, x => x.Type == "policy-reference").Values.Single());
+        Assert.Equal("view-policy", Assert.Single(declared.Access!.Requirements, x => x.Type == "policy-reference").Values.Single());
+        Assert.DoesNotContain(declared.Access.Requirements, x => x.Type == "policy-reference" && x.Values.Contains("default-policy"));
+    }
+
+    [Fact]
+    public void Queryables_UnspecifiedAuthorizationPublishesNoRequirements()
+    {
+        var source = Assert.Single(CreateSut(Sources(Source(typeof(OtherSource))).Object, Views().Object, Projector().Object).Queryables());
+
+        Assert.Equal("unspecified", source.Access?.Mode);
+        Assert.Empty(source.Access!.Requirements);
+    }
+
+    [Fact]
+    public void Queryables_FieldCapabilitiesPreserveProjectedClassificationAndLeaveUndeclaredOperationsAbsent()
+    {
+        var projector = Projector();
+        projector.Setup(x => x.Describe(It.Is<PropertyInfo>(p => p.Name == nameof(CapabilityContext.Code)))).Returns(new ValueDefinition
+        {
+            Id = "code",
+            Presence = new PresenceDefinition { Required = true, Nullable = false },
+            Schema = new ValueSchema { Type = "string" },
+            Classifications = [new ClassificationDefinition { Namespace = "medical", Code = "sensitive" }],
+        });
+        var source = Source(typeof(OtherSource)) with { QueryContextType = typeof(CapabilityContext) };
+
+        var published = Assert.Single(CreateSut(Sources(source).Object, Views().Object, projector.Object).Queryables());
+        var code = Assert.Single(published.Fields, x => x.Id == "code");
+        var plain = Assert.Single(published.Fields, x => x.Id == "plain");
+
+        Assert.Equal(("medical", "sensitive"), (Assert.Single(code.Classifications).Namespace, Assert.Single(code.Classifications).Code));
+        Assert.True(code.Presence.Required);
+        Assert.Equal(["contains", "endsWith"], code.Capabilities?.Filter?.Operators);
+        Assert.Null(code.Capabilities?.Search);
+        Assert.Null(code.Capabilities?.Sort);
+        Assert.Null(plain.Capabilities);
+    }
+
+    [Fact]
+    public void Queryables_SearchMatchModesAreProjectedForEachDeclaredField()
+    {
+        var source = Source(typeof(OtherSource)) with { QueryContextType = typeof(SearchContext) };
+
+        var published = Assert.Single(CreateSut(Sources(source).Object, Views().Object, Projector().Object).Queryables());
+
+        Assert.Equal(["exact", "contains", "endsWith"], published.Fields.Select(x => x.Capabilities?.Search?.Match));
+        Assert.All(published.Fields, field => Assert.Null(field.Capabilities?.Filter));
+        Assert.All(published.Fields, field => Assert.Null(field.Capabilities?.Sort));
+    }
+
+    [Theory]
+    [InlineData(FilterOperator.Equals, "equals")]
+    [InlineData(FilterOperator.NotEquals, "notEquals")]
+    [InlineData(FilterOperator.GreaterThan, "greaterThan")]
+    [InlineData(FilterOperator.LessThan, "lessThan")]
+    [InlineData(FilterOperator.GreaterThanOrEqual, "greaterThanOrEqual")]
+    [InlineData(FilterOperator.LessThanOrEqual, "lessThanOrEqual")]
+    [InlineData(FilterOperator.Contains, "contains")]
+    [InlineData(FilterOperator.NotContains, "notContains")]
+    [InlineData(FilterOperator.StartsWith, "startsWith")]
+    [InlineData(FilterOperator.EndsWith, "endsWith")]
+    [InlineData(FilterOperator.In, "in")]
+    [InlineData(FilterOperator.NotIn, "notIn")]
+    [InlineData(FilterOperator.Between, "between")]
+    [InlineData(FilterOperator.NotBetween, "notBetween")]
+    [InlineData(FilterOperator.IsNull, "isNull")]
+    [InlineData(FilterOperator.IsNotNull, "isNotNull")]
+    [InlineData(FilterOperator.IsTrue, "isTrue")]
+    [InlineData(FilterOperator.IsFalse, "isFalse")]
+    public void OperatorToken_MapsDeclaredOperatorsToV1Tokens(FilterOperator op, string token) =>
+        Assert.Equal(token, QueryableV1RegistryContributor.OperatorToken(op));
+
+    [Fact]
+    public void OperatorToken_UnknownOperatorFailsClosed()
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() => QueryableV1RegistryContributor.OperatorToken((FilterOperator)int.MaxValue));
+
+        Assert.Equal(QueryableErrorCodes.InvalidRegistration, error.Code);
+    }
+
+    [Theory]
+    [InlineData(typeof(BareSource), null)]
+    [InlineData(typeof(TestSource), typeof(BareView))]
+    public void Queryables_MissingAuthoringAttributeFailsDuringConstruction(Type sourceType, Type? viewType)
+    {
+        var source = Source(sourceType);
+        var views = viewType is null ? Views() : Views(View(sourceType, viewType));
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(Sources(source).Object, views.Object, Projector().Object));
+
+        Assert.Equal(QueryableErrorCodes.MissingAttribute, error.Code);
+    }
+
+    [Fact]
+    public void Queryables_RejectViewOfDelegatedSourceBeforePublication()
+    {
+        var delegated = Source(typeof(TestSource)) with { Kind = QuerySourceKind.Delegated };
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(Sources(delegated).Object,
+            Views(View(typeof(TestSource), typeof(TestView))).Object, Projector().Object));
+
+        Assert.Equal(QueryableErrorCodes.InvalidRegistration, error.Code);
+    }
+
+    [Fact]
+    public void Queryables_EmptyRegistrationPublishesAnEmptyStableCatalog()
+    {
+        var catalog = CreateSut(Sources().Object, Views().Object, Projector().Object);
+
+        Assert.Empty(catalog.Queryables());
+        Assert.Same(catalog.Queryables(), catalog.Queryables());
+        Assert.Throws<KaleidoFrameworkException>(() => catalog.Source(typeof(TestSource)));
+        Assert.Throws<KaleidoFrameworkException>(() => catalog.View(typeof(TestView)));
+    }
+
+    [Fact]
+    public void Queryables_ProjectorFieldWithoutClrMemberFailsClosedAtStartup()
+    {
+        var projector = Projector();
+        projector.Setup(x => x.Describe(It.IsAny<PropertyInfo>())).Returns(new ValueDefinition
+        {
+            Id = "unknown",
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = new ValueSchema { Type = "string" },
+        });
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(Sources(Source(typeof(TestSource))).Object,
+            Views().Object, projector.Object));
+
+        Assert.Equal(QueryableErrorCodes.InvalidRegistration, error.Code);
+        Assert.Contains("unknown", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(nameof(MalformedParameters.Items), "array schema needs a CLR sequence")]
+    [InlineData(nameof(MalformedParameters.ByCode), "map schema needs a CLR dictionary")]
+    public void Queryables_ProjectorNestedShapeWithoutCompatibleClrContainerFailsClosed(string member, string message)
+    {
+        var projector = Projector();
+        projector.Setup(x => x.Describe(It.Is<PropertyInfo>(p => p.Name == member))).Returns(new ValueDefinition
+        {
+            Id = global::Kaleido.Registry.RegistryV1ValueProjector.Name(member),
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = member == nameof(MalformedParameters.Items)
+                ? new ValueSchema { Type = "array", Items = NestedSchema() }
+                : new ValueSchema { Type = "object", AdditionalProperties = NestedSchema() },
+        });
+        var source = Source(typeof(TestSource)) with { ParametersType = typeof(MalformedParameters) };
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(Sources(source).Object, Views().Object, projector.Object));
+
+        Assert.Equal(QueryableErrorCodes.InvalidRegistration, error.Code);
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
     private static Mock<IQuerySourceRegistry> Sources(params QuerySourceRegistration[] registrations)
     {
         var sources = new Mock<IQuerySourceRegistry>();
@@ -286,6 +519,46 @@ public sealed class QueryableV1RegistryContributorTests : Kaleido.UnitTests.SutF
             },
         },
     };
+
+    private sealed record MalformedParameters
+    {
+        public int Items { get; init; }
+        public int ByCode { get; init; }
+    }
+
+    private sealed record ViewParameters
+    {
+        public string Region { get; init; } = string.Empty;
+    }
+
+    private sealed record ViewResult
+    {
+        public string Summary { get; init; } = string.Empty;
+    }
+
+    private sealed record SearchContext
+    {
+        [Searchable(MatchMode = MatchMode.Exact)]
+        public string Exact { get; init; } = string.Empty;
+
+        [Searchable(MatchMode = MatchMode.Contains)]
+        public string Contains { get; init; } = string.Empty;
+
+        [Searchable(MatchMode = MatchMode.EndsWith)]
+        public string EndsWith { get; init; } = string.Empty;
+    }
+
+    private sealed record CapabilityContext
+    {
+        [Filterable(FilterOperator.Contains, FilterOperator.EndsWith)]
+        public string Code { get; init; } = string.Empty;
+
+        public string Plain { get; init; } = string.Empty;
+    }
+
+    private sealed class BareSource;
+
+    private sealed class BareView;
 
     private sealed record NestedValue
     {

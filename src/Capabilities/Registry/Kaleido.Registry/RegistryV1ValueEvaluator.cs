@@ -141,7 +141,8 @@ internal sealed class RegistryV1ValueEvaluator : IRegistryV1ValueEvaluator
     private static void ValidateText(ValueSchema schema, string text, string path, List<RegistryV1ValueViolation> violations)
     {
         var length = 0;
-        foreach (var rune in text.EnumerateRunes())
+        var runes = text.EnumerateRunes();
+        while (runes.MoveNext())
         {
             length++;
         }

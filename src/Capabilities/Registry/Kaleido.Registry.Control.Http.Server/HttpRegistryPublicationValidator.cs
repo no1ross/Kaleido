@@ -60,7 +60,7 @@ internal sealed class HttpRegistryPublicationValidator : IRegistryTransportPubli
     private static bool InvalidBindings(IReadOnlyList<BindingDefinition>? bindings) =>
         bindings?.Any(binding => binding is null
             || string.IsNullOrWhiteSpace(binding.Transport) || string.IsNullOrWhiteSpace(binding.Operation)
-            || IsHttp(binding) && (binding.Http is null || string.IsNullOrWhiteSpace(binding.Http.Method))) != false;
+            || (IsHttp(binding) && (binding.Http is null || string.IsNullOrWhiteSpace(binding.Http.Method)))) != false;
 
     private static bool IsHttp(BindingDefinition binding) =>
         string.Equals(binding.Transport, "http", StringComparison.OrdinalIgnoreCase);

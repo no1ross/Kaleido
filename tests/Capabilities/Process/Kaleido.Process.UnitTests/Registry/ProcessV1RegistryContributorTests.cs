@@ -13,8 +13,9 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         IProcessorStepRegistry steps,
         IRegistryV1ValueProjector projector,
         ILogger<ProcessV1RegistryContributor>? logger = null,
-        KaleidoProcessOptions? options = null) =>
-        new(steps, new KaleidoServiceOptions { ServiceName = "intake", ServiceVersion = "1", Description = "Intake" },
+        KaleidoProcessOptions? options = null,
+        KaleidoServiceOptions? service = null) =>
+        new(steps, service ?? new KaleidoServiceOptions { ServiceName = "intake", ServiceVersion = "1", Description = "Intake" },
             options ?? new KaleidoProcessOptions { IsEntryProcessor = true }, projector,
             logger ?? Mock.Of<ILogger<ProcessV1RegistryContributor>>());
 
@@ -52,6 +53,7 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         });
 
         var contributor = CreateSut(steps.Object, projector.Object);
+        steps.SetupGet(x => x.Registrations).Returns([]);
         var published = Assert.Single(contributor.Processes());
 
         Assert.Equal("intake", published.Id);
@@ -59,11 +61,14 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         Assert.Same(published, Assert.Single(contributor.Processes()));
         Assert.Equal("Intake", published.Description);
         Assert.True(published.EntryPoint);
+        Assert.Empty(published.Bindings);
         Assert.Equal([nameof(RegistrationStep)], published.InitialSteps);
         var detail = Assert.Single(published.Steps);
         Assert.Equal(nameof(RegistrationStep), detail.Id);
         Assert.Same(detail, contributor.Step(typeof(RegistrationStep)));
         Assert.Same(detail, contributor.Find(nameof(RegistrationStep)));
+        Assert.Same(detail, contributor.Find(typeof(RegistrationStep)));
+        Assert.Empty(detail.Bindings);
         Assert.Equal("Register", detail.DisplayName);
         Assert.Equal("operation", detail.Behavior.Purpose);
         Assert.True(detail.Behavior.Repeatable);
@@ -75,8 +80,17 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         Assert.Equal("memberId", lookup?.ValueField);
         Assert.Equal(["name"], lookup?.DisplayFields);
         Assert.Equal("member-group", lookup?.Group);
+        Assert.Equal("lookup", Assert.Single(detail.Inputs).ValueSource?.Kind);
+        Assert.Equal("member", lookup?.Service.Name);
+        Assert.Equal("1", lookup?.Service.Version);
+        Assert.Equal("MemberSource", lookup?.Queryable);
+        Assert.Equal("Search", lookup?.View);
+        Assert.Equal("result", detail.Result?.Id);
+        Assert.Equal("object", detail.Result?.Schema.Type);
         Assert.Contains("memberName", Assert.IsAssignableFrom<IReadOnlyDictionary<string, ValueDefinition>>(detail.Result?.Schema.Properties).Keys);
+        steps.VerifyGet(x => x.Registrations, Times.Once);
         projector.Verify(x => x.Describe(It.IsAny<PropertyInfo>()), Times.Once);
+        projector.Verify(x => x.DescribeType(typeof(RegistrationResult), "result"), Times.Once);
     }
 
     [Fact]
@@ -102,16 +116,22 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         });
     }
 
-    [Fact]
-    public void Processes_LookupGroupWithDifferentServiceVersionsFailsStartup()
+    [Theory]
+    [InlineData(typeof(InvalidLookupGroupStep))]
+    [InlineData(typeof(InvalidLookupServiceStep))]
+    [InlineData(typeof(InvalidLookupSourceStep))]
+    [InlineData(typeof(InvalidLookupViewStep))]
+    public void Processes_RejectsExplicitLookupGroupCombiningDifferentTargets(Type type)
     {
         var steps = new Mock<IProcessorStepRegistry>();
-        steps.SetupGet(x => x.Registrations).Returns([Registration(typeof(InvalidLookupGroupStep))]);
+        steps.SetupGet(x => x.Registrations).Returns([Registration(type)]);
+        var projector = Projector();
 
-        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(steps.Object, Mock.Of<IRegistryV1ValueProjector>()));
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(steps.Object, projector.Object));
 
         Assert.Equal(ProcessorErrorCodes.InvalidRegistration, error.Code);
-        Assert.Contains("one service version", error.Message, StringComparison.Ordinal);
+        Assert.Contains("one query on one service version", error.Message, StringComparison.Ordinal);
+        projector.Verify(x => x.Describe(It.IsAny<PropertyInfo>()), Times.Never);
     }
 
     [Fact]
@@ -158,8 +178,48 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
             Assert.Equal("all", requirement.Match);
         }
 
+        var roles = access.Requirements.Where(x => x.Type == "role").ToArray();
         Assert.Equal(type == typeof(PlainStep) ? ["default-role"] : type == typeof(RegistrationStep) ? ["registrant"] : [],
-            access.Requirements.Where(x => x.Type == "role").SelectMany(x => x.Values));
+            roles.SelectMany(x => x.Values));
+        if (type == typeof(AnonymousStep))
+        {
+            Assert.Empty(access.Requirements);
+        }
+        else
+        {
+            Assert.Equal("any", Assert.Single(roles).Match);
+        }
+    }
+
+    [Fact]
+    public void Processes_CodeOnlyServiceAndStepDoNotInventAccessOrTransportBindings()
+    {
+        var steps = new Mock<IProcessorStepRegistry>();
+        steps.SetupGet(x => x.Registrations).Returns([Registration(typeof(PlainStep))]);
+        var service = new KaleidoServiceOptions
+        {
+            ServiceName = "intake",
+            ServiceVersion = "3",
+            DisplayName = "Intake service",
+            Description = "Accepts requests",
+        };
+
+        var process = CreateSut(steps.Object, Projector().Object, service: service).Process();
+
+        Assert.Equal("intake", process.Id);
+        Assert.Equal("Intake service", process.DisplayName);
+        Assert.Equal("Accepts requests", process.Description);
+        Assert.Equal([nameof(PlainStep)], process.InitialSteps);
+        Assert.Empty(process.Bindings);
+        var step = Assert.Single(process.Steps);
+        Assert.Equal(nameof(PlainStep), step.Id);
+        Assert.Equal("Plain", step.DisplayName);
+        Assert.Equal("Plain step", step.Description);
+        Assert.Equal("unspecified", step.Access?.Mode);
+        Assert.Empty(Assert.IsType<AccessDefinition>(step.Access).Requirements);
+        Assert.Empty(step.Inputs);
+        Assert.Null(step.Result);
+        Assert.Empty(step.Bindings);
     }
 
     [Fact]
@@ -181,12 +241,14 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         var steps = new Mock<IProcessorStepRegistry>();
         steps.SetupGet(x => x.Registrations).Returns([
             Registration(typeof(PlainStep)), Registration(typeof(InformationStep)), Registration(typeof(DependentStep)),
+            Registration(typeof(UntilStep)),
         ]);
         var projector = Projector();
 
         var process = CreateSut(steps.Object, projector.Object).Process();
 
-        Assert.Equal([nameof(PlainStep)], process.InitialSteps);
+        Assert.Equal([nameof(PlainStep), nameof(UntilStep)], process.InitialSteps);
+        Assert.Equal([nameof(PlainStep)], Assert.Single(process.Steps, x => x.Id == nameof(UntilStep)).Availability.AvailableUntil);
         var information = Assert.Single(process.Steps, x => x.Id == nameof(InformationStep));
         Assert.Equal("information", information.Behavior.Purpose);
         Assert.Empty(information.Inputs);
@@ -286,7 +348,7 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         steps.SetupGet(x => x.Registrations).Returns([Registration(typeof(DistinctLookupStep))]);
         var inputs = Assert.Single(CreateSut(steps.Object, Projector().Object).Process().Steps).Inputs;
 
-        Assert.Equal(6, inputs.Count);
+        Assert.Equal(7, inputs.Count);
         Assert.Equal("chosen", Assert.Single(inputs, x => x.Id == "explicitId").ValueSource?.Lookup?.Group);
         var implicitLookup = Assert.Single(inputs, x => x.Id == "implicitId").ValueSource?.Lookup;
         Assert.Equal("member@1:MemberSource:Search", implicitLookup?.Group);
@@ -297,6 +359,9 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         Assert.Equal("memberId", implicitLookup?.ValueField);
         Assert.Equal(["name"], implicitLookup?.DisplayFields);
         Assert.Equal("member@2:MemberSource:Search", Assert.Single(inputs, x => x.Id == "otherVersion").ValueSource?.Lookup?.Group);
+        var caseVersion = Assert.Single(inputs, x => x.Id == "caseVersion").ValueSource?.Lookup;
+        Assert.Equal("member@V1:MemberSource:Search", caseVersion?.Group);
+        Assert.Equal("V1", caseVersion?.Service.Version);
         Assert.Equal("member@1:MemberSource:Detail", Assert.Single(inputs, x => x.Id == "otherView").ValueSource?.Lookup?.Group);
         Assert.Equal("member@1:OtherSource", Assert.Single(inputs, x => x.Id == "otherSource").ValueSource?.Lookup?.Group);
         Assert.Null(Assert.Single(inputs, x => x.Id == "plain").ValueSource);
@@ -373,6 +438,42 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
         Assert.Contains("needs one CLR member", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("array", "V1 array schema needs a CLR sequence")]
+    [InlineData("map", "V1 map schema needs a CLR dictionary")]
+    public void Constructor_RejectsInputShapeWithoutMatchingClrContainer(string shape, string message)
+    {
+        var steps = new Mock<IProcessorStepRegistry>();
+        steps.SetupGet(x => x.Registrations).Returns([Registration(typeof(PublishedInputStep))]);
+        var projector = Projector();
+        var item = new ValueSchema { Type = "string" };
+        projector.Setup(x => x.Describe(It.IsAny<PropertyInfo>())).Returns(new ValueDefinition
+        {
+            Id = "answer",
+            Presence = new PresenceDefinition { Required = false, Nullable = false },
+            Schema = shape == "array"
+                ? new ValueSchema { Type = "array", Items = item }
+                : new ValueSchema { Type = "object", AdditionalProperties = item },
+        });
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(steps.Object, projector.Object));
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration, error.Code);
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_RejectsStepWithoutProcessStepAttribute()
+    {
+        var steps = new Mock<IProcessorStepRegistry>();
+        steps.SetupGet(x => x.Registrations).Returns([Registration(typeof(UnannotatedStep))]);
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => CreateSut(steps.Object, Projector().Object));
+
+        Assert.Equal(ProcessorErrorCodes.MissingAttribute, error.Code);
+        Assert.Contains(nameof(UnannotatedStep), error.Message, StringComparison.Ordinal);
+    }
+
     private static Mock<IRegistryV1ValueProjector> Projector()
     {
         var projector = new Mock<IRegistryV1ValueProjector>();
@@ -414,7 +515,7 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
     [ProcessStep(DisplayName = "Grouped", Description = "Grouped lookups")]
     private sealed record GroupedLookupStep : IProcessStep
     {
-        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", View = "Search", Field = "MemberId", Display = ["Name"])]
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", View = "Search", Field = "MemberId", Display = ["Name", "Region"])]
         public Guid First { get; init; }
 
         [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", View = "Search", Field = "MemberId", Display = ["Region"])]
@@ -424,12 +525,44 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
     [ProcessStep(DisplayName = "Invalid", Description = "Conflicting lookup group")]
     private sealed record InvalidLookupGroupStep : IProcessStep
     {
-        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", Field = "MemberId", Group = "same")]
+        [Lookup(ServiceName = "member", ServiceVersion = "v1", Source = "MemberSource", Field = "MemberId", Group = "same")]
         public Guid First { get; init; }
 
-        [Lookup(ServiceName = "member", ServiceVersion = "2", Source = "MemberSource", Field = "MemberId", Group = "same")]
+        [Lookup(ServiceName = "member", ServiceVersion = "V1", Source = "MemberSource", Field = "MemberId", Group = "same")]
         public Guid Second { get; init; }
     }
+
+    [ProcessStep(DisplayName = "Invalid service", Description = "Conflicting lookup service")]
+    private sealed record InvalidLookupServiceStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", Field = "Id", Group = "same")]
+        public Guid First { get; init; }
+
+        [Lookup(ServiceName = "other", ServiceVersion = "1", Source = "MemberSource", Field = "Id", Group = "same")]
+        public Guid Second { get; init; }
+    }
+
+    [ProcessStep(DisplayName = "Invalid source", Description = "Conflicting lookup source")]
+    private sealed record InvalidLookupSourceStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", Field = "Id", Group = "same")]
+        public Guid First { get; init; }
+
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "OtherSource", Field = "Id", Group = "same")]
+        public Guid Second { get; init; }
+    }
+
+    [ProcessStep(DisplayName = "Invalid view", Description = "Conflicting lookup view")]
+    private sealed record InvalidLookupViewStep : IProcessStep
+    {
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", View = "Search", Field = "Id", Group = "same")]
+        public Guid First { get; init; }
+
+        [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", View = "Detail", Field = "Id", Group = "same")]
+        public Guid Second { get; init; }
+    }
+
+    private sealed record UnannotatedStep : IProcessStep;
 
     [ProcessStep(DisplayName = "Plain", Description = "Plain step")]
     private sealed record PlainStep : IProcessStep;
@@ -449,6 +582,10 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
     [ProcessStep(DisplayName = "Dependent", Description = "Follows plain")]
     [AvailableAfter<PlainStep>]
     private sealed record DependentStep : IProcessStep;
+
+    [ProcessStep(DisplayName = "Until", Description = "Open until plain completes")]
+    [AvailableUntil<PlainStep>]
+    private sealed record UntilStep : IProcessStep;
 
     [ProcessStep(DisplayName = "Flagged", Description = "Irreversible external step", Destructive = true,
         External = true, RequiresConfirmation = true)]
@@ -481,6 +618,9 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
 
         [Lookup(ServiceName = "member", ServiceVersion = "2", Source = "MemberSource", View = "Search", Field = "MemberId")]
         public Guid OtherVersion { get; init; }
+
+        [Lookup(ServiceName = "member", ServiceVersion = "V1", Source = "MemberSource", View = "Search", Field = "MemberId")]
+        public Guid CaseVersion { get; init; }
 
         [Lookup(ServiceName = "member", ServiceVersion = "1", Source = "MemberSource", View = "Detail", Field = "MemberId")]
         public Guid OtherView { get; init; }

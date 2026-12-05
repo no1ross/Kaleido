@@ -355,7 +355,7 @@ internal sealed partial class ToolCatalogBuilder(
             ["type"] = "array",
             ["description"] =
                 "Conditions, all of which must match. Fields and their operators: " +
-                string.Join("; ", filterable.Select(x => $"{x.Id} ({DescribeType(x.Schema)}{Explain(x.Description)}): {string.Join(", ", (x.Capabilities?.Filter?.Operators ?? []))}")) +
+                string.Join("; ", filterable.Select(x => $"{x.Id} ({DescribeType(x.Schema)}{Explain(x.Description)}): {string.Join(", ", x.Capabilities?.Filter?.Operators ?? [])}")) +
                 ". Pass values typed like the field (in/between take several values; isNull/isTrue take none).",
             ["items"] = new JsonObject
             {

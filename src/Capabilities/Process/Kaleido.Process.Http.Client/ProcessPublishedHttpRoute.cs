@@ -7,17 +7,20 @@ internal static class ProcessPublishedHttpRoute
     internal static string RequirePath(this TransportRouteDefinition route, string? path, string operation, string method, bool stepRoute = false)
     {
         if (path is null || !string.Equals(route.Transport, "http", StringComparison.Ordinal)
-            || !string.Equals(route.Http?.BasePath, "/", StringComparison.Ordinal) || !SafePath(path)
-            || !(string.Equals(operation, "state", StringComparison.Ordinal) && string.Equals(method, "GET", StringComparison.Ordinal) && string.Equals(path, "/processes/{processId}", StringComparison.Ordinal)
-                || string.Equals(operation, "execute", StringComparison.Ordinal) && string.Equals(method, "POST", StringComparison.Ordinal) && (stepRoute
-                    ? path.StartsWith("/processes/steps/", StringComparison.Ordinal) && path.Split('/').Length == 4
-                        && path.IndexOfAny(['{', '}']) < 0
-                    : string.Equals(path, "/processes/execute", StringComparison.Ordinal))))
+            || !string.Equals(route.Http?.BasePath, "/", StringComparison.Ordinal) || !SafePath(path))
         {
             throw Unavailable();
         }
 
-        return path;
+        var state = string.Equals(operation, "state", StringComparison.Ordinal)
+            && string.Equals(method, "GET", StringComparison.Ordinal)
+            && string.Equals(path, "/processes/{processId}", StringComparison.Ordinal);
+        var step = path.StartsWith("/processes/steps/", StringComparison.Ordinal)
+            && path.Split('/').Length == 4 && path.IndexOfAny(['{', '}']) < 0;
+        var execute = string.Equals(operation, "execute", StringComparison.Ordinal)
+            && string.Equals(method, "POST", StringComparison.Ordinal)
+            && (stepRoute ? step : string.Equals(path, "/processes/execute", StringComparison.Ordinal));
+        return state || execute ? path : throw Unavailable();
     }
 
     internal static string ProcessState(this TransportRouteDefinition route, string? template, Guid processId)

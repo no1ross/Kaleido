@@ -164,8 +164,8 @@ internal sealed class KaleidoHttpRegistryClient(
                 _ => null,
             };
             if (!SupportedContract(contract)
-                || value is RegistryDocument { Snapshot: null } or RegistryDocument { Diagnostics: null }
-                || value is RegistryAvailabilityDocument { Snapshot: null } or RegistryAvailabilityDocument { AvailabilityIntervalMilliseconds: <= 0 }
+                || (value is RegistryDocument registryDocument && (registryDocument.Snapshot is null || registryDocument.Diagnostics is null))
+                || (value is RegistryAvailabilityDocument availabilityDocument && (availabilityDocument.Snapshot is null || availabilityDocument.AvailabilityIntervalMilliseconds <= 0))
                 || value is RegistryLease { HeartbeatIntervalMilliseconds: <= 0 })
             {
                 throw new KaleidoRegistryClientException(RegistryClientErrorCodes.InvalidResponse,
