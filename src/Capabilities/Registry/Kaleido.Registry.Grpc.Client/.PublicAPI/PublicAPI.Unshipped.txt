@@ -1,0 +1,5 @@
+#nullable enable
+Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient
+Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient.KaleidoLocalRegistryGrpcClient(Grpc.Net.Client.GrpcChannel! channel, Kaleido.Contracts.Registry.V1.ServiceReference! target) -> void
+Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient.Dispose() -> void
+Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient.ReadAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Contracts.Registry.V1.RegistryDocument!>!

@@ -7,16 +7,21 @@ namespace Kaleido.Registry.Http.Server.UnitTests;
 public sealed class KaleidoLocalRegistrySourceTests : SutFixture
 {
     private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 11, 26, 12, 0, 0, TimeSpan.Zero));
-    private readonly Mock<IRegistryV1DefinitionSource> definitions = new();
-    private readonly Mock<IRegistryV1RouteSource> routes = new();
+    private readonly Mock<IKaleidoLocalRegistrySnapshot> snapshots = new();
     private static readonly TransportRouteDefinition HttpRoute = new() { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
     private static readonly TransportRouteDefinition GrpcRoute = new() { Transport = "grpc" };
 
     private KaleidoLocalRegistrySource CreateSut(ServiceDefinition service, params TransportRouteDefinition[] transports)
     {
-        definitions.Setup(x => x.Service()).Returns(service);
-        routes.Setup(x => x.Route()).Returns(new RouteDefinition { Service = service.Id, Transports = transports });
-        return new KaleidoLocalRegistrySource(definitions.Object, routes.Object, time);
+        snapshots.Setup(x => x.Document()).Returns(new RegistryDocument
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Snapshot = new RegistrySnapshot { GeneratedAt = time.GetUtcNow(), Revision = "cached-revision" },
+            Services = [service],
+            Routing = [new RouteDefinition { Service = service.Id, Transports = transports }],
+            Diagnostics = new RegistryDiagnostics(),
+        });
+        return new KaleidoLocalRegistrySource(snapshots.Object);
     }
 
     [Fact]
@@ -43,7 +48,7 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
         Assert.NotNull(snapshot.Snapshot.Revision);
         Assert.Equal(time.GetUtcNow(), snapshot.Snapshot.GeneratedAt);
         Assert.Same(snapshot, await local.GetAsync(TestContext.Current.CancellationToken));
-        definitions.Verify(x => x.Service(), Times.Once);
+        snapshots.Verify(x => x.Document(), Times.Exactly(2));
     }
 
     [Fact]

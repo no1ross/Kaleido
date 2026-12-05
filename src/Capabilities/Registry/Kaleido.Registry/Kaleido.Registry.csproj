@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<Description>Service-local Registry V1 composition, authoring projection and semantic validation.</Description>
+		<Description>Service-local Registry V1 composition, snapshots and semantic validation.</Description>
 		<PackageTags>kaleido;registry;contracts;discovery</PackageTags>
 	</PropertyGroup>
 
@@ -38,6 +38,8 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
 		<!-- Central HTTP listener and its fixtures use the internal publication/source seams. -->
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server.UnitTests" />

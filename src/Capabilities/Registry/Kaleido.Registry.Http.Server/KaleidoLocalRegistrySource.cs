@@ -6,17 +6,13 @@ using Microsoft.AspNetCore.Http;
 
 namespace Kaleido.Registry.Http.Server;
 
-internal sealed class KaleidoLocalRegistrySource(
-    IRegistryV1DefinitionSource definitions,
-    IRegistryV1RouteSource routes,
-    TimeProvider time)
+internal sealed class KaleidoLocalRegistrySource(IKaleidoLocalRegistrySnapshot snapshot)
 {
-    private readonly Lazy<RegistryDocument> _snapshot = new(() => Build(definitions.Service(), routes.Route(), time));
 
     public Task<RegistryDocument> GetAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(_snapshot.Value);
+        return Task.FromResult(snapshot.Document());
     }
 
     public async Task<RegistryDocument> GetForCallerAsync(
@@ -215,17 +211,4 @@ internal sealed class KaleidoLocalRegistrySource(
         return Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
     }
 
-    private static RegistryDocument Build(ServiceDefinition service, RouteDefinition route, TimeProvider time)
-    {
-        var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { Service = service, Route = route }, KaleidoJsonOptions.Options))).ToLowerInvariant();
-        return new RegistryDocument
-        {
-            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
-            Snapshot = new RegistrySnapshot { GeneratedAt = time.GetUtcNow(), Revision = revision },
-            Services = [service],
-            Routing = [route],
-            Diagnostics = new RegistryDiagnostics(),
-        };
-    }
 }

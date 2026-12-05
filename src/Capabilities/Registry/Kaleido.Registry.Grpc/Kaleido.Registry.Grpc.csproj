@@ -17,5 +17,9 @@
 	</ItemGroup>
 	<ItemGroup>
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.IntegrationTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.FunctionalTests" />
 	</ItemGroup>
 </Project>

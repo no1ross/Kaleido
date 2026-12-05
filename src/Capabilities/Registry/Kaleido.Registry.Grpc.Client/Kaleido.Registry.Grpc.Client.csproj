@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<IsPackable>false</IsPackable>
+		<Description>Direct, version-pinned gRPC reads of a service-local Registry V1 catalog.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Grpc.Net.Client" />
+		<ProjectReference Include="..\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
+		<ProjectReference Include="..\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+	</ItemGroup>
+</Project>

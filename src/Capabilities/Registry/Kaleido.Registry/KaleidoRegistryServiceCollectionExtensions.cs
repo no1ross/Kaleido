@@ -21,6 +21,7 @@ public static class KaleidoRegistryServiceCollectionExtensions
         services.TryAddSingleton<IRegistryV1ValueEvaluator, RegistryV1ValueEvaluator>();
         services.TryAddSingleton<IRegistryV1DefinitionSource, KaleidoLocalRegistry>();
         services.TryAddSingleton<IRegistryV1RouteSource, KaleidoLocalRegistryRoutes>();
+        services.TryAddSingleton<IKaleidoLocalRegistrySnapshot, KaleidoLocalRegistrySnapshot>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoLocalRegistryStartup>());
         return builder;
     }

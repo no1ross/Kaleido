@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc.Server\Kaleido.Registry.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\Core\Kaleido.UnitTests\Kaleido.UnitTests.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.Registry.Grpc.Server" />
+		<Using Include="Kaleido.UnitTests" />
+	</ItemGroup>
+</Project>
