@@ -67,6 +67,29 @@ public sealed class ToolCatalogBuilderTests
         Assert.Contains($"status ({expected}", filters.GetProperty("description").GetString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void QueryTool_NullableFilterChoiceIsDescribedWithoutInventingAValue()
+    {
+        var field = Value("status", new ValueSchema
+        {
+            Type = "number",
+            Nullable = true,
+            AllowedValues =
+            [
+                new AllowedValueDefinition { Kind = "number", NumericValue = 7m },
+                new AllowedValueDefinition { Kind = "null" },
+            ],
+        }, "Status.") with
+        {
+            Presence = new PresenceDefinition { Required = false, Nullable = true },
+            Capabilities = new FieldCapabilities { Filter = new FilterCapability { Operators = ["equals", "isNull"] } },
+        };
+        var catalog = Build(Registry(queryables: [Patients() with { Fields = [field] }]));
+        var filter = Tool(catalog, "clinic_patientsource").Definition.InputSchema.GetProperty("properties").GetProperty("filters");
+
+        Assert.Contains("status (7|null, Status): equals, isNull", filter.GetProperty("description").GetString(), StringComparison.Ordinal);
+    }
+
     private static readonly ValueSchema Text = new() { Type = "string" };
     private static readonly StepAvailabilityDefinition Available = new();
     private static readonly StepBehaviorDefinition Operation = new() { Purpose = "operation" };
@@ -286,6 +309,27 @@ public sealed class ToolCatalogBuilderTests
         Assert.Null(Build(Registry(processes: [processor])).Find("clinic_startvisitstep"));
     }
 
+    [Theory]
+    [InlineData("http", "query", null)]
+    [InlineData("grpc", "query", "POST")]
+    [InlineData("http", "execute", "POST")]
+    [InlineData("http", "query", "GET")]
+    public void Build_SourceWithoutAPostQueryHttpBinding_IsNotCallable(string transport, string operation, string? method)
+    {
+        var source = Patients() with
+        {
+            Bindings = [new BindingDefinition
+            {
+                Transport = transport,
+                Operation = operation,
+                Http = method is null ? null : new HttpBindingDefinition { Method = method, Path = "/clinic/queryable/patients/query" },
+            }],
+            Views = [],
+        };
+
+        Assert.Null(Build(Registry(queryables: [source])).Find("clinic_patientsource"));
+    }
+
     [Fact]
     public void Build_WithoutProcesses_HasNoBuiltInTools()
     {
@@ -480,6 +524,29 @@ public sealed class ToolCatalogBuilderTests
         Assert.DoesNotContain("Returns:", source.Definition.Description, StringComparison.Ordinal);
         Assert.Empty(source.OutputDescriptions);
         Assert.Contains("clinic_patientcardviewsource", catalog.Tools.Select(x => x.Definition.Name));
+    }
+
+    [Fact]
+    public void Tools_WithScalarResults_DoNotInventNamedOutputFields()
+    {
+        var scalar = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "string" } };
+        var patients = Patients() with
+        {
+            Result = scalar,
+            Views = [Patients().Views[0] with { Result = scalar }],
+        };
+        var visits = Visits() with
+        {
+            Steps = [Visits().Steps[0] with { Result = Value("Message", new ValueSchema { Type = "string" }) }],
+        };
+        var catalog = Build(Registry(processes: [visits], queryables: [patients]));
+
+        foreach (var name in new[] { "clinic_patientsource", "clinic_patientcardviewsource", "clinic_startvisitstep" })
+        {
+            var tool = Tool(catalog, name);
+            Assert.Empty(tool.OutputDescriptions);
+            Assert.DoesNotContain("Returns:", tool.Definition.Description, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

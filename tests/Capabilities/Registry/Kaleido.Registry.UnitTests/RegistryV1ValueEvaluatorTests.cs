@@ -339,8 +339,12 @@ public sealed class RegistryV1ValueEvaluatorTests : Kaleido.UnitTests.SutFixture
     [InlineData("number", double.MaxValue)]
     [InlineData("number", float.MaxValue)]
     [InlineData("boolean", 1)]
+    [InlineData("boolean", "true")]
     [InlineData("binary", "AQI=")]
     [InlineData("array", "abc")]
+    [InlineData("array", 42)]
+    [InlineData("number", "1.5")]
+    [InlineData("integer", DayOfWeek.Friday)]
     [InlineData("string", 42)]
     public void Validate_DoesNotCoerceMismatchedOrUnrepresentableValues(string type, object value)
     {

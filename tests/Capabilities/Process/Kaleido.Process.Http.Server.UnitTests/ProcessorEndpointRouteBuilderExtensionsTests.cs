@@ -206,6 +206,75 @@ public sealed class ProcessorEndpointRouteBuilderExtensionsTests
     }
 
     [Fact]
+    public void ToAuthorization_WithRoleAndLocalPolicy_PreservesBothRequirements()
+    {
+        var access = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements =
+            [
+                new AccessRequirement { Type = "role", Match = "any", Values = ["clerk", "reviewer"] },
+                new AccessRequirement
+                {
+                    Type = "policy-reference",
+                    Namespace = "test-processor",
+                    Match = "all",
+                    Values = ["can-approve"],
+                },
+            ],
+        };
+
+        var authorization = access.ToAuthorization("test-processor");
+
+        Assert.Equal("can-approve", authorization.Policy);
+        Assert.Equal(["clerk", "reviewer"], authorization.Roles);
+    }
+
+    [Theory]
+    [InlineData("other-service", "all", new string[] { "can-approve" })]
+    [InlineData("test-processor", "any", new string[] { "can-approve" })]
+    [InlineData("test-processor", "all", new string[] { })]
+    [InlineData("test-processor", "all", new string[] { "can-approve", "can-reject" })]
+    [InlineData("test-processor", "all", new string[] { " " })]
+    public void ToAuthorization_WithInvalidPolicyReference_FailsClosed(
+        string policyNamespace, string match, string[] values)
+    {
+        var access = new AccessDefinition
+        {
+            Mode = "restricted",
+            Requirements =
+            [
+                new AccessRequirement
+                {
+                    Type = "policy-reference",
+                    Namespace = policyNamespace,
+                    Match = match,
+                    Values = values,
+                },
+            ],
+        };
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration,
+            Assert.Throws<KaleidoConfigurationException>(() => access.ToAuthorization("test-processor")).Code);
+    }
+
+    [Fact]
+    public void ToAuthorization_WithDuplicatePolicyReferences_FailsClosed()
+    {
+        var policy = new AccessRequirement
+        {
+            Type = "policy-reference",
+            Namespace = "test-processor",
+            Match = "all",
+            Values = ["can-approve"],
+        };
+        var access = new AccessDefinition { Mode = "restricted", Requirements = [policy, policy] };
+
+        Assert.Equal(ProcessorErrorCodes.InvalidRegistration,
+            Assert.Throws<KaleidoConfigurationException>(() => access.ToAuthorization("test-processor")).Code);
+    }
+
+    [Fact]
     public void MapProcessor_AStepWithoutAResultType_IsMappedAsAnUntypedStep()
     {
         var endpoints = CreateEndpoints(

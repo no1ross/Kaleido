@@ -172,6 +172,20 @@ public sealed class ToolSchemaBuilderTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public void ForValue_MapOnlyObjectPreservesTheValueSchemaWithoutInventingFields()
+    {
+        var schema = CreateSut().ForValue(Value(new ValueSchema
+        {
+            Type = "object",
+            AdditionalProperties = new ValueSchema { Type = "integer", Nullable = true },
+        }));
+
+        Assert.Null(schema["properties"]);
+        Assert.Null(schema["required"]);
+        Assert.Equal(["integer", "null"], schema["additionalProperties"]?["type"]!.AsArray().Select(x => x!.GetValue<string>()));
+    }
+
+    [Fact]
     public void ForValue_ObjectWithOnlyOptionalProperties_DoesNotRequireAny()
     {
         var schema = CreateSut().ForValue(Value(new ValueSchema
@@ -196,8 +210,14 @@ public sealed class ToolSchemaBuilderTests : Kaleido.UnitTests.SutFixture
             new() { Type = "array", Items = new ValueSchema { Type = "string" }, AdditionalProperties = new ValueSchema { Type = "string" } },
             new() { Type = "object", Properties = new Dictionary<string, ValueDefinition> { ["note"] = Value(new ValueSchema { Type = "string" }) with { Id = "note" } }, Items = new ValueSchema { Type = "string" } },
             new() { Type = "string", Items = new ValueSchema { Type = "string" } },
+            new() { Type = "string", Properties = new Dictionary<string, ValueDefinition>() },
+            new() { Type = "boolean", AdditionalProperties = new ValueSchema { Type = "string" } },
+            new() { Type = "integer", Properties = new Dictionary<string, ValueDefinition>() },
             new() { Type = "binary", AllowedValues = [new AllowedValueDefinition { Kind = "string", StringValue = "AA==" }] },
             new() { Type = "array", Items = new ValueSchema { Type = "string" }, DeniedValues = [new AllowedValueDefinition { Kind = "null" }] },
+            new() { Type = "array", Items = new ValueSchema { Type = "string" }, AllowedValues = [new AllowedValueDefinition { Kind = "null" }] },
+            new() { Type = "object", AdditionalProperties = new ValueSchema { Type = "string" }, AllowedValues = [new AllowedValueDefinition { Kind = "null" }] },
+            new() { Type = "object", Properties = new Dictionary<string, ValueDefinition> { ["note"] = Value(new ValueSchema { Type = "string" }) with { Id = "note" } }, DeniedValues = [new AllowedValueDefinition { Kind = "null" }] },
         ];
 
         foreach (var shape in shapes)

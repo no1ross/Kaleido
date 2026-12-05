@@ -269,7 +269,7 @@ public sealed class ControlRegistryTests : SutFixture
     };
 
     public static TheoryData<string> InvalidRegistrations() =>
-        ["no contract", "bad contract", "null service", "no version", "bad version", "no build", "bad build", "bad name", "empty instance", "wrong route", "null processes", "null queryables", "null routing", "null transports", "duplicate transports"];
+        ["no contract", "bad contract", "null service", "no version", "bad version", "no build", "bad build", "bad name", "empty instance", "wrong route", "null processes", "null queryables", "null routing", "null route", "multiple routes", "null transports", "duplicate transports"];
 
     [Theory]
     [MemberData(nameof(InvalidRegistrations))]
@@ -291,6 +291,8 @@ public sealed class ControlRegistryTests : SutFixture
             "null processes" => registration with { Processes = null! },
             "null queryables" => registration with { Queryables = null! },
             "null routing" => registration with { Routing = null! },
+            "null route" => registration with { Routing = [Route(registration, HttpRoute), null!] },
+            "multiple routes" => registration with { Routing = [Route(registration, HttpRoute), Route(registration, HttpRoute)] },
             "null transports" => registration with { Routing = [new RouteDefinition { Service = registration.Service, Transports = null! }] },
             _ => registration with { Routing = [Route(registration, HttpRoute, HttpRoute)] },
         };
@@ -299,11 +301,35 @@ public sealed class ControlRegistryTests : SutFixture
         store.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task Register_ADeclaredLookupWithoutAValidTargetVersion_IsRefusedBeforeStorage()
+    [Theory]
+    [InlineData("wrong kind")]
+    [InlineData("missing lookup")]
+    [InlineData("missing service")]
+    [InlineData("bad name")]
+    [InlineData("bad version")]
+    public async Task Register_ADeclaredLookupWithoutAValidTarget_IsRefusedBeforeStorage(string problem)
     {
         var registration = Registration();
         var processor = Assert.Single(registration.Processes);
+        var source = new ValueSourceDefinition
+        {
+            Kind = "lookup",
+            Lookup = new LookupSourceDefinition
+            {
+                Service = new ServiceReference { Name = "member", Version = "1" },
+                Queryable = "MemberSource",
+                ValueField = "Id",
+                Group = "member",
+            },
+        };
+        source = problem switch
+        {
+            "wrong kind" => source with { Kind = "other" },
+            "missing lookup" => source with { Lookup = null! },
+            "missing service" => source with { Lookup = source.Lookup with { Service = null! } },
+            "bad name" => source with { Lookup = source.Lookup with { Service = source.Lookup.Service with { Name = "member!" } } },
+            _ => source with { Lookup = source.Lookup with { Service = source.Lookup.Service with { Version = "" } } },
+        };
         var step = new StepDefinition
         {
             Id = "FindMember",
@@ -312,21 +338,12 @@ public sealed class ControlRegistryTests : SutFixture
             Inputs = [new ValueDefinition
             {
                 Id = "MemberId", Presence = new PresenceDefinition { Required = true, Nullable = false },
-                Schema = new ValueSchema { Type = "string" },
-                ValueSource = new ValueSourceDefinition
-                {
-                    Kind = "lookup",
-                    Lookup = new LookupSourceDefinition
-                    {
-                        Service = new ServiceReference { Name = "member", Version = "" },
-                        Queryable = "MemberSource", ValueField = "Id", Group = "member",
-                    },
-                },
+                Schema = new ValueSchema { Type = "string" }, ValueSource = source,
             }],
         };
         registration = registration with { Processes = [processor with { Steps = [step] }] };
         var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
-        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
+        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
         store.VerifyNoOtherCalls();
     }
 

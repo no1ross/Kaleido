@@ -142,6 +142,16 @@ internal sealed class KaleidoHttpRegistryClient(
         }
     }
 
+    private static bool ValidResponse<T>(T value) => value switch
+    {
+        RegistryDocument document => SupportedContract(document.Contract)
+            && document.Snapshot is not null && document.Diagnostics is not null,
+        RegistryAvailabilityDocument availability => SupportedContract(availability.Contract)
+            && availability.Snapshot is not null && availability.AvailabilityIntervalMilliseconds > 0,
+        RegistryLease lease => SupportedContract(lease.Contract) && lease.HeartbeatIntervalMilliseconds > 0,
+        _ => false,
+    };
+
     private static async Task<T> BodyAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         var status = ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
@@ -156,17 +166,7 @@ internal sealed class KaleidoHttpRegistryClient(
             var value = await response.Content.ReadFromJsonAsync<T>(KaleidoJsonOptions.Options, cancellationToken)
                 ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.EmptyResponse,
                     "The central registry answered without a document.", status);
-            var contract = value switch
-            {
-                RegistryDocument document => document.Contract,
-                RegistryAvailabilityDocument document => document.Contract,
-                RegistryLease lease => lease.Contract,
-                _ => null,
-            };
-            if (!SupportedContract(contract)
-                || (value is RegistryDocument registryDocument && (registryDocument.Snapshot is null || registryDocument.Diagnostics is null))
-                || (value is RegistryAvailabilityDocument availabilityDocument && (availabilityDocument.Snapshot is null || availabilityDocument.AvailabilityIntervalMilliseconds <= 0))
-                || value is RegistryLease { HeartbeatIntervalMilliseconds: <= 0 })
+            if (!ValidResponse(value))
             {
                 throw new KaleidoRegistryClientException(RegistryClientErrorCodes.InvalidResponse,
                     "The central registry answered with an invalid Registry contract or document.", status);
