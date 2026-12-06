@@ -5,6 +5,7 @@
 		<PackageReference Include="Grpc.Net.Client" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
 		<ProjectReference Include="..\..\..\..\src\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Wire\Kaleido.Queryable.Grpc.Wire.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Composed\Hosts\Kaleido.Hosting.Http\Kaleido.Hosting.Http.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
 	</ItemGroup>

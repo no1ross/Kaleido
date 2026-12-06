@@ -1,0 +1,5 @@
+#nullable enable
+Kaleido.Queryable.Grpc.Server.QueryableGrpcEndpointRouteBuilderExtensions
+Kaleido.Queryable.Grpc.Server.QueryableGrpcServerServiceCollectionExtensions
+static Kaleido.Queryable.Grpc.Server.QueryableGrpcEndpointRouteBuilderExtensions.MapQueryableGrpc(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Kaleido.Queryable.Grpc.Server.QueryableGrpcServerServiceCollectionExtensions.AddQueryableGrpcServer(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

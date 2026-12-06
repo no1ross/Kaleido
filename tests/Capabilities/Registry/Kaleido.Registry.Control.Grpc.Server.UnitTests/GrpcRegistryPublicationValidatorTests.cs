@@ -48,7 +48,7 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
     {
         Transport = "grpc",
         Operation = "query",
-        Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoQueryable", Method = "Query" },
+        Grpc = new GrpcBindingDefinition { Service = "kaleido.queryable.v1.KaleidoQueryable", Method = "Query" },
     };
 
     [Fact]
@@ -73,10 +73,10 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
     }
 
     [Theory]
-    [InlineData("kaleido.grpc.v1.Other", "Execute", "execute")]
-    [InlineData("kaleido.grpc.v1.KaleidoProcess", "Other", "execute")]
+    [InlineData("http://invalid", "Execute", "execute")]
+    [InlineData("kaleido.grpc.v1.KaleidoProcess", "Other/Method", "execute")]
     [InlineData("kaleido.grpc.v1.KaleidoProcess", "Execute", "state")]
-    public void UnimplementedProcessMethodOrOperation_IsRefused(string service, string method, string operation)
+    public void InvalidProcessServiceMethodOrOperation_IsRefused(string service, string method, string operation)
     {
         var registration = Registration();
         var process = Assert.Single(registration.Processes);
@@ -95,7 +95,7 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
     }
 
     [Fact]
-    public void UnimplementedQueryableMethod_IsRefused()
+    public void InvalidQueryableMethod_IsRefused()
     {
         var registration = Registration();
         var queryable = Assert.Single(registration.Queryables);
@@ -106,7 +106,7 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
                 Bindings = [new BindingDefinition
                 {
                     Transport = "grpc", Operation = "query",
-                    Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoQueryable", Method = "Unknown" },
+                    Grpc = new GrpcBindingDefinition { Service = "kaleido.queryable.v1.KaleidoQueryable", Method = "/Unknown" },
                 }],
             }],
         };

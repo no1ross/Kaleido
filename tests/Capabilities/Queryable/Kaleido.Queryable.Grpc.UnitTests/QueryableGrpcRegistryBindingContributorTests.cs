@@ -29,7 +29,7 @@ public sealed class QueryableGrpcRegistryBindingContributorTests : SutFixture
 
         Assert.Same(original, published.Bindings[0]);
         var query = Assert.Single(published.Bindings, binding => binding.Transport == "grpc");
-        Assert.Equal(("query", "kaleido.grpc.v1.KaleidoQueryable", "Query"),
+        Assert.Equal(("query", "kaleido.queryable.v1.KaleidoQueryable", "Query"),
             (query.Operation, query.Grpc?.Service, query.Grpc?.Method));
         var result = Assert.Single(published.Views);
         Assert.Equal(paging, result.Paging);

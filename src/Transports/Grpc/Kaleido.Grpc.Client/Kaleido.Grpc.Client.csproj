@@ -15,5 +15,7 @@
 	<ItemGroup>
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
 	</ItemGroup>
 </Project>

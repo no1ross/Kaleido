@@ -33,6 +33,7 @@ public static class RegistryGrpcClientServiceCollectionExtensions
                 "A direct gRPC Registry client supports no more than 128 explicitly configured service versions.");
         }
 
+        builder.Services.TryAddSingleton(new RegistryGrpcClientTransportMarker());
         builder.Services.TryAddSingleton(new KaleidoDirectTargets(configured));
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddSingleton<IKaleidoTransportSelector, KaleidoTransportSelector>();
@@ -44,3 +45,5 @@ public static class RegistryGrpcClientServiceCollectionExtensions
 }
 
 internal sealed record RegistryGrpcChannelFactory(Func<Uri, GrpcChannel> Create);
+
+internal sealed record RegistryGrpcClientTransportMarker;

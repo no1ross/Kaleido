@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 import grpc
 import kaleido_pb2
 import kaleido_pb2_grpc
+import queryable_pb2
+import queryable_pb2_grpc
 
 
 address = urlsplit(sys.argv[1])
@@ -20,8 +22,8 @@ with grpc.secure_channel(target, credentials) as channel:
     )
     assert process.state == "Complete"
     assert len(process.steps) == 1 and process.steps[0].status == "Completed"
-    query = kaleido_pb2_grpc.KaleidoQueryableStub(channel).Query(
-        kaleido_pb2.QueryRequest(source="CatalogSource"), timeout=10
+    query = queryable_pb2_grpc.KaleidoQueryableStub(channel).Query(
+        queryable_pb2.QueryRequestV1(source="CatalogSource"), timeout=10
     )
     assert query.total_count == 1
     assert len(query.rows) == 1 and json.loads(query.rows[0].value_json)["name"] == "one"

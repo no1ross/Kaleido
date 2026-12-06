@@ -1,0 +1,3 @@
+#nullable enable
+Kaleido.Queryable.Grpc.Client.QueryableGrpcClientServiceCollectionExtensions
+static Kaleido.Queryable.Grpc.Client.QueryableGrpcClientServiceCollectionExtensions.AddQueryableGrpcClients(this Kaleido.IKaleidoBuilder! builder, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createChannel) -> Kaleido.IKaleidoBuilder!

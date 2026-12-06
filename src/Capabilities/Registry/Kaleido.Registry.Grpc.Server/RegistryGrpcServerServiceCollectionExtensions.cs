@@ -25,6 +25,7 @@ public static class RegistryGrpcServerServiceCollectionExtensions
         builder.Services.AddAuthorization();
         builder.Services.TryAddSingleton(new RegistryGrpcReaderPolicy(readerPolicy));
         builder.Services.TryAddSingleton<IRegistryV1ProtoMapper, RegistryV1ProtoMapper>();
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRegistryV1RouteContributor, GrpcRegistryRouteContributor>());
         return builder;
     }
 }

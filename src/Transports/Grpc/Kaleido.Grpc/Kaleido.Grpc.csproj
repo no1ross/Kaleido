@@ -12,7 +12,6 @@
 	</ItemGroup>
 	<ItemGroup>
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
 	</ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 # Queryable modification rules
 
-The #560 `Kaleido.Queryable.Grpc` project is currently non-packable and contributes only logical query bindings; its gRPC server/client are not installed. Do not publish those bindings from a host until the matching Queryable RPC is actually mapped. The committed shared-proto spike is test-only; Queryable will own its protobuf wire when extracted.
+For #560 the Queryable-owned `queryable.proto` is generated in `Kaleido.Queryable.Grpc.Wire`; `Kaleido.Queryable.Grpc.Server` and `.Client` implement explicit source/view RPCs over the same neutral `IQueryableService` and V1 definitions. These gRPC projects remain non-packable until full caller-filter/correlation and package-consumer parity is proven. Only an installed server may contribute gRPC bindings and a logical route. `Kaleido.Queryable.Json` is an optional scalar coercion helper for adapters that actually carry dynamic JSON values: never make the neutral Queryable runtime or every server depend on `JsonElement`. A gRPC client verifies its exact protobuf binding and approved target before sending caller credentials, and never switches to HTTP on failure.
 
 Inherit root, `src/` and `src/Capabilities/` guidance. Read [Queryable architecture](../../../docs/architecture/capabilities/queryable.md), [source/view authoring](../../../docs/architecture/capabilities/queryable-authoring.md) and the [package README](Kaleido.Queryable/README.md).
 

@@ -1,16 +1,10 @@
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Grpc.V1;
 using Kaleido.Registry.Server;
 
 namespace Kaleido.Registry.Control.Grpc.Server;
 
 internal sealed class GrpcRegistryPublicationValidator : IRegistryTransportPublicationValidator
 {
-    private static readonly string ProcessService = KaleidoProcess.Descriptor.FullName;
-    private static readonly string ExecuteMethod = KaleidoProcess.Descriptor.Methods.Single(method => string.Equals(method.Name, "Execute", StringComparison.Ordinal)).Name;
-    private static readonly string QueryService = KaleidoQueryable.Descriptor.FullName;
-    private static readonly string QueryMethod = KaleidoQueryable.Descriptor.Methods.Single(method => string.Equals(method.Name, "Query", StringComparison.Ordinal)).Name;
-
     public string Transport => "grpc";
 
     public TransportRouteDefinition? DefaultRoute(RegistryRegistration registration)
@@ -29,13 +23,13 @@ internal sealed class GrpcRegistryPublicationValidator : IRegistryTransportPubli
         }
 
         if (registration.Processes.Any(process => process is null || process.Bindings is null || process.Steps is null ||
-            process.Bindings.Any(binding => IsGrpc(binding) && !Valid(binding, ProcessService, ExecuteMethod, "execute")) ||
+            process.Bindings.Any(binding => IsGrpc(binding) && !Valid(binding, "execute")) ||
             process.Steps.Any(step => step?.Bindings?.Any(binding => IsGrpc(binding) &&
-                !Valid(binding, ProcessService, ExecuteMethod, "execute")) != false)) ||
+                !Valid(binding, "execute")) != false)) ||
             registration.Queryables.Any(queryable => queryable is null || queryable.Bindings is null || queryable.Views is null ||
-                queryable.Bindings.Any(binding => IsGrpc(binding) && !Valid(binding, QueryService, QueryMethod, "query")) ||
+                queryable.Bindings.Any(binding => IsGrpc(binding) && !Valid(binding, "query")) ||
                 queryable.Views.Any(view => view?.Bindings?.Any(binding => IsGrpc(binding) &&
-                    !Valid(binding, QueryService, QueryMethod, "query")) != false)))
+                    !Valid(binding, "query")) != false)))
         {
             return "A gRPC binding must name a supported capability operation, protobuf service and method without HTTP details.";
         }
@@ -48,11 +42,16 @@ internal sealed class GrpcRegistryPublicationValidator : IRegistryTransportPubli
     private static bool IsGrpc(BindingDefinition? binding) =>
         string.Equals(binding?.Transport, "grpc", StringComparison.OrdinalIgnoreCase);
 
-    private static bool Valid(BindingDefinition binding, string service, string method, string operation) =>
+    private static bool Valid(BindingDefinition binding, string operation) =>
         binding.Http is null && binding.Grpc is { } grpc
         && string.Equals(binding.Operation, operation, StringComparison.Ordinal)
-        && string.Equals(grpc.Service, service, StringComparison.Ordinal)
-        && string.Equals(grpc.Method, method, StringComparison.Ordinal);
+        && grpc.Service is { Length: <= 255 } service
+        && service.Split('.') is { Length: >= 2 } parts && parts.All(Identifier)
+        && grpc.Method is { Length: <= 128 } method && Identifier(method);
+
+    private static bool Identifier(string? value) =>
+        !string.IsNullOrEmpty(value) && (char.IsAsciiLetter(value[0]) || value[0] == '_')
+        && value.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
 
     private static IEnumerable<BindingDefinition> Bindings(RegistryRegistration registration) =>
         registration.Processes.SelectMany(process => (process.Bindings ?? [])

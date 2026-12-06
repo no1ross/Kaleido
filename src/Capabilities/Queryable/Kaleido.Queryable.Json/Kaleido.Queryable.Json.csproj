@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Optional Queryable JSON scalar conversion shared only by adapters that carry dynamic JSON values.</Description>
+		<PackageTags>kaleido;queryable;json;transport</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Kaleido.Queryable\Kaleido.Queryable.csproj" />
+	</ItemGroup>
+</Project>

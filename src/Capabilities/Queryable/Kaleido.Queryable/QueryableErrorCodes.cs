@@ -33,6 +33,15 @@ public static class QueryableErrorCodes
 
     // Request validation
 
+    /// <summary>The requested query source is not published by this service.</summary>
+    public const string SourceNotFound = "qry_source_not_found";
+
+    /// <summary>The requested query view is not published for the selected source.</summary>
+    public const string ViewNotFound = "qry_view_not_found";
+
+    /// <summary>The authenticated caller does not meet this source or view's declared access requirements.</summary>
+    public const string AccessDenied = "qry_access_denied";
+
     /// <summary>A filter or sort references a field ID not declared by the Registry V1 query context.</summary>
     public const string InvalidField = "qry_invalid_field";
 

@@ -1,0 +1,5 @@
+#nullable enable
+Kaleido.Queryable.Json.QueryableJsonValueResolver
+Kaleido.Queryable.Json.QueryableJsonValueResolver.ParseDefined<TEnum>(string! raw) -> TEnum?
+Kaleido.Queryable.Json.QueryableJsonValueResolver.QueryableJsonValueResolver() -> void
+Kaleido.Queryable.Json.QueryableJsonValueResolver.Resolve(System.Text.Json.JsonElement element, System.Type? targetType, string! field) -> object?

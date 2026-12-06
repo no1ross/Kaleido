@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<IsPackable>false</IsPackable>
+		<Description>Queryable source and view gRPC server over neutral V1 declarations and runtime.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Grpc.AspNetCore" />
+		<ProjectReference Include="..\Kaleido.Queryable\Kaleido.Queryable.csproj" />
+		<ProjectReference Include="..\Kaleido.Queryable.Grpc\Kaleido.Queryable.Grpc.csproj" />
+		<ProjectReference Include="..\Kaleido.Queryable.Grpc.Wire\Kaleido.Queryable.Grpc.Wire.csproj" />
+		<ProjectReference Include="..\Kaleido.Queryable.Json\Kaleido.Queryable.Json.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Server\Kaleido.Server.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Queryable.Query" />
+		<Using Include="Kaleido.Queryable.Registry" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

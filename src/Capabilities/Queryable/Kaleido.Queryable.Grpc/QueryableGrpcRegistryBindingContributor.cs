@@ -1,5 +1,5 @@
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Grpc.V1;
+using Kaleido.Queryable.Grpc.V1;
 using Kaleido.Registry;
 
 namespace Kaleido.Queryable.Grpc;

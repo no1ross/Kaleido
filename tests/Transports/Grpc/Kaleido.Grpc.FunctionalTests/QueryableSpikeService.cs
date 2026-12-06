@@ -1,15 +1,15 @@
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
-using Kaleido.Grpc.V1;
+using Kaleido.Queryable.Grpc.V1;
 using Kaleido.Hosting.Http.FunctionalTests.Scenarios;
-using GrpcQueryRequest = Kaleido.Grpc.V1.QueryRequest;
+using GrpcQueryRequest = Kaleido.Queryable.Grpc.V1.QueryRequestV1;
 
 namespace Kaleido.Grpc.FunctionalTests;
 
-public sealed class QueryableSpikeService(IQueryableService queryable) : KaleidoQueryable.KaleidoQueryableBase
+internal sealed class QueryableSpikeService(IQueryableService queryable) : KaleidoQueryable.KaleidoQueryableBase
 {
-    public override async Task<QueryReply> Query(GrpcQueryRequest request, ServerCallContext context)
+    public override async Task<QueryReplyV1> Query(GrpcQueryRequest request, ServerCallContext context)
     {
         if (request.Source != nameof(CatalogSource) || request.View.Length != 0)
         {
@@ -18,13 +18,13 @@ public sealed class QueryableSpikeService(IQueryableService queryable) : Kaleido
 
         var result = await queryable.QueryAsync<CatalogSource, CatalogRecord>(
             new Kaleido.Queryable.Query.QueryRequest(), context.CancellationToken);
-        var reply = new QueryReply
+        var reply = new QueryReplyV1
         {
             TotalCount = result.TotalCount,
             Offset = result.Offset,
             PageSize = result.PageSize,
         };
-        reply.Rows.Add(result.Results.Select(record => new QueryRow
+        reply.Rows.Add(result.Results.Select(record => new QueryRowV1
         {
             ValueJson = ByteString.CopyFrom(JsonSerializer.SerializeToUtf8Bytes(record, JsonSerializerOptions.Web)),
         }));

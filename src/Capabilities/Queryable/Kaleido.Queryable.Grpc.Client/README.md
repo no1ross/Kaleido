@@ -1,0 +1,3 @@
+# Kaleido.Queryable.Grpc.Client
+
+This non-packable Queryable-owned outbound adapter implements the neutral `IKaleidoQueryableClientFactory` for explicitly configured gRPC callers. It requires an already installed direct or central gRPC Registry resolver, an approved service-version origin or central gateway, and a host `IKaleidoGrpcCredentials` provider. Before making an RPC it checks the pinned Registry V1 service, source/view and the exact generated gRPC query service/method; an HTTP binding or a failed gRPC call never switches protocols. Dynamic filter/parameter and result values use bounded JSON bytes inside the capability-owned protobuf envelope; the Queryable runtime and other transports are not required to use JSON.

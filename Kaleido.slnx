@@ -51,6 +51,10 @@
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Client/Kaleido.Queryable.Client.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http/Kaleido.Queryable.Http.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc/Kaleido.Queryable.Grpc.csproj" />
+    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Wire/Kaleido.Queryable.Grpc.Wire.csproj" />
+    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Json/Kaleido.Queryable.Json.csproj" />
+    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server/Kaleido.Queryable.Grpc.Server.csproj" />
+    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client/Kaleido.Queryable.Grpc.Client.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http.Server/Kaleido.Queryable.Http.Server.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/Kaleido.Queryable.Http.Client.csproj" />
   </Folder>
@@ -137,6 +141,11 @@
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Client.UnitTests/Kaleido.Queryable.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.UnitTests/Kaleido.Queryable.Http.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.UnitTests/Kaleido.Queryable.Grpc.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Json.UnitTests/Kaleido.Queryable.Json.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server.FunctionalTests/Kaleido.Queryable.Grpc.Server.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server.UnitTests/Kaleido.Queryable.Grpc.Server.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client.UnitTests/Kaleido.Queryable.Grpc.Client.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client.FunctionalTests/Kaleido.Queryable.Grpc.Client.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Server.UnitTests/Kaleido.Queryable.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Server.FunctionalTests/Kaleido.Queryable.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Client.UnitTests/Kaleido.Queryable.Http.Client.UnitTests.csproj" />

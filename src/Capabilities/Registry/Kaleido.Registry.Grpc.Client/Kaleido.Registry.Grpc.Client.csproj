@@ -11,4 +11,8 @@
 		<ProjectReference Include="..\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
 		<ProjectReference Include="..\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
 	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
+	</ItemGroup>
 </Project>

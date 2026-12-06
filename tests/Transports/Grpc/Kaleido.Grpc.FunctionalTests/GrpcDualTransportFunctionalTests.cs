@@ -13,7 +13,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using GrpcQueryRequest = Kaleido.Grpc.V1.QueryRequest;
+using GrpcQueryRequest = Kaleido.Queryable.Grpc.V1.QueryRequestV1;
+using KaleidoQueryable = Kaleido.Queryable.Grpc.V1.KaleidoQueryable;
 
 namespace Kaleido.Grpc.FunctionalTests;
 

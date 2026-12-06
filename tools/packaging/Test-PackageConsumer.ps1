@@ -69,6 +69,7 @@ $libraries = @(
     "Kaleido.Process.Http.Server",
     "Kaleido.Process.Http.Client",
     "Kaleido.Queryable",
+    "Kaleido.Queryable.Json",
     "Kaleido.Queryable.Client",
     "Kaleido.Queryable.Http",
     "Kaleido.Queryable.Http.Server",
