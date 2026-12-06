@@ -49,8 +49,9 @@ public sealed class KaleidoLocalRegistryGrpcClient : IDisposable
                     Revision = _cached?.Snapshot.Revision ?? string.Empty,
                 }, cancellationToken: cancellationToken);
             }
-            catch (RpcException failure) when (!cancellationToken.IsCancellationRequested)
+            catch (RpcException failure)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RequestFailed,
                     $"Could not read the local gRPC Registry for '{_target.Name}' version '{_target.Version}'.",
                     failure.StatusCode.ToString(), failure);

@@ -1,0 +1,3 @@
+# Kaleido.Grpc.Client
+
+This non-packable outbound gRPC library holds the shared credential boundary for Registry, Process and Queryable client adapters. An explicitly registered host-owned `IKaleidoGrpcCredentials` provider supplies service-own authorization separately from authenticated caller-scoped authorization. A request with an anonymous inbound caller remains anonymous; an authenticated caller without a caller-scoped credential is refused before any RPC. Credentials are never logged or inferred from a service's Registry catalog. The host configures its gRPC channel's trusted destination and TLS; no HTTP adapter or automatic protocol fallback is installed here.

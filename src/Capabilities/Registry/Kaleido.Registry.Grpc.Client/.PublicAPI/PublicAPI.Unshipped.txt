@@ -3,5 +3,8 @@ Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient
 Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient.KaleidoLocalRegistryGrpcClient(Grpc.Net.Client.GrpcChannel! channel, Kaleido.Contracts.Registry.V1.ServiceReference! target) -> void
 Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient.Dispose() -> void
 Kaleido.Registry.Grpc.Client.KaleidoLocalRegistryGrpcClient.ReadAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Contracts.Registry.V1.RegistryDocument!>!
+Kaleido.Registry.Grpc.Client.RegistryGrpcCentralClientServiceCollectionExtensions
 Kaleido.Registry.Grpc.Client.RegistryGrpcClientServiceCollectionExtensions
+static Kaleido.Registry.Grpc.Client.RegistryGrpcCentralClientServiceCollectionExtensions.AddRegistryGrpcClient(this Kaleido.IKaleidoBuilder! builder, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createChannel) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Grpc.Client.RegistryGrpcCentralClientServiceCollectionExtensions.AddRegistryGrpcParticipation(this Kaleido.IKaleidoBuilder! builder, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createChannel) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Registry.Grpc.Client.RegistryGrpcClientServiceCollectionExtensions.AddLocalRegistryGrpcClient(this Kaleido.IKaleidoBuilder! builder, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createChannel) -> Kaleido.IKaleidoBuilder!

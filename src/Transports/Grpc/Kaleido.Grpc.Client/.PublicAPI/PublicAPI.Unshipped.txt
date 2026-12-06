@@ -1,0 +1,6 @@
+#nullable enable
+Kaleido.Grpc.Client.IKaleidoGrpcCredentials
+Kaleido.Grpc.Client.IKaleidoGrpcCredentials.CallerAuthorizationAsync(System.Security.Claims.ClaimsPrincipal! caller, string? inboundAuthorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Kaleido.Grpc.Client.IKaleidoGrpcCredentials.ServiceAuthorizationAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Kaleido.Grpc.Client.KaleidoGrpcClientServiceCollectionExtensions
+static Kaleido.Grpc.Client.KaleidoGrpcClientServiceCollectionExtensions.AddGrpcClientCredentials(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
