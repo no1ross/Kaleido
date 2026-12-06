@@ -87,6 +87,7 @@
     <Project Path="src/Providers/Kaleido.Provider.SQLite/Kaleido.Provider.SQLite.csproj" />
   </Folder>
   <Folder Name="/src/Transports/">
+    <Project Path="src/Transports/Kaleido.DirectTargets/Kaleido.DirectTargets.csproj" />
     <Project Path="src/Transports/Kaleido.Server/Kaleido.Server.csproj" />
   </Folder>
   <Folder Name="/src/Transports/Grpc/">
@@ -118,6 +119,7 @@
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Server.UnitTests/Kaleido.Registry.Grpc.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Server.FunctionalTests/Kaleido.Registry.Grpc.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Client.UnitTests/Kaleido.Registry.Grpc.Client.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Client.FunctionalTests/Kaleido.Registry.Grpc.Client.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.UnitTests/Kaleido.Registry.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.UnitTests/Kaleido.Registry.Control.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server.UnitTests/Kaleido.Registry.Control.Grpc.Server.UnitTests.csproj" />
@@ -169,6 +171,7 @@
   </Folder>
   <Folder Name="/test/Transports/">
     <Project Path="tests/Transports/Kaleido.Server.UnitTests/Kaleido.Server.UnitTests.csproj" />
+    <Project Path="tests/Transports/Kaleido.DirectTargets.UnitTests/Kaleido.DirectTargets.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Transports/Grpc/">
     <Project Path="tests/Transports/Grpc/Kaleido.Grpc.FunctionalTests/Kaleido.Grpc.FunctionalTests.csproj" />

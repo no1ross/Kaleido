@@ -58,6 +58,7 @@ $libraries = @(
     "Kaleido.Contracts",
     "Kaleido.Eventing",
     "Kaleido.Server",
+    "Kaleido.DirectTargets",
     "Kaleido.Http",
     "Kaleido.Http.Server",
     "Kaleido.Http.Client",

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Transport-neutral configured direct service targets shared by HTTP and gRPC clients.</Description>
+		<PackageTags>kaleido;clients;targets</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\Core\Kaleido\Kaleido.csproj" />
+	</ItemGroup>
+</Project>

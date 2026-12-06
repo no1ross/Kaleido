@@ -37,7 +37,7 @@ $failures = [System.Collections.Generic.List[string]]::new()
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "kaleido-package-gate-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 
-$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
+$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.DirectTargets", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
     "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Http", "Kaleido.Process.Http.Server", "Kaleido.Process.Http.Client",
     "Kaleido.Queryable", "Kaleido.Queryable.Client", "Kaleido.Queryable.Http", "Kaleido.Queryable.Http.Server", "Kaleido.Queryable.Http.Client",
     "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Http", "Kaleido.Registry.Http.Server", "Kaleido.Registry.Control.Http.Server", "Kaleido.Registry.Http.Client",

@@ -5,6 +5,8 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="Grpc.Net.Client" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.DirectTargets\Kaleido.DirectTargets.csproj" />
 		<ProjectReference Include="..\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
 		<ProjectReference Include="..\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
 	</ItemGroup>

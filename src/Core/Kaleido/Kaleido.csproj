@@ -48,6 +48,7 @@
 		<InternalsVisibleTo Include="Kaleido.Queryable.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Server" />
+		<InternalsVisibleTo Include="Kaleido.DirectTargets" />
 		<InternalsVisibleTo Include="Kaleido.Http" />
 		<InternalsVisibleTo Include="Kaleido.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Http.Client" />
