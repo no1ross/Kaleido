@@ -10,6 +10,34 @@ internal interface IRegistryV1ProtoMapper
     W.RegistryDocumentV1 ToWire(C.RegistryDocument source);
 
     C.RegistryDocument FromWire(W.RegistryDocumentV1 source);
+
+    W.RegistryRegistrationV1 ToWire(C.RegistryRegistration source);
+
+    C.RegistryRegistration FromWire(W.RegistryRegistrationV1 source);
+
+    W.RegistryHeartbeatRequestV1 ToWire(C.RegistryHeartbeat source, Guid instanceId);
+
+    (Guid InstanceId, C.RegistryHeartbeat Heartbeat) FromWire(W.RegistryHeartbeatRequestV1 source);
+
+    W.RegistryDeregisterRequestV1 ToWire(C.RegistryContractDescriptor contract, Guid instanceId);
+
+    (C.RegistryContractDescriptor Contract, Guid InstanceId) FromWire(W.RegistryDeregisterRequestV1 source);
+
+    W.RegistryLeaseV1 ToWire(C.RegistryLease source);
+
+    C.RegistryLease FromWire(W.RegistryLeaseV1 source);
+
+    W.RegistryAvailabilityV1 ToWire(C.RegistryAvailabilityDocument source);
+
+    C.RegistryAvailabilityDocument FromWire(W.RegistryAvailabilityV1 source);
+
+    W.RegistryStatusV1 ToWire(C.RegistryStatusDocument source);
+
+    C.RegistryStatusDocument FromWire(W.RegistryStatusV1 source);
+
+    W.RegistryErrorResponseV1 ToWire(C.RegistryErrorResponse source);
+
+    C.RegistryErrorResponse FromWire(W.RegistryErrorResponseV1 source);
 }
 
 internal sealed class RegistryV1ProtoMapper : IRegistryV1ProtoMapper
@@ -38,6 +66,166 @@ internal sealed class RegistryV1ProtoMapper : IRegistryV1ProtoMapper
             Services = [.. source.Services.Select(FromWire)],
             Routing = [.. source.Routing.Select(FromWire)],
             Diagnostics = FromWire(Required(source.Diagnostics, nameof(source.Diagnostics))),
+        };
+    }
+
+    public W.RegistryRegistrationV1 ToWire(C.RegistryRegistration source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var result = new W.RegistryRegistrationV1
+        {
+            Contract = ToWire(source.Contract),
+            Service = ToWire(source.Service),
+            BuildVersion = source.BuildVersion,
+            InstanceId = source.InstanceId.ToString("D"),
+        };
+        result.Processes.Add(source.Processes.Select(ToWire));
+        result.Queryables.Add(source.Queryables.Select(ToWire));
+        result.Routing.Add(source.Routing.Select(ToWire));
+        return result;
+    }
+
+    public C.RegistryRegistration FromWire(W.RegistryRegistrationV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new C.RegistryRegistration
+        {
+            Contract = FromWire(Required(source.Contract, nameof(source.Contract))),
+            Service = FromWire(Required(source.Service, nameof(source.Service))),
+            BuildVersion = source.BuildVersion,
+            InstanceId = Guid.Parse(source.InstanceId),
+            Processes = [.. source.Processes.Select(FromWire)],
+            Queryables = [.. source.Queryables.Select(FromWire)],
+            Routing = [.. source.Routing.Select(FromWire)],
+        };
+    }
+
+    public W.RegistryHeartbeatRequestV1 ToWire(C.RegistryHeartbeat source, Guid instanceId)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new W.RegistryHeartbeatRequestV1
+        {
+            Contract = ToWire(source.Contract),
+            InstanceId = instanceId.ToString("D"),
+            Healthy = source.Healthy,
+        };
+    }
+
+    public (Guid InstanceId, C.RegistryHeartbeat Heartbeat) FromWire(W.RegistryHeartbeatRequestV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return (Guid.Parse(source.InstanceId), new C.RegistryHeartbeat
+        {
+            Contract = FromWire(Required(source.Contract, nameof(source.Contract))),
+            Healthy = source.Healthy,
+        });
+    }
+
+    public W.RegistryDeregisterRequestV1 ToWire(C.RegistryContractDescriptor contract, Guid instanceId)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return new W.RegistryDeregisterRequestV1
+        {
+            Contract = ToWire(contract),
+            InstanceId = instanceId.ToString("D"),
+        };
+    }
+
+    public (C.RegistryContractDescriptor Contract, Guid InstanceId) FromWire(W.RegistryDeregisterRequestV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return (FromWire(Required(source.Contract, nameof(source.Contract))), Guid.Parse(source.InstanceId));
+    }
+
+    public W.RegistryLeaseV1 ToWire(C.RegistryLease source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new W.RegistryLeaseV1
+        {
+            Contract = ToWire(source.Contract),
+            InstanceId = source.InstanceId.ToString("D"),
+            HeartbeatIntervalMilliseconds = source.HeartbeatIntervalMilliseconds,
+            LeaseUntilUtc = source.LeaseUntilUtc.ToString("O", CultureInfo.InvariantCulture),
+        };
+    }
+
+    public C.RegistryLease FromWire(W.RegistryLeaseV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new C.RegistryLease
+        {
+            Contract = FromWire(Required(source.Contract, nameof(source.Contract))),
+            InstanceId = Guid.Parse(source.InstanceId),
+            HeartbeatIntervalMilliseconds = source.HeartbeatIntervalMilliseconds,
+            LeaseUntilUtc = DateTimeOffset.Parse(source.LeaseUntilUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+        };
+    }
+
+    public W.RegistryAvailabilityV1 ToWire(C.RegistryAvailabilityDocument source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var result = new W.RegistryAvailabilityV1
+        {
+            Contract = ToWire(source.Contract),
+            Snapshot = ToWire(source.Snapshot),
+            AvailabilityIntervalMilliseconds = source.AvailabilityIntervalMilliseconds,
+        };
+        if (source.CapabilitiesRevision is { } revision)
+        {
+            result.CapabilitiesRevision = revision;
+        }
+
+        result.Services.Add(source.Services.Select(ToWire));
+        return result;
+    }
+
+    public C.RegistryAvailabilityDocument FromWire(W.RegistryAvailabilityV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new C.RegistryAvailabilityDocument
+        {
+            Contract = FromWire(Required(source.Contract, nameof(source.Contract))),
+            Snapshot = FromWire(Required(source.Snapshot, nameof(source.Snapshot))),
+            AvailabilityIntervalMilliseconds = source.AvailabilityIntervalMilliseconds,
+            CapabilitiesRevision = source.HasCapabilitiesRevision ? source.CapabilitiesRevision : null,
+            Services = [.. source.Services.Select(FromWire)],
+        };
+    }
+
+    public W.RegistryStatusV1 ToWire(C.RegistryStatusDocument source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var result = new W.RegistryStatusV1 { Contract = ToWire(source.Contract), Snapshot = ToWire(source.Snapshot) };
+        result.Services.Add(source.Services.Select(ToWire));
+        return result;
+    }
+
+    public C.RegistryStatusDocument FromWire(W.RegistryStatusV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new C.RegistryStatusDocument
+        {
+            Contract = FromWire(Required(source.Contract, nameof(source.Contract))),
+            Snapshot = FromWire(Required(source.Snapshot, nameof(source.Snapshot))),
+            Services = [.. source.Services.Select(FromWire)],
+        };
+    }
+
+    public W.RegistryErrorResponseV1 ToWire(C.RegistryErrorResponse source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var result = new W.RegistryErrorResponseV1 { Contract = ToWire(source.Contract) };
+        result.Errors.Add(source.Errors.Select(ToWire));
+        return result;
+    }
+
+    public C.RegistryErrorResponse FromWire(W.RegistryErrorResponseV1 source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new C.RegistryErrorResponse
+        {
+            Contract = FromWire(Required(source.Contract, nameof(source.Contract))),
+            Errors = [.. source.Errors.Select(FromWire)],
         };
     }
 
@@ -704,6 +892,66 @@ internal sealed class RegistryV1ProtoMapper : IRegistryV1ProtoMapper
     private static W.ClassificationV1 ToWire(C.ClassificationDefinition source) => new() { Namespace = source.Namespace, Code = source.Code };
 
     private static C.ClassificationDefinition FromWire(W.ClassificationV1 source) => new() { Namespace = source.Namespace, Code = source.Code };
+
+    private static W.RegistryServiceAvailabilityV1 ToWire(C.RegistryServiceAvailability source)
+    {
+        var result = new W.RegistryServiceAvailabilityV1
+        {
+            Service = ToWire(source.Service),
+            IsCurrent = source.IsCurrent,
+            Availability = ToWire(source.Availability),
+        };
+        result.Routing.Add(source.Routing.Select(ToWire));
+        return result;
+    }
+
+    private static C.RegistryServiceAvailability FromWire(W.RegistryServiceAvailabilityV1 source) => new()
+    {
+        Service = FromWire(Required(source.Service, nameof(source.Service))),
+        IsCurrent = source.IsCurrent,
+        Availability = FromWire(Required(source.Availability, nameof(source.Availability))),
+        Routing = [.. source.Routing.Select(FromWire)],
+    };
+
+    private static W.RegistryServiceStatusV1 ToWire(C.RegistryServiceStatus source)
+    {
+        var result = new W.RegistryServiceStatusV1
+        {
+            Service = ToWire(source.Service),
+            IsCurrent = source.IsCurrent,
+            Availability = ToWire(source.Availability),
+            ReadyInstances = source.ReadyInstances,
+            UnknownInstances = source.UnknownInstances,
+        };
+        result.Routing.Add(source.Routing.Select(ToWire));
+        result.Instances.Add(source.Instances.Select(ToWire));
+        return result;
+    }
+
+    private static C.RegistryServiceStatus FromWire(W.RegistryServiceStatusV1 source) => new()
+    {
+        Service = FromWire(Required(source.Service, nameof(source.Service))),
+        IsCurrent = source.IsCurrent,
+        Availability = FromWire(Required(source.Availability, nameof(source.Availability))),
+        Routing = [.. source.Routing.Select(FromWire)],
+        ReadyInstances = source.ReadyInstances,
+        UnknownInstances = source.UnknownInstances,
+        Instances = [.. source.Instances.Select(FromWire)],
+    };
+
+    private static W.RegistryInstanceStatusV1 ToWire(C.RegistryInstanceStatus source) => new()
+    {
+        InstanceId = source.InstanceId.ToString("D"),
+        State = source.State,
+        LastHeartbeatUtc = source.LastHeartbeatUtc.ToString("O", CultureInfo.InvariantCulture),
+    };
+
+    private static C.RegistryInstanceStatus FromWire(W.RegistryInstanceStatusV1 source) => new()
+    {
+        InstanceId = Guid.Parse(source.InstanceId),
+        State = source.State,
+        LastHeartbeatUtc = DateTimeOffset.Parse(source.LastHeartbeatUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+    };
 
     private static W.RegistryDiagnosticsV1 ToWire(C.RegistryDiagnostics source)
     {

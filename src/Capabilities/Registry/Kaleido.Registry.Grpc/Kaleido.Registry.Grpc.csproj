@@ -20,6 +20,9 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.FunctionalTests" />
 	</ItemGroup>
 </Project>

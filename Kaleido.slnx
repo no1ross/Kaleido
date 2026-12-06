@@ -123,6 +123,7 @@
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.UnitTests/Kaleido.Registry.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.UnitTests/Kaleido.Registry.Control.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server.UnitTests/Kaleido.Registry.Control.Grpc.Server.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server.FunctionalTests/Kaleido.Registry.Control.Grpc.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Client.UnitTests/Kaleido.Registry.Http.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.FunctionalTests/Kaleido.Registry.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.FunctionalTests/Kaleido.Registry.Control.Http.Server.FunctionalTests.csproj" />

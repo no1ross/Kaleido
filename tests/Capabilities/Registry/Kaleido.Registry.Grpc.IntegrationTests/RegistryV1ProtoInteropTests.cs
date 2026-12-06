@@ -57,11 +57,20 @@ public sealed class RegistryV1ProtoInteropTests
         { typeof(C.RegistryError), W.RegistryErrorV1.Descriptor },
         { typeof(C.MissingServiceDefinition), W.MissingServiceV1.Descriptor },
         { typeof(C.MissingServiceReference), W.MissingServiceReferenceV1.Descriptor },
+        { typeof(C.RegistryRegistration), W.RegistryRegistrationV1.Descriptor },
+        { typeof(C.RegistryHeartbeat), W.RegistryHeartbeatRequestV1.Descriptor },
+        { typeof(C.RegistryLease), W.RegistryLeaseV1.Descriptor },
+        { typeof(C.RegistryAvailabilityDocument), W.RegistryAvailabilityV1.Descriptor },
+        { typeof(C.RegistryServiceAvailability), W.RegistryServiceAvailabilityV1.Descriptor },
+        { typeof(C.RegistryStatusDocument), W.RegistryStatusV1.Descriptor },
+        { typeof(C.RegistryServiceStatus), W.RegistryServiceStatusV1.Descriptor },
+        { typeof(C.RegistryInstanceStatus), W.RegistryInstanceStatusV1.Descriptor },
+        { typeof(C.RegistryErrorResponse), W.RegistryErrorResponseV1.Descriptor },
     };
 
     [Theory]
     [MemberData(nameof(ContractShapes))]
-    public void EveryLocalV1Member_HasATypedProtobufField(Type contract, MessageDescriptor proto)
+    public void EveryV1Member_HasATypedProtobufField(Type contract, MessageDescriptor proto)
     {
         var fields = proto.Fields.InFieldNumberOrder().Select(field => field.JsonName).ToHashSet(StringComparer.Ordinal);
         foreach (var property in contract.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
@@ -87,6 +96,122 @@ public sealed class RegistryV1ProtoInteropTests
         Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(source, WireOptions),
             JsonSerializer.SerializeToElement(decoded, WireOptions)), file);
     }
+
+    [Fact]
+    public void CentralRegistration_PreservesEveryPublishedCapabilityAndRoute()
+    {
+        var fixture = JsonSerializer.Deserialize<C.RegistryDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "complete-registry-v1.json")), WireOptions)
+            ?? throw new InvalidOperationException("V1 fixture did not deserialize.");
+        var service = fixture.Services[0];
+        var registration = new C.RegistryRegistration
+        {
+            Contract = fixture.Contract,
+            Service = service.Id,
+            BuildVersion = "1.2.3",
+            InstanceId = Guid.Parse("b64fbd42-dccc-4057-9f87-2f8d262a0b90"),
+            Processes = service.Processes,
+            Queryables = service.Queryables,
+            Routing = [fixture.Routing[0]],
+        };
+        var mapper = new RegistryV1ProtoMapper();
+
+        var decoded = mapper.FromWire(W.RegistryRegistrationV1.Parser.ParseFrom(mapper.ToWire(registration).ToByteArray()));
+
+        AssertSameV1(registration, decoded);
+    }
+
+    [Fact]
+    public void CentralHeartbeatDeregisterAndLease_PreserveIdsAndOffsets()
+    {
+        var mapper = new RegistryV1ProtoMapper();
+        var contract = new C.RegistryContractDescriptor { Name = C.RegistryContractNames.Registry, Version = C.RegistryContractNames.Version };
+        var instanceId = Guid.Parse("b64fbd42-dccc-4057-9f87-2f8d262a0b90");
+        var heartbeat = new C.RegistryHeartbeat { Contract = contract, Healthy = false };
+        var decodedHeartbeat = mapper.FromWire(W.RegistryHeartbeatRequestV1.Parser.ParseFrom(mapper.ToWire(heartbeat, instanceId).ToByteArray()));
+        Assert.Equal(instanceId, decodedHeartbeat.InstanceId);
+        AssertSameV1(heartbeat, decodedHeartbeat.Heartbeat);
+
+        var deregister = mapper.FromWire(W.RegistryDeregisterRequestV1.Parser.ParseFrom(mapper.ToWire(contract, instanceId).ToByteArray()));
+        Assert.Equal(instanceId, deregister.InstanceId);
+        AssertSameV1(contract, deregister.Contract);
+
+        var lease = new C.RegistryLease
+        {
+            Contract = contract,
+            InstanceId = instanceId,
+            HeartbeatIntervalMilliseconds = 1234,
+            LeaseUntilUtc = new DateTimeOffset(2026, 12, 5, 11, 30, 0, TimeSpan.FromHours(-5)),
+        };
+        AssertSameV1(lease, mapper.FromWire(W.RegistryLeaseV1.Parser.ParseFrom(mapper.ToWire(lease).ToByteArray())));
+    }
+
+    [Fact]
+    public void CentralAvailabilityAndStatus_PreserveNullRevisionsAndInstances()
+    {
+        var mapper = new RegistryV1ProtoMapper();
+        var contract = new C.RegistryContractDescriptor { Name = C.RegistryContractNames.Registry, Version = C.RegistryContractNames.Version };
+        var service = new C.ServiceReference { Name = "clinic", Version = "1" };
+        var route = new C.RouteDefinition { Service = service, Transports = [new C.TransportRouteDefinition { Transport = "grpc" }] };
+        var availability = new C.RegistryAvailabilityDocument
+        {
+            Contract = contract,
+            Snapshot = new C.RegistrySnapshot { GeneratedAt = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero), Revision = null },
+            AvailabilityIntervalMilliseconds = 5000,
+            Services = [new C.RegistryServiceAvailability
+            {
+                Service = service,
+                IsCurrent = true,
+                Availability = new C.AvailabilityDefinition { Status = C.RegistryAvailabilityNames.Available },
+                Routing = [route],
+            }],
+        };
+        var wire = mapper.ToWire(availability);
+        Assert.False(wire.HasCapabilitiesRevision);
+        AssertSameV1(availability, mapper.FromWire(W.RegistryAvailabilityV1.Parser.ParseFrom(wire.ToByteArray())));
+        availability = availability with { CapabilitiesRevision = "capabilities-2", Snapshot = availability.Snapshot with { Revision = "availability-2" } };
+        AssertSameV1(availability, mapper.FromWire(W.RegistryAvailabilityV1.Parser.ParseFrom(mapper.ToWire(availability).ToByteArray())));
+
+        var status = new C.RegistryStatusDocument
+        {
+            Contract = contract,
+            Snapshot = new C.RegistrySnapshot { GeneratedAt = availability.Snapshot.GeneratedAt, Revision = "status-3" },
+            Services = [new C.RegistryServiceStatus
+            {
+                Service = service,
+                IsCurrent = true,
+                Availability = new C.AvailabilityDefinition { Status = C.RegistryAvailabilityNames.Available },
+                Routing = [route],
+                ReadyInstances = 1,
+                UnknownInstances = 2,
+                Instances = [new C.RegistryInstanceStatus
+                {
+                    InstanceId = Guid.Parse("b64fbd42-dccc-4057-9f87-2f8d262a0b90"),
+                    State = "ready",
+                    LastHeartbeatUtc = new DateTimeOffset(2026, 12, 5, 11, 30, 0, TimeSpan.FromHours(-5)),
+                }],
+            }],
+        };
+        AssertSameV1(status, mapper.FromWire(W.RegistryStatusV1.Parser.ParseFrom(mapper.ToWire(status).ToByteArray())));
+    }
+
+    [Fact]
+    public void CentralErrors_PreserveOptionalMessages()
+    {
+        var response = new C.RegistryErrorResponse
+        {
+            Contract = new C.RegistryContractDescriptor { Name = C.RegistryContractNames.Registry, Version = C.RegistryContractNames.Version },
+            Errors = [new C.RegistryError { Code = "invalid", Source = "registry" },
+                new C.RegistryError { Code = "unknown", Source = "clinic", Message = "unavailable" }],
+        };
+        var mapper = new RegistryV1ProtoMapper();
+        AssertSameV1(response, mapper.FromWire(W.RegistryErrorResponseV1.Parser.ParseFrom(mapper.ToWire(response).ToByteArray())));
+        Assert.Equal(7, W.KaleidoControlRegistry.Descriptor.Methods.Count);
+    }
+
+    private static void AssertSameV1<T>(T expected, T actual) =>
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected, WireOptions),
+            JsonSerializer.SerializeToElement(actual, WireOptions)));
 
     [Fact]
     public void EmptyObjectMapAndOptionalFalse_RetainTheirPresence()

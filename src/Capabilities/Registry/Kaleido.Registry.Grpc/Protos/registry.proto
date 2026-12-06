@@ -284,6 +284,100 @@ message MissingServiceReferenceV1 {
   optional string version = 2;
 }
 
+message RegistryRegistrationV1 {
+  RegistryContractV1 contract = 1;
+  ServiceReferenceV1 service = 2;
+  string build_version = 3;
+  string instance_id = 4;
+  repeated ProcessV1 processes = 5;
+  repeated QueryableV1 queryables = 6;
+  repeated RouteV1 routing = 7;
+}
+
+message RegistryHeartbeatRequestV1 {
+  RegistryContractV1 contract = 1;
+  string instance_id = 2;
+  bool healthy = 3;
+}
+
+message RegistryDeregisterRequestV1 {
+  RegistryContractV1 contract = 1;
+  string instance_id = 2;
+}
+
+message RegistryDeregisterReplyV1 {}
+
+message RegistryLeaseV1 {
+  RegistryContractV1 contract = 1;
+  string instance_id = 2;
+  int64 heartbeat_interval_milliseconds = 3;
+  string lease_until_utc = 4;
+}
+
+message RegistryServiceAvailabilityV1 {
+  ServiceReferenceV1 service = 1;
+  bool is_current = 2;
+  AvailabilityV1 availability = 3;
+  repeated RouteV1 routing = 4;
+}
+
+message RegistryAvailabilityV1 {
+  RegistryContractV1 contract = 1;
+  RegistrySnapshotV1 snapshot = 2;
+  int64 availability_interval_milliseconds = 3;
+  optional string capabilities_revision = 4;
+  repeated RegistryServiceAvailabilityV1 services = 5;
+}
+
+message RegistryAvailabilityReadReplyV1 {
+  RegistryAvailabilityV1 document = 1;
+  string revision = 2;
+  bool not_modified = 3;
+}
+
+message RegistryInstanceStatusV1 {
+  string instance_id = 1;
+  string state = 2;
+  string last_heartbeat_utc = 3;
+}
+
+message RegistryServiceStatusV1 {
+  ServiceReferenceV1 service = 1;
+  bool is_current = 2;
+  AvailabilityV1 availability = 3;
+  repeated RouteV1 routing = 4;
+  int32 ready_instances = 5;
+  int32 unknown_instances = 6;
+  repeated RegistryInstanceStatusV1 instances = 7;
+}
+
+message RegistryStatusV1 {
+  RegistryContractV1 contract = 1;
+  RegistrySnapshotV1 snapshot = 2;
+  repeated RegistryServiceStatusV1 services = 3;
+}
+
+message RegistryStatusReadReplyV1 {
+  RegistryStatusV1 document = 1;
+  string revision = 2;
+  bool not_modified = 3;
+}
+
+message RegistryErrorResponseV1 {
+  RegistryContractV1 contract = 1;
+  repeated RegistryErrorV1 errors = 2;
+}
+
+service KaleidoControlRegistry {
+  rpc Register(RegistryRegistrationV1) returns (RegistryLeaseV1);
+  rpc Heartbeat(RegistryHeartbeatRequestV1) returns (RegistryLeaseV1);
+  rpc Deregister(RegistryDeregisterRequestV1) returns (RegistryDeregisterReplyV1);
+  rpc GetRegistry(RegistryReadRequest) returns (RegistryReadReply);
+  rpc GetCapabilities(RegistryReadRequest) returns (RegistryReadReply);
+  rpc GetAvailability(RegistryReadRequest) returns (RegistryAvailabilityReadReplyV1);
+  rpc GetStatus(RegistryReadRequest) returns (RegistryStatusReadReplyV1);
+}
+
 service KaleidoLocalRegistry {
   rpc Read(RegistryReadRequest) returns (RegistryReadReply);
 }
