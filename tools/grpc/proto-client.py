@@ -8,6 +8,8 @@ import process_pb2
 import process_pb2_grpc
 import queryable_pb2
 import queryable_pb2_grpc
+import registry_pb2
+import registry_pb2_grpc
 
 
 address = urlsplit(sys.argv[1])
@@ -27,4 +29,9 @@ with grpc.secure_channel(target, credentials) as channel:
     )
     assert query.total_count == 1
     assert len(query.rows) == 1 and json.loads(query.rows[0].value_json)["name"] == "one"
+    catalog = registry_pb2_grpc.KaleidoLocalRegistryDiscoveryStub(channel).Discover(
+        registry_pb2.RegistryReadRequest(contract_version="1.0"), timeout=10
+    )
+    assert len(catalog.document.services) == 1 and catalog.document.services[0].id.name == "clinic"
+    assert {route.transport for route in catalog.document.routing[0].transports} == {"http", "grpc"}
     print(process.result.process_id)
