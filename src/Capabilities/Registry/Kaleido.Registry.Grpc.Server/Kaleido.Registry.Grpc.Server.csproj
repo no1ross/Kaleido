@@ -8,6 +8,9 @@
 		<PackageReference Include="Grpc.AspNetCore" />
 		<ProjectReference Include="..\Kaleido.Registry\Kaleido.Registry.csproj" />
 		<ProjectReference Include="..\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Server\Kaleido.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Server\Kaleido.Grpc.Server.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido" />

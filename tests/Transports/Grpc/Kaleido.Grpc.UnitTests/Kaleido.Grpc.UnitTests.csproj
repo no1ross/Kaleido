@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<Compile Include="..\..\..\Shared\SutFixture.cs" />
+		<ProjectReference Include="..\..\..\..\src\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.Grpc" />
+		<Using Include="Kaleido.UnitTests" />
+	</ItemGroup>
+</Project>

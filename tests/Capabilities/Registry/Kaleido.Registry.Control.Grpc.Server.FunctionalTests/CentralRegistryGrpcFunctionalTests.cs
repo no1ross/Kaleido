@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Grpc;
 using Kaleido.Registry.Grpc.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
@@ -79,6 +80,98 @@ public sealed class CentralRegistryGrpcFunctionalTests
             new RegistryReadRequest { ContractVersion = "2.0" }, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(StatusCode.FailedPrecondition, unsupported.StatusCode);
         Assert.Contains(unsupported.Trailers, item => item.Key == "kaleido-error-code" && item.Value == RegistryErrorCodes.UnsupportedContractVersion);
+    }
+
+    [Fact]
+    public async Task CallerView_FiltersCapabilitiesAndPinsRevisionsWithoutChangingReaderHydration()
+    {
+        await using var app = BuildHost();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        var mapper = new RegistryV1ProtoMapper();
+        using var registrarChannel = Channel(app, TestJwtAuthentication.Bearer(
+            TestTokenIssuer.App("clinic", ["registrant", "Kaleido.Registrant.clinic"])));
+        await new ProtoRegistry.KaleidoControlRegistryClient(registrarChannel).RegisterAsync(
+            mapper.ToWire(FilteredRegistration()), cancellationToken: TestContext.Current.CancellationToken);
+        using var readerChannel = Channel(app, TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader", ["reader"])));
+        using var clinicianChannel = Channel(app, TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["clinician"])));
+        using var viewerChannel = Channel(app, TestJwtAuthentication.Bearer(TestTokenIssuer.User("bob", ["viewer"])));
+        using var anonymousChannel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions
+        {
+            HttpHandler = app.GetTestServer().CreateHandler(),
+        });
+        var reader = new ProtoRegistry.KaleidoControlRegistryClient(readerChannel);
+        var clinician = new ProtoRegistry.KaleidoControlRegistryClient(clinicianChannel);
+        var viewer = new ProtoRegistry.KaleidoControlRegistryClient(viewerChannel);
+        var anonymous = new ProtoRegistry.KaleidoControlRegistryClient(anonymousChannel);
+        var request = new RegistryReadRequest { ContractVersion = RegistryContractNames.Version };
+
+        var full = mapper.FromWire(Assert.IsType<RegistryDocumentV1>((await reader.GetRegistryAsync(request,
+            cancellationToken: TestContext.Current.CancellationToken)).Document));
+        var aliceCall = clinician.GetRegistryAsync(request,
+            new Metadata { { KaleidoGrpcMetadataNames.RequestId, "origin-request" } },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var alice = await aliceCall;
+        var bob = await viewer.GetRegistryAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        var guest = await anonymous.GetRegistryAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        var aliceView = mapper.FromWire(Assert.IsType<RegistryDocumentV1>(alice.Document));
+        var bobView = mapper.FromWire(Assert.IsType<RegistryDocumentV1>(bob.Document));
+        var guestView = mapper.FromWire(Assert.IsType<RegistryDocumentV1>(guest.Document));
+        var unchanged = await clinician.GetRegistryAsync(new RegistryReadRequest
+        {
+            ContractVersion = RegistryContractNames.Version,
+            Revision = alice.Revision,
+        }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, Assert.Single(full.Services).Queryables.Count);
+        Assert.Equal(["public", "staff"], Assert.Single(aliceView.Services).Queryables.Select(source => source.Id));
+        Assert.Equal(["public", "charts"], Assert.Single(bobView.Services).Queryables.Select(source => source.Id));
+        Assert.Empty(Assert.Single(Assert.Single(bobView.Services).Queryables, source => source.Id == "charts").Bindings);
+        Assert.Equal("visible", Assert.Single(Assert.Single(bobView.Services).Queryables, source => source.Id == "charts").Views.Single().Id);
+        Assert.Equal("public", Assert.Single(Assert.Single(guestView.Services).Queryables).Id);
+        Assert.NotEqual(alice.Revision, bob.Revision);
+        Assert.Contains(aliceCall.GetTrailers(), item => item.Key == KaleidoGrpcMetadataNames.RequestId
+            && item.Value == "origin-request");
+        Assert.True(unchanged.NotModified);
+        Assert.Null(unchanged.Document);
+    }
+
+    private static RegistryRegistration FilteredRegistration()
+    {
+        var service = new ServiceReference { Name = "clinic", Version = "1" };
+        static BindingDefinition Binding() => new()
+        {
+            Transport = "grpc",
+            Operation = "query",
+            Grpc = new GrpcBindingDefinition { Service = "kaleido.queryable.v1.KaleidoQueryable", Method = "Query" },
+        };
+        static AccessDefinition Restricted(string role) => new()
+        {
+            Mode = "restricted",
+            Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = [role] }],
+        };
+        return new RegistryRegistration
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Service = service,
+            BuildVersion = "1.0.0-preview.1",
+            InstanceId = Guid.NewGuid(),
+            Routing = [new RouteDefinition { Service = service, Transports = [new TransportRouteDefinition { Transport = "grpc" }] }],
+            Queryables =
+            [
+                new QueryableDefinition { Id = "public", Access = new AccessDefinition { Mode = "anonymous" }, Bindings = [Binding()] },
+                new QueryableDefinition { Id = "staff", Access = Restricted("clinician"), Bindings = [Binding()] },
+                new QueryableDefinition
+                {
+                    Id = "charts", Access = Restricted("administrator"), Bindings = [Binding()],
+                    Views = [new QueryableViewDefinition
+                    {
+                        Id = "visible", Access = Restricted("viewer"),
+                        Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "object" } },
+                        Bindings = [Binding()],
+                    }],
+                },
+            ],
+        };
     }
 
     private static WebApplication BuildHost()

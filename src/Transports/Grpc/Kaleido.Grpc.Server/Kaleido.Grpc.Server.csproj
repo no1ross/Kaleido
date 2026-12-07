@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<IsPackable>false</IsPackable>
+		<Description>Shared ASP.NET Core authorization for gRPC capability servers.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<ProjectReference Include="..\..\Kaleido.Server\Kaleido.Server.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
+	</ItemGroup>
+</Project>

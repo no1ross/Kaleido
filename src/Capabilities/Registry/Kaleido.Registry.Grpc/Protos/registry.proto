@@ -381,3 +381,7 @@ service KaleidoControlRegistry {
 service KaleidoLocalRegistry {
   rpc Read(RegistryReadRequest) returns (RegistryReadReply);
 }
+
+service KaleidoLocalRegistryDiscovery {
+  rpc Discover(RegistryReadRequest) returns (RegistryReadReply);
+}

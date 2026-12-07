@@ -1,5 +1,6 @@
 using Grpc.Net.Client;
 using Kaleido.DirectTargets;
+using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
 using Kaleido.Registry.Grpc.Client;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,7 +45,7 @@ public static class ProcessGrpcClientServiceCollectionExtensions
             }
         }
 
-        builder.AddGrpcClientCredentials().AddProcessGrpcWire();
+        builder.AddGrpcClientCredentials().AddGrpcCorrelation().AddProcessGrpcWire();
         builder.Services.TryAddSingleton(new ProcessGrpcChannelFactory(createChannel, gateway));
         builder.Services.TryAddScoped<IKaleidoProcessorClientFactory, KaleidoGrpcProcessorClientFactory>();
         return builder;

@@ -1,0 +1,3 @@
+#nullable enable
+Kaleido.Grpc.Server.KaleidoGrpcServerServiceCollectionExtensions
+static Kaleido.Grpc.Server.KaleidoGrpcServerServiceCollectionExtensions.AddGrpcServerAuthorization(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

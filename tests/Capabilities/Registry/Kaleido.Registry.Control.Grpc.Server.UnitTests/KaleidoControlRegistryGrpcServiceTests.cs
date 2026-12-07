@@ -1,5 +1,7 @@
 using Grpc.Core;
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Grpc;
+using Kaleido.Observability;
 using Kaleido.Registry.Grpc;
 using Kaleido.Registry.Grpc.V1;
 using Kaleido.Registry.Server;
@@ -17,7 +19,8 @@ public sealed class KaleidoControlRegistryGrpcServiceTests : SutFixture
 
     private KaleidoControlRegistryGrpcService CreateSut() => new(control.Object, registry.Object, status.Object,
         mapper.Object, new KaleidoRegistryOptions(), new KaleidoServerOptions { AuthorizationMode = KaleidoAuthorizationMode.None },
-        Mock.Of<IAuthorizationService>());
+        Mock.Of<IAuthorizationService>(), Mock.Of<IRegistryCallerAccessEvaluator>(), Mock.Of<IKaleidoGrpcCorrelation>(),
+        Mock.Of<IKaleidoInboundCallerAccessor>(), Mock.Of<IKaleidoCorrelationContextInitializer>());
 
     [Fact]
     public async Task GetRegistry_UsesTheNeutralAuthorityDocumentAndRevision()

@@ -30,6 +30,19 @@ public sealed class RegistryGrpcServerServiceCollectionExtensionsTests : SutFixt
     }
 
     [Fact]
+    public void AddLocalRegistryGrpcDiscovery_RequiresExplicitServerAuthorization()
+    {
+        var services = new ServiceCollection();
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.Setup(x => x.Services).Returns(services);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(builder.Object.AddLocalRegistryGrpcDiscovery);
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+        Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(IRegistryCallerAccessEvaluator));
+    }
+
+    [Fact]
     public void AddLocalRegistryGrpcServer_RejectsNullBuilder() =>
         Assert.Throws<ArgumentNullException>(() => RegistryGrpcServerServiceCollectionExtensions.AddLocalRegistryGrpcServer(null!, "reader"));
 }

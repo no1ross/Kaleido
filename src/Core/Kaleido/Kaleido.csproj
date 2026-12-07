@@ -55,6 +55,10 @@
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Http" />
 		<InternalsVisibleTo Include="Kaleido.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Http.Client" />

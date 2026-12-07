@@ -188,6 +188,14 @@ Every HTTP client code is prefixed `httpclient_`; startup validates the one gate
 
 ---
 
+## `GrpcCorrelationErrorCodes` — gRPC inbound metadata
+
+| Constant | Code | Meaning |
+| --- | --- | --- |
+| `InvalidMetadata` | `grpc_invalid_correlation` | Inbound Process id metadata is not a UUID or disagrees with the typed process request; the gRPC adapter answers InvalidArgument |
+
+---
+
 ## `SqliteErrorCodes` — SQLite provider (`Kaleido.Provider.SQLite`)
 
 The reference provider owns its own code; core knows nothing about it.

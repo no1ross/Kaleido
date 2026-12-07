@@ -1,4 +1,5 @@
 using Grpc.Net.Client;
+using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
 using Kaleido.Observability;
 
@@ -11,7 +12,9 @@ public sealed class KaleidoGrpcQueryableClientFactoryTests : SutFixture
         new QueryableGrpcChannelFactory(GrpcChannel.ForAddress, Gateway: null),
         Mock.Of<IKaleidoGrpcCredentialStamper>(),
         Mock.Of<IQueryableGrpcWireMapper>(),
-        Mock.Of<IKaleidoCorrelationContextAccessor>());
+        Mock.Of<IKaleidoCorrelationContextAccessor>(),
+        Mock.Of<IKaleidoGrpcCorrelation>(),
+        new KaleidoServiceOptions { ServiceName = "consumer", ServiceVersion = "1" });
 
     [Fact]
     public void GetClient_RequiresAServiceAndPinsExplicitVersions()

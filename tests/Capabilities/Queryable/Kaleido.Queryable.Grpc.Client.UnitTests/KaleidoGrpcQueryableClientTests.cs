@@ -1,4 +1,5 @@
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
 using Kaleido.Observability;
 
@@ -12,7 +13,8 @@ public sealed class KaleidoGrpcQueryableClientTests : SutFixture
 
     private KaleidoGrpcQueryableClient CreateSut() => new("clinic", "1", targets.Object,
         new QueryableGrpcChannelFactory(_ => throw new InvalidOperationException("No channel should be opened."), Gateway: null),
-        credentials.Object, mapper.Object, Mock.Of<IKaleidoCorrelationContextAccessor>());
+        credentials.Object, mapper.Object, Mock.Of<IKaleidoCorrelationContextAccessor>(),
+        Mock.Of<IKaleidoGrpcCorrelation>(), new KaleidoServiceOptions { ServiceName = "consumer", ServiceVersion = "1" });
 
     [Fact]
     public async Task QuerySourceAsync_RejectsHttpOnlyPublicationBeforeSendingGrpcCredentials()

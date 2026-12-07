@@ -1,4 +1,5 @@
 using Grpc.Core;
+using Kaleido.Grpc;
 using Kaleido.Observability;
 using Kaleido.Process.Storage;
 using Moq.Protected;
@@ -17,7 +18,8 @@ public sealed class KaleidoProcessGrpcServiceTests : SutFixture
     private KaleidoProcessGrpcService CreateSut() => new(runtime.Object, contextStore.Object, mapper.Object,
         input.Object, access.Object, idempotency.Object,
         new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
-        Mock.Of<IKaleidoInboundCallerAccessor>(), Mock.Of<IKaleidoCorrelationContextInitializer>());
+        Mock.Of<IKaleidoInboundCallerAccessor>(), Mock.Of<IKaleidoCorrelationContextInitializer>(),
+        Mock.Of<IKaleidoGrpcCorrelation>());
 
     [Fact]
     public async Task GetState_RejectsMalformedIdentifiersBeforeAnyStoreRead()

@@ -1,3 +1,4 @@
+using Kaleido.Grpc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -19,7 +20,7 @@ public static class QueryableGrpcServerServiceCollectionExtensions
                 "Call AddServer() and AddQueryable() before AddQueryableGrpcServer().");
         }
 
-        builder.AddQueryableGrpcBindings();
+        builder.AddQueryableGrpcBindings().AddGrpcCorrelation();
         builder.Services.AddGrpc();
         builder.Services.AddAuthorization();
         builder.Services.TryAddScoped<IQueryableGrpcRequestMapper, QueryableGrpcRequestMapper>();

@@ -1,3 +1,4 @@
+using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
 using Kaleido.Observability;
 
@@ -8,7 +9,9 @@ internal sealed class KaleidoGrpcProcessorClientFactory(
     ProcessGrpcChannelFactory channels,
     IKaleidoGrpcCredentialStamper credentials,
     IProcessV1ProtoMapper mapper,
-    IKaleidoCorrelationContextAccessor correlation) : IKaleidoProcessorClientFactory
+    IKaleidoCorrelationContextAccessor correlation,
+    IKaleidoGrpcCorrelation grpcCorrelation,
+    KaleidoServiceOptions localServiceOptions) : IKaleidoProcessorClientFactory
 {
     public IKaleidoProcessorClient GetClient(string serviceName) => CreateClient(serviceName, version: null);
 
@@ -21,6 +24,7 @@ internal sealed class KaleidoGrpcProcessorClientFactory(
     private KaleidoGrpcProcessorClient CreateClient(string serviceName, string? version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-        return new KaleidoGrpcProcessorClient(serviceName, version, targets, channels, credentials, mapper, correlation);
+        return new KaleidoGrpcProcessorClient(serviceName, version, targets, channels, credentials, mapper,
+            correlation, grpcCorrelation, localServiceOptions);
     }
 }

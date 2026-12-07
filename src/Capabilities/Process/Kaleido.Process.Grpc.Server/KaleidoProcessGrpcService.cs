@@ -1,6 +1,9 @@
 using System.Security.Claims;
 using Grpc.Core;
+using Kaleido.Grpc;
 using Kaleido.Observability;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.DependencyInjection;
 using Kaleido.Process.Grpc.V1;
 using Kaleido.Process.Storage;
 using ProtoProcess = Kaleido.Process.Grpc.V1.KaleidoProcess;
@@ -16,10 +19,16 @@ internal sealed class KaleidoProcessGrpcService(
     IProcessGrpcIdempotency idempotency,
     KaleidoServiceOptions service,
     IKaleidoInboundCallerAccessor inbound,
-    IKaleidoCorrelationContextInitializer correlation) : ProtoProcess.KaleidoProcessBase
+    IKaleidoCorrelationContextInitializer correlation,
+    IKaleidoGrpcCorrelation grpcCorrelation) : ProtoProcess.KaleidoProcessBase
 {
     public override async Task<ProcessExecuteReplyV1> Execute(ProcessExecuteRequestV1 request, ServerCallContext context)
     {
+        if (!TryStampInbound(context, request.HasProcessId && Guid.TryParse(request.ProcessId, out var parsed) ? parsed : null))
+        {
+            return new ProcessExecuteReplyV1();
+        }
+
         var caller = context.GetHttpContext().User;
         try
         {
@@ -43,7 +52,6 @@ internal sealed class KaleidoProcessGrpcService(
             return new ProcessExecuteReplyV1();
         }
 
-        StampInbound(context, typed.ProcessId);
         return await idempotency.ExecuteAsync(request, context,
             cancellationToken => ExecuteAdmittedAsync(typed, caller, cancellationToken), context.CancellationToken);
     }
@@ -63,6 +71,11 @@ internal sealed class KaleidoProcessGrpcService(
             return new ProcessStateReplyV1();
         }
 
+        if (!TryStampInbound(context, processId))
+        {
+            return new ProcessStateReplyV1();
+        }
+
         var caller = context.GetHttpContext().User;
         try
         {
@@ -75,7 +88,6 @@ internal sealed class KaleidoProcessGrpcService(
             return new ProcessStateReplyV1();
         }
 
-        StampInbound(context, processId);
         var stored = await store.LoadAsync(new ProcessKey(service.ServiceName, service.ServiceVersion, processId), context.CancellationToken);
         if (stored is null)
         {
@@ -87,19 +99,31 @@ internal sealed class KaleidoProcessGrpcService(
         return new ProcessStateReplyV1 { Snapshot = mapper.ToWire(await access.ForCallerAsync(snapshot, caller, context.CancellationToken)) };
     }
 
-    private void StampInbound(ServerCallContext context, Guid? processId)
+    private bool TryStampInbound(ServerCallContext context, Guid? processId)
     {
         var http = context.GetHttpContext();
-        var principal = http.User;
-        inbound.Set(principal, http.Request.Headers.Authorization.ToString());
-        correlation.Initialize(new KaleidoCorrelationContext
+        KaleidoCorrelationContext incoming;
+        try
         {
-            RequestId = http.TraceIdentifier,
-            ProcessId = processId,
-            CallerId = principal.FindFirst("sub")?.Value ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value,
-            CallerActor = principal.FindFirst("azp")?.Value ?? principal.FindFirst("appid")?.Value,
-            CallerName = principal.Identity?.Name,
-        });
+            var trust = http.RequestServices.GetService<IAuthenticationSchemeProvider>() is null
+                || http.User.Identity?.IsAuthenticated == true;
+            incoming = grpcCorrelation.Read(context.RequestHeaders, http.User, http.TraceIdentifier, trust, processId);
+        }
+        catch (KaleidoValidationException failure)
+        {
+            Fail(context, StatusCode.InvalidArgument, failure.Code);
+            return false;
+        }
+
+        inbound.Set(http.User, http.Request.Headers.Authorization.ToString());
+        correlation.Initialize(incoming);
+        context.ResponseTrailers.Add(KaleidoGrpcMetadataNames.RequestId, incoming.RequestId);
+        if (incoming.ProcessId is { } id)
+        {
+            context.ResponseTrailers.Add(KaleidoGrpcMetadataNames.ProcessId, id.ToString("D"));
+        }
+
+        return true;
     }
 
     private static void Fail(ServerCallContext context, StatusCode status, string code)

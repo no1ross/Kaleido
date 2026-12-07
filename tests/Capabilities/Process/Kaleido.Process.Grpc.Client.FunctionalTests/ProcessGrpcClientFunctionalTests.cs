@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using Grpc.Net.Client;
+using Kaleido.Observability;
 using Kaleido.Process.Grpc.Client.FunctionalTests.Scenarios;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
@@ -27,6 +28,12 @@ public sealed class ProcessGrpcClientFunctionalTests
             ["Kaleido:Targets:0:BaseUrl"] = "http://localhost/",
         });
         builder.Services.AddSingleton<IKaleidoGrpcCredentials>(new ServiceCredentials(token));
+        builder.Services.AddSingleton<IKaleidoCorrelationContextAccessor>(new FixedCorrelationContext(new KaleidoCorrelationContext
+        {
+            RequestId = "origin-request",
+            Origin = "mcp",
+            ExecutingStepName = "CallerStep",
+        }));
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "consumer",
@@ -57,7 +64,13 @@ public sealed class ProcessGrpcClientFunctionalTests
         Assert.Equal(first.ProcessId, replay.ProcessId);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(first.Steps).ExecutionStatus);
         Assert.Equal("1", Assert.IsType<ProcessStateSnapshot>(state).ServiceVersion);
+        var observed = Assert.IsType<KaleidoCorrelationContext>(publisher.Services.GetRequiredService<ReviewCounter>().Observed);
         Assert.Equal(1, publisher.Services.GetRequiredService<ReviewCounter>().Calls);
+        Assert.Equal("origin-request", observed.RequestId);
+        Assert.Equal("mcp", observed.Origin);
+        Assert.Equal("consumer", observed.CallingProcessorName);
+        Assert.Equal("CallerStep", observed.CallingStepName);
+        Assert.Equal("consumer", observed.CallerActor);
     }
 
     private static WebApplication BuildPublisher()
@@ -90,6 +103,8 @@ public sealed class ProcessGrpcClientFunctionalTests
     }
 
     private sealed record ReviewOrderStep(string Code);
+
+    private sealed record FixedCorrelationContext(KaleidoCorrelationContext Current) : IKaleidoCorrelationContextAccessor;
 
     private sealed class ServiceCredentials(string token) : IKaleidoGrpcCredentials
     {

@@ -1,13 +1,15 @@
 using System.Reflection;
-using System.Security.Claims;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Grpc;
 using Kaleido.Observability;
 using Kaleido.Queryable.Grpc.V1;
 using Kaleido.Queryable.Metadata;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using ProtoQueryable = Kaleido.Queryable.Grpc.V1.KaleidoQueryable;
 
 namespace Kaleido.Queryable.Grpc.Server;
@@ -22,7 +24,8 @@ internal sealed class KaleidoQueryableGrpcService(
     KaleidoServiceOptions localService,
     IAuthorizationService authorization,
     IKaleidoInboundCallerAccessor inboundCaller,
-    IKaleidoCorrelationContextInitializer correlationInitializer) : ProtoQueryable.KaleidoQueryableBase
+    IKaleidoCorrelationContextInitializer correlationInitializer,
+    IKaleidoGrpcCorrelation grpcCorrelation) : ProtoQueryable.KaleidoQueryableBase
 {
     private const int MaxDynamicValueBytes = 65_536;
     private static readonly MethodInfo Invoke = typeof(KaleidoQueryableGrpcService)
@@ -43,6 +46,7 @@ internal sealed class KaleidoQueryableGrpcService(
 
     private async Task<QueryReplyV1> QueryCoreAsync(QueryRequestV1 request, ServerCallContext context)
     {
+        StampInbound(context);
         var source = sources.Registrations.FirstOrDefault(registration =>
             string.Equals(definitions.Source(registration.SourceType).Id, request.Source, StringComparison.Ordinal));
         if (source is null)
@@ -69,7 +73,6 @@ internal sealed class KaleidoQueryableGrpcService(
             return Refuse(context, StatusCode.PermissionDenied, QueryableErrorCodes.AccessDenied);
         }
 
-        StampInbound(context);
         var query = mapper.Resolve(request, definitions.Source(source.SourceType).Fields, source.QueryContextType, definitions);
         var parameterType = view?.ViewParametersType ?? source.ParametersType;
         var parameters = mapper.Parameters(request.ParametersJson, parameterType);
@@ -161,15 +164,16 @@ internal sealed class KaleidoQueryableGrpcService(
     private void StampInbound(ServerCallContext context)
     {
         var http = context.GetHttpContext();
-        var principal = http.User;
-        inboundCaller.Set(principal, http.Request.Headers.Authorization.ToString());
-        correlationInitializer.Initialize(new KaleidoCorrelationContext
+        var trust = http.RequestServices.GetService<IAuthenticationSchemeProvider>() is null
+            || http.User.Identity?.IsAuthenticated == true;
+        var incoming = grpcCorrelation.Read(context.RequestHeaders, http.User, http.TraceIdentifier, trust);
+        inboundCaller.Set(http.User, http.Request.Headers.Authorization.ToString());
+        correlationInitializer.Initialize(incoming);
+        context.ResponseTrailers.Add(KaleidoGrpcMetadataNames.RequestId, incoming.RequestId);
+        if (incoming.ProcessId is { } id)
         {
-            RequestId = http.TraceIdentifier,
-            CallerId = principal.FindFirst("sub")?.Value ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value,
-            CallerActor = principal.FindFirst("azp")?.Value ?? principal.FindFirst("appid")?.Value,
-            CallerName = principal.Identity?.Name,
-        });
+            context.ResponseTrailers.Add(KaleidoGrpcMetadataNames.ProcessId, id.ToString("D"));
+        }
     }
 
     private static QueryReplyV1 Refuse(ServerCallContext context, StatusCode status, string code)

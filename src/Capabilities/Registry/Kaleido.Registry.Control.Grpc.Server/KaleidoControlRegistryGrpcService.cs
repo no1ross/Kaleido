@@ -2,11 +2,15 @@ using System.Security.Claims;
 using Grpc.Core;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
+using Kaleido.Grpc;
+using Kaleido.Observability;
 using Kaleido.Registry.Grpc;
 using Kaleido.Registry.Grpc.V1;
 using Kaleido.Registry.Server;
 using Kaleido.Server;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using ProtoRegistry = Kaleido.Registry.Grpc.V1.KaleidoControlRegistry;
 
 namespace Kaleido.Registry.Control.Grpc.Server;
@@ -18,7 +22,11 @@ internal sealed class KaleidoControlRegistryGrpcService(
     IRegistryV1ProtoMapper mapper,
     KaleidoRegistryOptions options,
     KaleidoServerOptions serverOptions,
-    IAuthorizationService authorization) : ProtoRegistry.KaleidoControlRegistryBase
+    IAuthorizationService authorization,
+    IRegistryCallerAccessEvaluator evaluator,
+    IKaleidoGrpcCorrelation grpcCorrelation,
+    IKaleidoInboundCallerAccessor inbound,
+    IKaleidoCorrelationContextInitializer correlation) : ProtoRegistry.KaleidoControlRegistryBase
 {
     public override async Task<RegistryLeaseV1> Register(RegistryRegistrationV1 request, ServerCallContext context)
     {
@@ -92,13 +100,33 @@ internal sealed class KaleidoControlRegistryGrpcService(
 
     public override async Task<RegistryReadReply> GetRegistry(RegistryReadRequest request, ServerCallContext context)
     {
-        if (!await ReaderAsync(context) || !ValidRead(request, context))
+        if (!ValidRead(request, context))
         {
             return new RegistryReadReply();
         }
 
         var document = await registry.GetAsync(context.CancellationToken);
-        return Read(document, request);
+        if (await AllowedAsync(context, options.ReaderPolicy))
+        {
+            return Read(document, request);
+        }
+
+        var principal = context.GetHttpContext().User;
+        if (!StampInbound(context))
+        {
+            return new RegistryReadReply();
+        }
+
+        var hydrated = document with
+        {
+            Snapshot = document.Snapshot with
+            {
+                Partial = document.Diagnostics.Errors.Count > 0 || document.Diagnostics.MissingServices.Count > 0,
+            },
+        };
+        var filtered = await IRegistryCallerAccessEvaluator.CreateView().ForCallerAsync(hydrated, principal,
+            evaluator, local: false, context.CancellationToken);
+        return Read(filtered, request);
     }
 
     public override async Task<RegistryReadReply> GetCapabilities(RegistryReadRequest request, ServerCallContext context)
@@ -150,6 +178,29 @@ internal sealed class KaleidoControlRegistryGrpcService(
 
     private static bool Unchanged(string? revision, RegistryReadRequest request) =>
         revision is not null && string.Equals(request.Revision, revision, StringComparison.Ordinal);
+
+    private bool StampInbound(ServerCallContext context)
+    {
+        var http = context.GetHttpContext();
+        KaleidoCorrelationContext incoming;
+        try
+        {
+            var trust = http.RequestServices.GetService<IAuthenticationSchemeProvider>() is null
+                || http.User.Identity?.IsAuthenticated == true;
+            incoming = grpcCorrelation.Read(context.RequestHeaders, http.User, http.TraceIdentifier, trust);
+        }
+        catch (KaleidoValidationException failure)
+        {
+            context.Status = new Status(StatusCode.InvalidArgument, "The Registry gRPC correlation metadata is invalid.");
+            context.ResponseTrailers.Add("kaleido-error-code", failure.Code);
+            return false;
+        }
+
+        inbound.Set(http.User, http.Request.Headers.Authorization.ToString());
+        correlation.Initialize(incoming);
+        context.ResponseTrailers.Add(KaleidoGrpcMetadataNames.RequestId, incoming.RequestId);
+        return true;
+    }
 
     private async Task<bool> ReaderAsync(ServerCallContext context)
     {

@@ -1,5 +1,6 @@
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
+using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
 using Kaleido.Observability;
 
@@ -12,7 +13,8 @@ public sealed class KaleidoGrpcProcessorClientTests : SutFixture
 
     private KaleidoGrpcProcessorClient CreateSut() => new("clinic", "1", targets.Object,
         new ProcessGrpcChannelFactory(_ => throw new InvalidOperationException("No channel should be opened."), Gateway: null),
-        credentials.Object, Mock.Of<IProcessV1ProtoMapper>(), Mock.Of<IKaleidoCorrelationContextAccessor>());
+        credentials.Object, Mock.Of<IProcessV1ProtoMapper>(), Mock.Of<IKaleidoCorrelationContextAccessor>(),
+        Mock.Of<IKaleidoGrpcCorrelation>(), new KaleidoServiceOptions { ServiceName = "consumer", ServiceVersion = "1" });
 
     [Fact]
     public async Task ExecuteAsync_RejectsAnHttpOnlyProcessBeforeSendingCallerCredentials()

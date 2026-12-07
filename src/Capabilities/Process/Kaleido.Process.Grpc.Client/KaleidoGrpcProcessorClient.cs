@@ -18,7 +18,9 @@ internal sealed class KaleidoGrpcProcessorClient(
     ProcessGrpcChannelFactory channels,
     IKaleidoGrpcCredentialStamper credentials,
     IProcessV1ProtoMapper mapper,
-    IKaleidoCorrelationContextAccessor correlation) : IKaleidoProcessorClient
+    IKaleidoCorrelationContextAccessor correlation,
+    IKaleidoGrpcCorrelation grpcCorrelation,
+    KaleidoServiceOptions localServiceOptions) : IKaleidoProcessorClient
 {
     private const int MaxDynamicValueBytes = 65_536;
     private static readonly string Service = ProtoProcess.Descriptor.FullName;
@@ -29,7 +31,7 @@ internal sealed class KaleidoGrpcProcessorClient(
     {
         var (published, target) = await ProcessorAsync(cancellationToken);
         RequireBinding(published.Bindings, "state", StateMethod);
-        var headers = await HeadersAsync(target, cancellationToken);
+        var headers = await HeadersAsync(target, processId, cancellationToken);
         using var channel = Channel(target);
         try
         {
@@ -91,7 +93,7 @@ internal sealed class KaleidoGrpcProcessorClient(
             wire.Steps.Add(new ProcessStepInputV1 { StepName = step.Key, InputJson = ByteString.CopyFrom(bytes) });
         }
 
-        var headers = await HeadersAsync(target, cancellationToken);
+        var headers = await HeadersAsync(target, request.ProcessId, cancellationToken);
         using var channel = Channel(target);
         try
         {
@@ -168,12 +170,12 @@ internal sealed class KaleidoGrpcProcessorClient(
     private static string Method(string name) => ProtoProcess.Descriptor.Methods.Single(method =>
         string.Equals(method.Name, name, StringComparison.Ordinal)).Name;
 
-    private async Task<Metadata> HeadersAsync(KaleidoRegistryTarget target, CancellationToken cancellationToken)
+    private async Task<Metadata> HeadersAsync(KaleidoRegistryTarget target, Guid? processId, CancellationToken cancellationToken)
     {
         var headers = await credentials.ForCallerAsync(cancellationToken);
-        if (correlation.Current.RequestId is { Length: > 0 } requestId)
+        foreach (var entry in grpcCorrelation.Stamp(correlation.Current, localServiceOptions.ServiceName, processId))
         {
-            headers.Add(KaleidoGrpcMetadataNames.RequestId, requestId);
+            headers.Add(entry);
         }
 
         if (target.Origin is null)

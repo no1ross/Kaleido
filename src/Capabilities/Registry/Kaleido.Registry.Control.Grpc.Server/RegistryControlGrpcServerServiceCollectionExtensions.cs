@@ -1,4 +1,6 @@
 using Kaleido.Exceptions;
+using Kaleido.Grpc;
+using Kaleido.Grpc.Server;
 using Kaleido.Registry.Grpc;
 using Kaleido.Registry.Server;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,10 +23,11 @@ public static class RegistryControlGrpcServerServiceCollectionExtensions
                 "Call AddControlRegistry() before AddCentralRegistryGrpcServer().");
         }
 
-        builder.AddGrpcRegistryPublicationValidation();
+        builder.AddGrpcRegistryPublicationValidation().AddGrpcServerAuthorization().AddGrpcCorrelation();
         builder.Services.AddGrpc();
         builder.Services.AddAuthorization();
         builder.Services.TryAddSingleton<IRegistryV1ProtoMapper, RegistryV1ProtoMapper>();
+        builder.Services.TryAddScoped<IRegistryCallerAccessEvaluator, ControlRegistryGrpcAccessEvaluator>();
         return builder;
     }
 }

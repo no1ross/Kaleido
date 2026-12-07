@@ -14,7 +14,9 @@ internal sealed class KaleidoGrpcQueryableClient(
     QueryableGrpcChannelFactory channels,
     IKaleidoGrpcCredentialStamper credentials,
     IQueryableGrpcWireMapper mapper,
-    IKaleidoCorrelationContextAccessor correlation) : IKaleidoQueryableClient
+    IKaleidoCorrelationContextAccessor correlation,
+    IKaleidoGrpcCorrelation grpcCorrelation,
+    KaleidoServiceOptions localServiceOptions) : IKaleidoQueryableClient
 {
     private static readonly string Service = ProtoQueryable.Descriptor.FullName;
     private static readonly string Method = ProtoQueryable.Descriptor.Methods.Single(method =>
@@ -95,9 +97,9 @@ internal sealed class KaleidoGrpcQueryableClient(
         var origin = target.Origin ?? channels.Gateway ?? throw Missing("configured gateway", serviceName);
         var wire = mapper.ToWire(source, view, request);
         var headers = await credentials.ForCallerAsync(cancellationToken);
-        if (correlation.Current.RequestId is { Length: > 0 } requestId)
+        foreach (var entry in grpcCorrelation.Stamp(correlation.Current, localServiceOptions.ServiceName))
         {
-            headers.Add(KaleidoGrpcMetadataNames.RequestId, requestId);
+            headers.Add(entry);
         }
 
         if (target.Origin is null)
