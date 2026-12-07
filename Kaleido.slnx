@@ -30,6 +30,9 @@
     <Project Path="src/Capabilities/Process/Kaleido.Process.Server/Kaleido.Process.Server.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http/Kaleido.Process.Http.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc/Kaleido.Process.Grpc.csproj" />
+    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc.Wire/Kaleido.Process.Grpc.Wire.csproj" />
+    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc.Server/Kaleido.Process.Grpc.Server.csproj" />
+    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc.Client/Kaleido.Process.Grpc.Client.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http.Server/Kaleido.Process.Http.Server.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http.Client/Kaleido.Process.Http.Client.csproj" />
   </Folder>
@@ -110,6 +113,10 @@
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Server.UnitTests/Kaleido.Process.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.UnitTests/Kaleido.Process.Http.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.UnitTests/Kaleido.Process.Grpc.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Server.FunctionalTests/Kaleido.Process.Grpc.Server.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Server.UnitTests/Kaleido.Process.Grpc.Server.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Client.FunctionalTests/Kaleido.Process.Grpc.Client.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Client.UnitTests/Kaleido.Process.Grpc.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Server.UnitTests/Kaleido.Process.Http.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Server.FunctionalTests/Kaleido.Process.Http.Server.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Client.UnitTests/Kaleido.Process.Http.Client.UnitTests.csproj" />

@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Net.Client;
-using Kaleido.Grpc.V1;
+using Kaleido.Process.Grpc.V1;
 using Kaleido.Hosting.Http.FunctionalTests.Scenarios;
 using Kaleido.Http;
 using Microsoft.AspNetCore.Builder;
@@ -34,9 +34,9 @@ public sealed class GrpcDualTransportFunctionalTests
         });
         using var http = app.GetTestClient();
         var step = new ReviewOrderStep { Code = "A-1" };
-        var request = new ProcessExecuteRequest
+        var request = new ProcessExecuteRequestV1
         {
-            Steps = { new ProcessStepInput
+            Steps = { new ProcessStepInputV1
             {
                 StepName = nameof(ReviewOrderStep),
                 InputJson = ByteString.CopyFrom(JsonSerializer.SerializeToUtf8Bytes(step, JsonSerializerOptions.Web)),
@@ -44,13 +44,13 @@ public sealed class GrpcDualTransportFunctionalTests
         };
         var grpcProcess = await new KaleidoProcess.KaleidoProcessClient(channel)
             .ExecuteAsync(request, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal("1", grpcProcess.ServiceVersion);
-        Assert.Equal(ProcessExecutionState.Complete.ToString(), grpcProcess.State);
-        Assert.Equal(StepExecutionStatus.Completed.ToString(), Assert.Single(grpcProcess.Steps).Status);
+        Assert.Equal("1", grpcProcess.Result.ServiceVersion);
+        Assert.Equal(ProcessExecutionState.Complete.ToString(), grpcProcess.Result.State);
+        Assert.Equal(StepExecutionStatus.Completed.ToString(), Assert.Single(grpcProcess.Result.Steps).ExecutionStatus);
 
         var state = await http.GetFromJsonAsync<ProcessStateSnapshot>(
-            $"/processes/{grpcProcess.ProcessId}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(Guid.Parse(grpcProcess.ProcessId), Assert.IsType<ProcessStateSnapshot>(state).ProcessId);
+            $"/processes/{grpcProcess.Result.ProcessId}", KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
+        Assert.Equal(Guid.Parse(grpcProcess.Result.ProcessId), Assert.IsType<ProcessStateSnapshot>(state).ProcessId);
         Assert.Equal(ProcessExecutionState.Complete, state.State);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(state.Steps).Status);
 
@@ -98,21 +98,21 @@ public sealed class GrpcDualTransportFunctionalTests
         Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
 
         var process = await new KaleidoProcess.KaleidoProcessClient(channel)
-            .ExecuteAsync(new ProcessExecuteRequest
+            .ExecuteAsync(new ProcessExecuteRequestV1
             {
-                Steps = { new ProcessStepInput
+                Steps = { new ProcessStepInputV1
                 {
                     StepName = nameof(ReviewOrderStep),
                     InputJson = ByteString.CopyFrom(JsonSerializer.SerializeToUtf8Bytes(
                         new ReviewOrderStep { Code = "TLS-1" }, JsonSerializerOptions.Web)),
                 } },
             }, cancellationToken: TestContext.Current.CancellationToken);
-        using var state = await http.GetAsync($"/processes/{process.ProcessId}", TestContext.Current.CancellationToken);
+        using var state = await http.GetAsync($"/processes/{process.Result.ProcessId}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, state.StatusCode);
         Assert.Equal(HttpVersion.Version11, state.Version);
         var snapshot = await state.Content.ReadFromJsonAsync<ProcessStateSnapshot>(
             KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
-        Assert.Equal(Guid.Parse(process.ProcessId), Assert.IsType<ProcessStateSnapshot>(snapshot).ProcessId);
+        Assert.Equal(Guid.Parse(process.Result.ProcessId), Assert.IsType<ProcessStateSnapshot>(snapshot).ProcessId);
 
         if (Environment.GetEnvironmentVariable("KALEIDO_GRPC_PYTHON_SCRIPT") is { } script)
         {

@@ -1,1 +1,5 @@
 #nullable enable
+Kaleido.Grpc.KaleidoGrpcMetadataNames
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.RequestId = "x-kaleido-request-id" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.TargetService = "x-kaleido-target-service" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.TargetVersion = "x-kaleido-target-version" -> string!

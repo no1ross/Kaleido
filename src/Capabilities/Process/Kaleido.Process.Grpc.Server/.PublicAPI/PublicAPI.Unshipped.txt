@@ -1,0 +1,22 @@
+#nullable enable
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.<Clone>$() -> Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions!
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.Equals(Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions? other) -> bool
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IdempotencyLease.get -> System.TimeSpan
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IdempotencyLease.init -> void
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IdempotencyRetention.get -> System.TimeSpan
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IdempotencyRetention.init -> void
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IdempotencyUnknownOutcomeRetention.get -> System.TimeSpan
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IdempotencyUnknownOutcomeRetention.init -> void
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IncludeFrameworkMessages.get -> bool
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.IncludeFrameworkMessages.init -> void
+Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.KaleidoProcessGrpcOptions() -> void
+Kaleido.Process.Grpc.Server.ProcessGrpcEndpointRouteBuilderExtensions
+Kaleido.Process.Grpc.Server.ProcessGrpcServerServiceCollectionExtensions
+override Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.Equals(object? obj) -> bool
+override Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.GetHashCode() -> int
+override Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.ToString() -> string!
+static Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.operator !=(Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions? left, Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions? right) -> bool
+static Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions.operator ==(Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions? left, Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions? right) -> bool
+static Kaleido.Process.Grpc.Server.ProcessGrpcEndpointRouteBuilderExtensions.MapProcessGrpc(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Kaleido.Process.Grpc.Server.ProcessGrpcServerServiceCollectionExtensions.AddProcessGrpcServer(this Kaleido.IKaleidoBuilder! builder, Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions? options = null) -> Kaleido.IKaleidoBuilder!

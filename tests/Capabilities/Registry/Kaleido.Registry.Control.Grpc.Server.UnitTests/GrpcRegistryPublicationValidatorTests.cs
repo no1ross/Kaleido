@@ -41,7 +41,7 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
     {
         Transport = "grpc",
         Operation = "execute",
-        Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoProcess", Method = "Execute" },
+        Grpc = new GrpcBindingDefinition { Service = "kaleido.process.v1.KaleidoProcess", Method = "Execute" },
     };
 
     private static BindingDefinition QueryBinding() => new()
@@ -66,6 +66,24 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
     }
 
     [Fact]
+    public void StateReadMethod_IsAllowedOnTheProcessButNotOnAStep()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var state = new BindingDefinition
+        {
+            Transport = "grpc",
+            Operation = "state",
+            Grpc = new GrpcBindingDefinition { Service = "kaleido.process.v1.KaleidoProcess", Method = "GetState" },
+        };
+        var withState = registration with { Processes = [process with { Bindings = [.. process.Bindings, state] }] };
+        Assert.Null(CreateSut().Validate(withState, new TransportRouteDefinition { Transport = "grpc" }));
+        var step = Assert.Single(process.Steps);
+        var stepWithState = registration with { Processes = [process with { Steps = [step with { Bindings = [state] }] }] };
+        Assert.NotNull(CreateSut().Validate(stepWithState, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
     public void HttpDetailOnGrpcRoute_IsRefused()
     {
         var route = new TransportRouteDefinition { Transport = "grpc", Http = new HttpRouteDefinition { BasePath = "/" } };
@@ -74,8 +92,8 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
 
     [Theory]
     [InlineData("http://invalid", "Execute", "execute")]
-    [InlineData("kaleido.grpc.v1.KaleidoProcess", "Other/Method", "execute")]
-    [InlineData("kaleido.grpc.v1.KaleidoProcess", "Execute", "state")]
+    [InlineData("kaleido.process.v1.KaleidoProcess", "Other/Method", "execute")]
+    [InlineData("kaleido.process.v1.KaleidoProcess", "Execute", "invalid")]
     public void InvalidProcessServiceMethodOrOperation_IsRefused(string service, string method, string operation)
     {
         var registration = Registration();

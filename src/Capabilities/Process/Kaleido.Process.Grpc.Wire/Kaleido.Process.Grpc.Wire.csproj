@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<IsPackable>false</IsPackable>
+		<Description>Capability-owned Process V1 protobuf result/state and execution methods.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Google.Protobuf" />
+		<PackageReference Include="Grpc.Core.Api" />
+		<PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+	</ItemGroup>
+	<ItemGroup>
+		<Protobuf Include="..\Kaleido.Process.Grpc\Protos\process.proto" Link="Protos\process.proto" GrpcServices="Both" Access="Internal" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.IntegrationTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Grpc.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
+	</ItemGroup>
+</Project>

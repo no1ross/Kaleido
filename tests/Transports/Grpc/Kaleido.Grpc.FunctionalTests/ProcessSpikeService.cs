@@ -1,13 +1,13 @@
 using System.Text.Json;
 using Grpc.Core;
-using Kaleido.Grpc.V1;
 using Kaleido.Hosting.Http.FunctionalTests.Scenarios;
+using Kaleido.Process.Grpc.V1;
 
 namespace Kaleido.Grpc.FunctionalTests;
 
-public sealed class ProcessSpikeService(IProcessorRuntime runtime) : KaleidoProcess.KaleidoProcessBase
+internal sealed class ProcessSpikeService(IProcessorRuntime runtime) : KaleidoProcess.KaleidoProcessBase
 {
-    public override async Task<ProcessExecuteReply> Execute(ProcessExecuteRequest request, ServerCallContext context)
+    public override async Task<ProcessExecuteReplyV1> Execute(ProcessExecuteRequestV1 request, ServerCallContext context)
     {
         var submitted = request.Steps.Single();
         if (submitted.StepName != nameof(ReviewOrderStep))
@@ -15,23 +15,33 @@ public sealed class ProcessSpikeService(IProcessorRuntime runtime) : KaleidoProc
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Unknown step."));
         }
 
-        var step = JsonSerializer.Deserialize<ReviewOrderStep>(submitted.InputJson.ToByteArray(), JsonSerializerOptions.Web)
+        var step = JsonSerializer.Deserialize<ReviewOrderStep>(submitted.InputJson.Span, JsonSerializerOptions.Web)
             ?? throw new RpcException(new Status(StatusCode.InvalidArgument, "Missing step input."));
-        var processId = string.IsNullOrEmpty(request.ProcessId) ? (Guid?)null : Guid.Parse(request.ProcessId);
+        var processId = request.HasProcessId ? Guid.Parse(request.ProcessId) : (Guid?)null;
         var result = await runtime.ExecuteAsync(ProcessRequest.ForStep(step, processId), context.CancellationToken);
-        var reply = new ProcessExecuteReply
+        var wire = new ProcessResultV1
         {
             ProcessId = result.ProcessId.ToString("D"),
-            ServiceVersion = result.ServiceVersion ?? string.Empty,
             State = result.State.ToString(),
-            RequiredStep = result.RequiredStep ?? string.Empty,
         };
-        reply.AvailableSteps.Add(result.AvailableSteps);
-        reply.Steps.Add(result.Steps.Select(outcome => new ProcessStepOutcome
+        if (result.ServiceVersion is { } version)
+        {
+            wire.ServiceVersion = version;
+        }
+
+        if (result.RequiredStep is { } required)
+        {
+            wire.RequiredStep = required;
+        }
+
+        wire.AvailableSteps.Add(result.AvailableSteps);
+        wire.Steps.Add(result.Steps.Select(outcome => new ProcessStepResultV1
         {
             StepName = outcome.StepName,
-            Status = outcome.ExecutionStatus.ToString(),
+            CandidateStatus = outcome.CandidateStatus.ToString(),
+            IncludedInExecutionPlan = outcome.IncludedInExecutionPlan,
+            ExecutionStatus = outcome.ExecutionStatus.ToString(),
         }));
-        return reply;
+        return new ProcessExecuteReplyV1 { Result = wire };
     }
 }

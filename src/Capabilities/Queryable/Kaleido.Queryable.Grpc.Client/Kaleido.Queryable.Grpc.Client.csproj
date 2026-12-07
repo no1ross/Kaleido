@@ -12,6 +12,7 @@
 		<ProjectReference Include="..\..\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
 		<ProjectReference Include="..\..\Registry\Kaleido.Registry.Grpc.Client\Kaleido.Registry.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\Transports\Kaleido.DirectTargets\Kaleido.DirectTargets.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
 		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Client\Kaleido.Grpc.Client.csproj" />
 	</ItemGroup>
 	<ItemGroup>

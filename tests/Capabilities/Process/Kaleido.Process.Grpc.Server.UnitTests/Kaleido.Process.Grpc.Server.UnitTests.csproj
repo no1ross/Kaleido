@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+		<Compile Include="..\..\..\Shared\SutFixture.cs" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Server\Kaleido.Process.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.UnitTests" />
+		<Using Include="Kaleido.Process" />
+		<Using Include="Kaleido.Process.Grpc.Server" />
+		<Using Include="Kaleido.Process.Grpc.V1" />
+		<Using Include="Kaleido.Process.Registry" />
+		<Using Include="Kaleido.Process.Server.Idempotency" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

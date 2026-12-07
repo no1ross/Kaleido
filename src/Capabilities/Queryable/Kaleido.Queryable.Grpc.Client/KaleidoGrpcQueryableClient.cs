@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
 using Kaleido.Observability;
 using ProtoQueryable = Kaleido.Queryable.Grpc.V1.KaleidoQueryable;
@@ -15,8 +16,6 @@ internal sealed class KaleidoGrpcQueryableClient(
     IQueryableGrpcWireMapper mapper,
     IKaleidoCorrelationContextAccessor correlation) : IKaleidoQueryableClient
 {
-    private const string TargetServiceHeader = "x-kaleido-target-service";
-    private const string TargetVersionHeader = "x-kaleido-target-version";
     private static readonly string Service = ProtoQueryable.Descriptor.FullName;
     private static readonly string Method = ProtoQueryable.Descriptor.Methods.Single(method =>
         string.Equals(method.Name, "Query", StringComparison.Ordinal)).Name;
@@ -98,13 +97,13 @@ internal sealed class KaleidoGrpcQueryableClient(
         var headers = await credentials.ForCallerAsync(cancellationToken);
         if (correlation.Current.RequestId is { Length: > 0 } requestId)
         {
-            headers.Add("x-kaleido-request-id", requestId);
+            headers.Add(KaleidoGrpcMetadataNames.RequestId, requestId);
         }
 
         if (target.Origin is null)
         {
-            headers.Add(TargetServiceHeader, target.Service.Service.Name);
-            headers.Add(TargetVersionHeader, target.Service.Service.Version);
+            headers.Add(KaleidoGrpcMetadataNames.TargetService, target.Service.Service.Name);
+            headers.Add(KaleidoGrpcMetadataNames.TargetVersion, target.Service.Service.Version);
         }
 
         using var channel = channels.Create(origin)

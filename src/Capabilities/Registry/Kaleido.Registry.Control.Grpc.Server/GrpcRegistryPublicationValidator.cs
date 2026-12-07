@@ -23,7 +23,7 @@ internal sealed class GrpcRegistryPublicationValidator : IRegistryTransportPubli
         }
 
         if (registration.Processes.Any(process => process is null || process.Bindings is null || process.Steps is null ||
-            process.Bindings.Any(binding => IsGrpc(binding) && !Valid(binding, "execute")) ||
+            process.Bindings.Any(binding => IsGrpc(binding) && !Valid(binding, "execute") && !Valid(binding, "state")) ||
             process.Steps.Any(step => step?.Bindings?.Any(binding => IsGrpc(binding) &&
                 !Valid(binding, "execute")) != false)) ||
             registration.Queryables.Any(queryable => queryable is null || queryable.Bindings is null || queryable.Views is null ||

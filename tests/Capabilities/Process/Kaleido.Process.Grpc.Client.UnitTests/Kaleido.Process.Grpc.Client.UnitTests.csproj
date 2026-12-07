@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.Configuration" />
+		<Compile Include="..\..\..\Shared\SutFixture.cs" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Client\Kaleido.Process.Grpc.Client.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.UnitTests" />
+		<Using Include="Kaleido.Process" />
+		<Using Include="Kaleido.Process.Client" />
+		<Using Include="Kaleido.Process.Grpc.Client" />
+		<Using Include="Kaleido.Process.Grpc.V1" />
+		<Using Include="Kaleido.Registry.Client" />
+	</ItemGroup>
+</Project>

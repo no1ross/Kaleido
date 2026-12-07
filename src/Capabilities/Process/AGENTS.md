@@ -1,6 +1,6 @@
 # Process modification rules
 
-The #560 `Kaleido.Process.Grpc` project is currently non-packable and contributes only logical execute bindings; its gRPC server/client are not installed. Do not publish those bindings from a host until the matching Process RPC is actually mapped. The committed shared-proto spike is test-only; Process will own its protobuf wire when extracted.
+The #560 Process-owned `process.proto` is generated in `Kaleido.Process.Grpc.Wire`; `Kaleido.Process.Grpc.Server` and `.Client` map real `execute`/`state` operations over the same neutral runtime/store and pinned Registry V1 bindings. They remain non-packable until full correlation, cross-transport hosting and package-consumer parity is proven. Install actual gRPC server mappings before publishing those bindings. A gRPC keyed write uses the neutral admission store with a distinct protobuf replay format; never decode an HTTP replay or retry a possibly sent write over HTTP. Generic `Kaleido.Grpc` owns only shared metadata keys, not Process protobuf.
 
 Inherit root, `src/` and `src/Capabilities/` guidance. Read [Process architecture](../../../docs/architecture/capabilities/process.md), [authoring contracts](../../../docs/architecture/capabilities/process-authoring.md), [information requests](../../../docs/architecture/capabilities/information-requests.md), the [Process README](Kaleido.Process/README.md) and [Process.Server README](Kaleido.Process.Server/README.md).
 

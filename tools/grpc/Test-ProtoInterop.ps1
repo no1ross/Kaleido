@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $python = if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)) { 'python' } else { 'python3' }
 $packages = Join-Path $repo 'artifacts/grpc-proto-python'
-$proto = Join-Path $repo 'src/Transports/Grpc/Kaleido.Grpc/Protos/kaleido.proto'
+$processProto = Join-Path $repo 'src/Capabilities/Process/Kaleido.Process.Grpc/Protos/process.proto'
 $registryProto = Join-Path $repo 'src/Capabilities/Registry/Kaleido.Registry.Grpc/Protos/registry.proto'
 $queryableProto = Join-Path $repo 'src/Capabilities/Queryable/Kaleido.Queryable.Grpc/Protos/queryable.proto'
 $assembly = Join-Path $repo "tests/Transports/Grpc/Kaleido.Grpc.FunctionalTests/bin/$Configuration/net10.0/Kaleido.Grpc.FunctionalTests.dll"
@@ -17,7 +17,7 @@ $assembly = Join-Path $repo "tests/Transports/Grpc/Kaleido.Grpc.FunctionalTests/
 if ($LASTEXITCODE -ne 0) { throw 'Python gRPC packages could not be installed.' }
 
 $env:PYTHONPATH = $packages
-& $python -m grpc_tools.protoc "--proto_path=$(Split-Path $proto -Parent)" "--python_out=$packages" "--grpc_python_out=$packages" $proto
+& $python -m grpc_tools.protoc "--proto_path=$(Split-Path $processProto -Parent)" "--python_out=$packages" "--grpc_python_out=$packages" $processProto
 if ($LASTEXITCODE -ne 0) { throw 'The capability proto could not generate a Python client.' }
 & $python -m grpc_tools.protoc "--proto_path=$(Split-Path $registryProto -Parent)" "--python_out=$packages" "--grpc_python_out=$packages" $registryProto
 if ($LASTEXITCODE -ne 0) { throw 'The Registry proto could not generate a Python client.' }

@@ -4,11 +4,16 @@
 		<Description>Process gRPC operation bindings over the neutral Process runtime.</Description>
 	</PropertyGroup>
 	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
 		<ProjectReference Include="..\Kaleido.Process\Kaleido.Process.csproj" />
+		<ProjectReference Include="..\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
 		<ProjectReference Include="..\..\Registry\Kaleido.Registry\Kaleido.Registry.csproj" />
-		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
 	</ItemGroup>
 </Project>

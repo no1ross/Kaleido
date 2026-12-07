@@ -1,0 +1,3 @@
+# Kaleido.Process.Grpc.Client
+
+This non-packable outbound adapter implements the neutral Process client/factory for explicit gRPC-only registration. It resolves a pinned service/version from the already installed gRPC Registry resolver, verifies exact Execute/GetState and per-step V1 bindings against the Process-owned generated protobuf descriptor, then calls only the approved origin or central gateway with caller-scoped gRPC credentials. Dynamic step values are bounded JSON bytes inside a typed Process protobuf envelope. A keyed write's uncertain result is reported to the caller; it never retries via HTTP or decodes an HTTP replay. The service still enforces its own step authorization and idempotency admission.
