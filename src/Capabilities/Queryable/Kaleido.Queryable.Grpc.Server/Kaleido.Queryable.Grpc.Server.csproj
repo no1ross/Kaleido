@@ -9,9 +9,11 @@
 		<ProjectReference Include="..\Kaleido.Queryable\Kaleido.Queryable.csproj" />
 		<ProjectReference Include="..\Kaleido.Queryable.Grpc\Kaleido.Queryable.Grpc.csproj" />
 		<ProjectReference Include="..\Kaleido.Queryable.Grpc.Wire\Kaleido.Queryable.Grpc.Wire.csproj" />
+		<ProjectReference Include="..\..\Registry\Kaleido.Registry\Kaleido.Registry.csproj" />
 		<ProjectReference Include="..\Kaleido.Queryable.Json\Kaleido.Queryable.Json.csproj" />
 		<ProjectReference Include="..\..\..\Transports\Kaleido.Server\Kaleido.Server.csproj" />
 		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Server\Kaleido.Grpc.Server.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido" />

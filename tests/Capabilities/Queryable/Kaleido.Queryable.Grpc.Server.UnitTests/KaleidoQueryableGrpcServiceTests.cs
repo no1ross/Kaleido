@@ -1,8 +1,8 @@
 using Grpc.Core;
 using Kaleido.Grpc;
+using Kaleido.Grpc.Server.Authorization;
 using Kaleido.Observability;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Authorization;
 using Moq.Protected;
 
 namespace Kaleido.Queryable.Grpc.Server.UnitTests;
@@ -17,8 +17,8 @@ public sealed class KaleidoQueryableGrpcServiceTests : SutFixture
     private readonly Mock<IKaleidoGrpcCorrelation> grpcCorrelation = new();
 
     private KaleidoQueryableGrpcService CreateSut() => new(queryable.Object, sources.Object, views.Object,
-        definitions.Object, mapper.Object, new KaleidoServerOptions { AuthorizationMode = KaleidoAuthorizationMode.Authenticated },
-        new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" }, Mock.Of<IAuthorizationService>(),
+        definitions.Object, mapper.Object, new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
+        Mock.Of<IKaleidoGrpcAuthorizer>(),
         Mock.Of<IKaleidoInboundCallerAccessor>(), Mock.Of<IKaleidoCorrelationContextInitializer>(),
         grpcCorrelation.Object);
 

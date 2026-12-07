@@ -1,4 +1,5 @@
 using Kaleido.Grpc;
+using Kaleido.Grpc.Server;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -21,7 +22,7 @@ public static class ProcessGrpcServerServiceCollectionExtensions
                 "Call AddServer() and AddProcess() before installing the Process gRPC server.");
         }
 
-        builder.AddProcessGrpcBindings().AddProcessGrpcWire().AddGrpcCorrelation();
+        builder.AddProcessGrpcBindings().AddProcessGrpcWire().AddGrpcCorrelation().AddGrpcServerAuthorization();
         builder.Services.AddSingleton(builder.BindOptions(options));
         builder.Services.AddGrpc();
         builder.Services.AddAuthorization();

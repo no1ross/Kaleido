@@ -172,7 +172,7 @@ internal sealed class RegistryCallerView
 
     // V1 access is guidance; translate only the subset the host authorizer can evaluate exactly.
     // Unknown modes, extra requirements and unrepresentable conjunctions must not grant discovery.
-    private static async Task<bool> CanAccessAsync(AccessDefinition? access, string serviceName,
+    internal static async Task<bool> CanAccessAsync(AccessDefinition? access, string serviceName,
         ClaimsPrincipal caller, IRegistryCallerAccessEvaluator evaluator, CancellationToken cancellationToken)
     {
         if (access is null || access.Mode is "unspecified")

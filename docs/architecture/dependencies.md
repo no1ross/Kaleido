@@ -23,12 +23,12 @@ Kaleido.Grpc.Client (non-packable service/caller gRPC credential boundary) ─�
 Kaleido.Grpc.Server (non-packable ASP.NET policy evaluator for gRPC adapters) ──► Kaleido.Server
 Kaleido.Process.Grpc.Wire (non-packable capability-owned execution/state protobuf)
 Kaleido.Process.Grpc (non-packable V1 mapper and binding contributor) ──► Kaleido.Process, Kaleido.Registry, Kaleido.Process.Grpc.Wire
-Kaleido.Process.Grpc.Server (non-packable execute/state/idempotency adapter) ──► Kaleido.Process, Kaleido.Process.Server, Kaleido.Process.Grpc, Kaleido.Process.Grpc.Wire, Kaleido.Server, Kaleido.Grpc
+Kaleido.Process.Grpc.Server (non-packable execute/state/idempotency adapter) ──► Kaleido.Process, Kaleido.Process.Server, Kaleido.Process.Grpc, Kaleido.Process.Grpc.Wire, Kaleido.Registry, Kaleido.Server, Kaleido.Grpc, Kaleido.Grpc.Server
 Kaleido.Process.Grpc.Client (non-packable pinned outbound adapter) ──► Kaleido.Process.Client, Kaleido.Process.Grpc, Kaleido.Process.Grpc.Wire, Kaleido.Registry.Client, Kaleido.Registry.Grpc.Client, Kaleido.Grpc.Client, Kaleido.Grpc, Kaleido.DirectTargets
 Kaleido.Queryable.Json (optional JSON scalar conversion for JSON-bearing adapters) ──► Kaleido.Queryable
 Kaleido.Queryable.Grpc.Wire (non-packable capability-owned query proto)
 Kaleido.Queryable.Grpc (non-packable binding contributor) ──► Kaleido.Queryable, Kaleido.Registry, Kaleido.Queryable.Grpc.Wire
-Kaleido.Queryable.Grpc.Server (non-packable source/view adapter) ──► Kaleido.Queryable, Kaleido.Queryable.Grpc, Kaleido.Queryable.Grpc.Wire, Kaleido.Queryable.Json, Kaleido.Server, Kaleido.Grpc
+Kaleido.Queryable.Grpc.Server (non-packable source/view adapter) ──► Kaleido.Queryable, Kaleido.Queryable.Grpc, Kaleido.Queryable.Grpc.Wire, Kaleido.Queryable.Json, Kaleido.Registry, Kaleido.Server, Kaleido.Grpc, Kaleido.Grpc.Server
 Kaleido.Queryable.Grpc.Client (non-packable pinned outbound adapter) ──► Kaleido.Queryable.Client, Kaleido.Queryable.Grpc.Wire, Kaleido.Registry.Client, Kaleido.Registry.Grpc.Client, Kaleido.Grpc.Client, Kaleido.Grpc, Kaleido.DirectTargets
 Kaleido.Registry.Grpc (non-packable typed V1 proto/mapper) ──► Kaleido.Contracts, Kaleido
 Kaleido.Registry.Grpc.Server (non-packable app-only local read, separate caller-filtered discovery and logical route) ──► Kaleido.Registry, Kaleido.Registry.Grpc, Kaleido.Grpc, Kaleido.Grpc.Server

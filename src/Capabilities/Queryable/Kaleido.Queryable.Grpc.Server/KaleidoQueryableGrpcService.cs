@@ -1,14 +1,16 @@
 using System.Reflection;
+using System.Security.Claims;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Grpc;
+using Kaleido.Grpc.Server.Authorization;
+using Kaleido.Registry;
 using Kaleido.Observability;
 using Kaleido.Queryable.Grpc.V1;
 using Kaleido.Queryable.Metadata;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using ProtoQueryable = Kaleido.Queryable.Grpc.V1.KaleidoQueryable;
 
@@ -20,17 +22,21 @@ internal sealed class KaleidoQueryableGrpcService(
     IQueryViewRegistry views,
     IQueryableV1Definitions definitions,
     IQueryableGrpcRequestMapper mapper,
-    KaleidoServerOptions options,
     KaleidoServiceOptions localService,
-    IAuthorizationService authorization,
+    IKaleidoGrpcAuthorizer authorization,
     IKaleidoInboundCallerAccessor inboundCaller,
     IKaleidoCorrelationContextInitializer correlationInitializer,
-    IKaleidoGrpcCorrelation grpcCorrelation) : ProtoQueryable.KaleidoQueryableBase
+    IKaleidoGrpcCorrelation grpcCorrelation) : ProtoQueryable.KaleidoQueryableBase, IRegistryCallerAccessEvaluator
 {
     private const int MaxDynamicValueBytes = 65_536;
     private static readonly MethodInfo Invoke = typeof(KaleidoQueryableGrpcService)
         .GetMethod(nameof(InvokeTypedAsync), BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new KaleidoFrameworkException(FrameworkErrorCodes.ReflectionError, "Queryable gRPC dispatch method was not found.");
+
+    public bool IsEnforced => authorization.IsEnforced;
+
+    public Task<bool> CanAccessAsync(AuthorizationMetadata? access, ClaimsPrincipal caller, CancellationToken cancellationToken) =>
+        authorization.CanAccessAsync(access, caller, cancellationToken);
 
     public override async Task<QueryReplyV1> Query(QueryRequestV1 request, ServerCallContext context)
     {
@@ -110,56 +116,9 @@ internal sealed class KaleidoQueryableGrpcService(
         return new QueryRowV1 { ValueJson = ByteString.CopyFrom(bytes) };
     }
 
-    private async Task<bool> AllowedAsync(AccessDefinition? access, ServerCallContext context)
-    {
-        if (options.AuthorizationMode == KaleidoAuthorizationMode.None)
-        {
-            return true;
-        }
-
-        if (access is { Mode: "anonymous", Requirements.Count: 0 })
-        {
-            return true;
-        }
-
-        if (options.AuthorizationMode == KaleidoAuthorizationMode.ZeroTrust
-            && access is null or { Mode: "unspecified" })
-        {
-            return false;
-        }
-
-        var principal = context.GetHttpContext().User;
-        if (principal.Identity?.IsAuthenticated != true)
-        {
-            return false;
-        }
-
-        if (access is not { Mode: "restricted" })
-        {
-            return true;
-        }
-
-        foreach (var requirement in access.Requirements)
-        {
-            if (requirement is { Type: "role", Namespace: null, Match: "any" }
-                && requirement.Values.Any(principal.IsInRole))
-            {
-                continue;
-            }
-
-            if (requirement is { Type: "policy-reference", Match: "all" }
-                && string.Equals(requirement.Namespace, localService.ServiceName, StringComparison.Ordinal)
-                && requirement.Values.Count == 1
-                && (await authorization.AuthorizeAsync(principal, requirement.Values[0])).Succeeded)
-            {
-                continue;
-            }
-
-            return false;
-        }
-
-        return true;
-    }
+    private Task<bool> AllowedAsync(AccessDefinition? access, ServerCallContext context) =>
+        RegistryCallerView.CanAccessAsync(access, localService.ServiceName, context.GetHttpContext().User,
+            this, context.CancellationToken);
 
     private void StampInbound(ServerCallContext context)
     {

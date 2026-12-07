@@ -1,15 +1,17 @@
 using System.Security.Claims;
 using Kaleido.Exceptions;
-using Microsoft.AspNetCore.Authorization;
+using Kaleido.Grpc.Server.Authorization;
+using Kaleido.Registry;
 
 namespace Kaleido.Process.Grpc.Server.UnitTests;
 
 public sealed class ProcessGrpcAccessTests : SutFixture
 {
-    private static ProcessGrpcAccess CreateSut(KaleidoAuthorizationMode mode) => new(
-        Mock.Of<IProcessV1Definitions>(), new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
-        new KaleidoServerOptions { AuthorizationMode = mode }, new KaleidoProcessGrpcOptions(),
-        Mock.Of<IAuthorizationService>());
+    private readonly Mock<IKaleidoGrpcAuthorizer> authorization = new();
+
+    private ProcessGrpcAccess CreateSut() => new(Mock.Of<IProcessV1Definitions>(),
+        new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
+        new KaleidoProcessGrpcOptions(), authorization.Object);
 
     [Fact]
     public async Task ForCallerAsync_FailsClosedOnAnUnknownStoredContinuation()
@@ -23,22 +25,28 @@ public sealed class ProcessGrpcAccessTests : SutFixture
             AvailableSteps = ["missing"],
         };
 
-        var failure = await Assert.ThrowsAsync<KaleidoFrameworkException>(() => CreateSut(KaleidoAuthorizationMode.Authenticated)
+        authorization.SetupGet(x => x.IsEnforced).Returns(true);
+        var failure = await Assert.ThrowsAsync<KaleidoFrameworkException>(() => CreateSut()
             .ForCallerAsync(result, caller, TestContext.Current.CancellationToken));
 
         Assert.Equal(FrameworkErrorCodes.MissingRegistration, failure.Code);
     }
 
     [Fact]
-    public async Task AuthorizeStateAsync_RequiresAuthenticationUnlessTheHostDisablesEnforcement()
+    public async Task AuthorizeStateAsync_UsesTheSameSharedHostGateAsDiscovery()
     {
         var anonymous = new ClaimsPrincipal();
         var authenticated = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "alice")], "test"));
-        var token = TestContext.Current.CancellationToken;
+        authorization.Setup(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, anonymous, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        authorization.Setup(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, authenticated, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        var sut = CreateSut();
 
-        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut(KaleidoAuthorizationMode.Authenticated)
-            .AuthorizeStateAsync(anonymous, token));
-        await CreateSut(KaleidoAuthorizationMode.Authenticated).AuthorizeStateAsync(authenticated, token);
-        await CreateSut(KaleidoAuthorizationMode.None).AuthorizeStateAsync(anonymous, token);
+        await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => sut.AuthorizeStateAsync(
+            anonymous, TestContext.Current.CancellationToken));
+        await sut.AuthorizeStateAsync(authenticated, TestContext.Current.CancellationToken);
+        authorization.Verify(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, authenticated,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -27,7 +27,7 @@ public sealed class QueryableGrpcServerFunctionalTests
         var catalog = await registryReader.ReadAsync(TestContext.Current.CancellationToken);
         var route = Assert.Single(Assert.Single(catalog.Routing).Transports);
         Assert.Equal("grpc", route.Transport);
-        var published = Assert.Single(Assert.Single(catalog.Services).Queryables);
+        var published = Assert.Single(Assert.Single(catalog.Services).Queryables, source => source.Id == nameof(CatalogSource));
         var binding = Assert.Single(published.Bindings, candidate => candidate.Transport == "grpc");
         Assert.Equal(ProtoQueryable.Descriptor.FullName, binding.Grpc?.Service);
         Assert.Equal("Query", binding.Grpc?.Method);
@@ -105,6 +105,22 @@ public sealed class QueryableGrpcServerFunctionalTests
         Assert.Contains(failure.Trailers, trailer => trailer.Key == "kaleido-error-code"
             && trailer.Value == QueryableErrorCodes.InvalidFilterValue);
         Assert.DoesNotContain("private", failure.Status.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnknownHostPolicy_DeniesTheQueryableSourceInsteadOfReturningAnUnfilteredRow()
+    {
+        await using var app = BuildHost();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var channel = Channel(app, TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["reader"])));
+        var client = new ProtoQueryable.KaleidoQueryableClient(channel);
+
+        var failure = await Assert.ThrowsAsync<RpcException>(async () => await client.QueryAsync(
+            new QueryRequestV1 { Source = nameof(PolicySource) }, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(StatusCode.PermissionDenied, failure.StatusCode);
+        Assert.Contains(failure.Trailers, trailer => trailer.Key == "kaleido-error-code"
+            && trailer.Value == QueryableErrorCodes.AccessDenied);
     }
 
     [Fact]

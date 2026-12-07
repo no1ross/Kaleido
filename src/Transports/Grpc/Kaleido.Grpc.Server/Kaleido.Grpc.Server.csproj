@@ -15,6 +15,8 @@
 	<ItemGroup>
 		<InternalsVisibleTo Include="Kaleido.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
