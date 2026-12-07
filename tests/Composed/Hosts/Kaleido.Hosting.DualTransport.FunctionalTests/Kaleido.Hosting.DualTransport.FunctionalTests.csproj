@@ -4,13 +4,27 @@
 		<PackageReference Include="Grpc.Net.Client" />
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
+		<ProjectReference Include="..\..\..\..\src\Composed\Hosts\Kaleido.Hosting.Http\Kaleido.Hosting.Http.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Composed\Hosts\Kaleido.Hosting.Grpc\Kaleido.Hosting.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Wire\Kaleido.Queryable.Grpc.Wire.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc.Server\Kaleido.Registry.Grpc.Server.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc.Client\Kaleido.Registry.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Http.Server\Kaleido.Registry.Http.Server.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Transports\Kaleido.Server\Kaleido.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
 		<Compile Include="..\..\..\Shared\Identity\*.cs" Link="Identity\%(Filename)%(Extension)" />
 	</ItemGroup>
 	<ItemGroup>
+		<Using Include="Kaleido.Hosting.Http" />
+		<Using Include="Kaleido.Hosting.Grpc" />
+		<Using Include="Kaleido.Process" />
+		<Using Include="Kaleido.Process.Execution" />
+		<Using Include="Kaleido.Process.Http" />
+		<Using Include="Kaleido.Queryable" />
+		<Using Include="Kaleido.Queryable.Query" />
+		<Using Include="Kaleido.Provider.InMemory" />
 		<Using Include="Kaleido.Http" />
 		<Using Include="Kaleido.Http.Server" />
 		<Using Include="Kaleido.Registry" />

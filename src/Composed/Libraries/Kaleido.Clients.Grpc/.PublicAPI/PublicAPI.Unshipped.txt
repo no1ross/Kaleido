@@ -1,0 +1,4 @@
+#nullable enable
+Kaleido.Clients.Grpc.KaleidoClientsGrpcServiceCollectionExtensions
+static Kaleido.Clients.Grpc.KaleidoClientsGrpcServiceCollectionExtensions.AddGrpcClients(this Kaleido.IKaleidoBuilder! builder, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createCallerChannel) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Clients.Grpc.KaleidoClientsGrpcServiceCollectionExtensions.AddGrpcClients(this Kaleido.IKaleidoBuilder! builder, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createAppReaderChannel, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createCallerChannel) -> Kaleido.IKaleidoBuilder!

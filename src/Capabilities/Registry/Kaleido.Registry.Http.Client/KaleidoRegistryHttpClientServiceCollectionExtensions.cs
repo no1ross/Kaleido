@@ -14,9 +14,16 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
     public static IKaleidoBuilder AddRegistryHttpClient(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (builder.Services.Any(x => x.ServiceType == typeof(IKaleidoRegistryClient)))
+        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoRegistryClient)).Take(2).ToArray();
+        if (existing.Length > 0)
         {
-            return builder;
+            if (existing.Length == 1 && existing[0].ImplementationType == typeof(KaleidoHttpRegistryClient))
+            {
+                return builder;
+            }
+
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                "Only one explicit central Registry client transport may be registered.");
         }
 
         builder.AddKaleidoHttpClientPipeline(options);

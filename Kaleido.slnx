@@ -65,6 +65,7 @@
   <Folder Name="/src/Composed/Hosts/">
     <Project Path="src/Composed/Hosts/Kaleido.Hosting/Kaleido.Hosting.csproj" />
     <Project Path="src/Composed/Hosts/Kaleido.Hosting.Http/Kaleido.Hosting.Http.csproj" />
+    <Project Path="src/Composed/Hosts/Kaleido.Hosting.Grpc/Kaleido.Hosting.Grpc.csproj" />
   </Folder>
   <Folder Name="/src/">
     <File Path="src/AGENTS.md" />
@@ -72,6 +73,7 @@
   </Folder>
   <Folder Name="/src/Composed/Libraries/">
     <Project Path="src/Composed/Libraries/Kaleido.Clients.Http/Kaleido.Clients.Http.csproj" />
+    <Project Path="src/Composed/Libraries/Kaleido.Clients.Grpc/Kaleido.Clients.Grpc.csproj" />
     <Project Path="src/Composed/Libraries/Kaleido.Clients/Kaleido.Clients.csproj" />
   </Folder>
   <Folder Name="/src/Core/">
@@ -166,6 +168,8 @@
     <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Http.UnitTests/Kaleido.Hosting.Http.UnitTests.csproj" />
     <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/Kaleido.Hosting.Http.FunctionalTests.csproj" />
     <Project Path="tests/Composed/Hosts/Kaleido.Hosting.DualTransport.FunctionalTests/Kaleido.Hosting.DualTransport.FunctionalTests.csproj" />
+    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Grpc.UnitTests/Kaleido.Hosting.Grpc.UnitTests.csproj" />
+    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Grpc.FunctionalTests/Kaleido.Hosting.Grpc.FunctionalTests.csproj" />
   </Folder>
   <Folder Name="/test/">
     <File Path="tests/AGENTS.md" />
@@ -183,6 +187,7 @@
   </Folder>
   <Folder Name="/test/Composed/Libraries/">
     <Project Path="tests/Composed/Libraries/Kaleido.Clients.Http.UnitTests/Kaleido.Clients.Http.UnitTests.csproj" />
+    <Project Path="tests/Composed/Libraries/Kaleido.Clients.Grpc.UnitTests/Kaleido.Clients.Grpc.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Core/">
     <Project Path="tests/Core/Kaleido.Contracts.IntegrationTests/Kaleido.Contracts.IntegrationTests.csproj" />

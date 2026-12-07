@@ -4,15 +4,22 @@
 		<PackageReference Include="Grpc.Net.Client" />
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
+		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients.Grpc\Kaleido.Clients.Grpc.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Client\Kaleido.Process.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Server\Kaleido.Process.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Server\Kaleido.Queryable.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Client\Kaleido.Queryable.Grpc.Client.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Wire\Kaleido.Queryable.Grpc.Wire.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc.Server\Kaleido.Registry.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Control.Grpc.Server\Kaleido.Registry.Control.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc.Client\Kaleido.Registry.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Transports\Grpc\Kaleido.Grpc.Client\Kaleido.Grpc.Client.csproj" />
 		<Compile Include="..\..\..\Shared\Identity\*.cs" Link="Identity\%(Filename)%(Extension)" />
 	</ItemGroup>
 	<ItemGroup>
+		<Using Include="Kaleido.Clients.Grpc" />
 		<Using Include="Kaleido.Eventing" />
 		<Using Include="Kaleido.Grpc.Client" />
 		<Using Include="Kaleido.Process" />
@@ -20,7 +27,15 @@
 		<Using Include="Kaleido.Process.Execution" />
 		<Using Include="Kaleido.Process.Grpc.Client" />
 		<Using Include="Kaleido.Process.Grpc.Server" />
+		<Using Include="Kaleido.Queryable" />
+		<Using Include="Kaleido.Queryable.Grpc.Server" />
+		<Using Include="Kaleido.Queryable.Grpc.Client" />
+		<Using Include="Kaleido.Queryable.Client" />
+		<Using Include="Kaleido.Queryable.Query" />
 		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Registry.Client" />
+		<Using Include="Kaleido.Registry.Control.Grpc.Server" />
+		<Using Include="Kaleido.Registry.Server" />
 		<Using Include="Kaleido.Registry.Grpc.Client" />
 		<Using Include="Kaleido.Registry.Grpc.Server" />
 		<Using Include="Kaleido.Provider.InMemory" />

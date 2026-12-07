@@ -1,3 +1,4 @@
+using Kaleido.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -5,6 +6,20 @@ namespace Kaleido.Queryable.Http.Client.UnitTests;
 
 public sealed class QueryableHttpClientServiceCollectionExtensionsTests : Kaleido.UnitTests.SutFixture
 {
+    [Fact]
+    public void AddQueryableHttpClient_RejectsAFactorySelectedByAnotherTransport()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(_ => Mock.Of<IKaleidoQueryableClientFactory>());
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.Setup(x => x.Services).Returns(services);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddQueryableHttpClient());
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+        Assert.Single(services);
+    }
+
     [Fact]
     public void AddQueryableHttpClient_RegistersTheFactoryOnceWithoutAutoParticipation()
     {

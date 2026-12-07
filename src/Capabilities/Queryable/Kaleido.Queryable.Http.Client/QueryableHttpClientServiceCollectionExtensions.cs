@@ -1,3 +1,4 @@
+using Kaleido.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -13,9 +14,16 @@ public static class QueryableHttpClientServiceCollectionExtensions
     public static IKaleidoBuilder AddQueryableHttpClient(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (builder.Services.Any(x => x.ServiceType == typeof(IKaleidoQueryableClientFactory)))
+        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoQueryableClientFactory)).Take(2).ToArray();
+        if (existing.Length > 0)
         {
-            return builder;
+            if (existing.Length == 1 && existing[0].ImplementationType == typeof(KaleidoQueryableClientFactory))
+            {
+                return builder;
+            }
+
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                "Only one explicit Queryable client transport may be registered.");
         }
 
         builder.AddKaleidoHttpClientPipeline(options);

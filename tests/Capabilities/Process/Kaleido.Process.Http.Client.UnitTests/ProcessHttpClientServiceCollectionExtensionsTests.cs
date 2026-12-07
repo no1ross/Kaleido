@@ -1,3 +1,4 @@
+using Kaleido.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -5,6 +6,20 @@ namespace Kaleido.Process.Http.Client.UnitTests;
 
 public sealed class ProcessHttpClientServiceCollectionExtensionsTests : Kaleido.UnitTests.SutFixture
 {
+    [Fact]
+    public void AddProcessHttpClient_RejectsAFactorySelectedByAnotherTransport()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(_ => Mock.Of<IKaleidoProcessorClientFactory>());
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.Setup(x => x.Services).Returns(services);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddProcessHttpClient());
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+        Assert.Single(services);
+    }
+
     [Fact]
     public void AddProcessHttpClient_RegistersTheFactoryOnceWithoutAutoParticipation()
     {

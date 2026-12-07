@@ -24,5 +24,7 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.Grpc.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.DualTransport.FunctionalTests" />
 	</ItemGroup>
 </Project>

@@ -1,0 +1,26 @@
+#nullable enable
+Kaleido.Hosting.Grpc.KaleidoGrpcEndpointRouteBuilderExtensions
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.<Clone>$() -> Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions!
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Equals(Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions? other) -> bool
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Events.get -> Kaleido.Eventing.KaleidoEventOptions?
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Events.init -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.KaleidoGrpcHostingOptions() -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.LocalReaderPolicy.get -> string?
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.LocalReaderPolicy.init -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Process.get -> Kaleido.Process.KaleidoProcessOptions?
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Process.init -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.ProcessGrpc.get -> Kaleido.Process.Grpc.Server.KaleidoProcessGrpcOptions?
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.ProcessGrpc.init -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Queryable.get -> Kaleido.Queryable.KaleidoQueryableOptions?
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Queryable.init -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Server.get -> Kaleido.Server.KaleidoServerOptions?
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Server.init -> void
+Kaleido.Hosting.Grpc.KaleidoGrpcHostingServiceCollectionExtensions
+override Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.Equals(object? obj) -> bool
+override Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.GetHashCode() -> int
+override Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.ToString() -> string!
+static Kaleido.Hosting.Grpc.KaleidoGrpcEndpointRouteBuilderExtensions.MapKaleidoGrpc(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.operator !=(Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions? left, Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions? right) -> bool
+static Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions.operator ==(Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions? left, Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions? right) -> bool
+static Kaleido.Hosting.Grpc.KaleidoGrpcHostingServiceCollectionExtensions.AddGrpcHosting(this Kaleido.IKaleidoBuilder! builder, Kaleido.Hosting.Grpc.KaleidoGrpcHostingOptions? options = null) -> Kaleido.IKaleidoBuilder!

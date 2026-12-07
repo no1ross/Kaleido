@@ -16,6 +16,9 @@
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.Grpc.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.DualTransport.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Grpc.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server.UnitTests" />
