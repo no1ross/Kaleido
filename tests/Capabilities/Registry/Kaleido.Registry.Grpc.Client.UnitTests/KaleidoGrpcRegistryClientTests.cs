@@ -12,6 +12,17 @@ public sealed class KaleidoGrpcRegistryClientTests : SutFixture
         new RegistryGrpcGatewayOrigin(new Uri("https://localhost")));
 
     [Fact]
+    public async Task GetCapabilitiesAsync_RejectsAnInvalidWeakRevisionBeforeSendingCredentials()
+    {
+        using var channel = GrpcChannel.ForAddress("https://localhost");
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut(channel)
+            .GetCapabilitiesAsync("\"strong-revision\"", TestContext.Current.CancellationToken));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+    }
+
+    [Fact]
     public async Task RegisterAsync_RejectsAnUnsupportedContractBeforeTheNetwork()
     {
         using var channel = GrpcChannel.ForAddress("https://localhost");

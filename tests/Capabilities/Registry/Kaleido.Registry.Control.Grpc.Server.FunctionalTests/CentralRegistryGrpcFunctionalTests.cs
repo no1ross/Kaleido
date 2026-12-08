@@ -65,6 +65,36 @@ public sealed class CentralRegistryGrpcFunctionalTests
     }
 
     [Fact]
+    public async Task Authority_ConditionsStatusAndAvailabilityWithoutReserializingReaderDocuments()
+    {
+        await using var app = BuildHost();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var channel = Channel(app, TestJwtAuthentication.Bearer(TestTokenIssuer.App("reader", ["reader"])));
+        var reader = new ProtoRegistry.KaleidoControlRegistryClient(channel);
+        var request = new RegistryReadRequest { ContractVersion = RegistryContractNames.Version };
+
+        var availability = await reader.GetAvailabilityAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        var status = await reader.GetStatusAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+        var unchangedAvailability = await reader.GetAvailabilityAsync(new RegistryReadRequest
+        {
+            ContractVersion = RegistryContractNames.Version,
+            Revision = availability.Revision,
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        var unchangedStatus = await reader.GetStatusAsync(new RegistryReadRequest
+        {
+            ContractVersion = RegistryContractNames.Version,
+            Revision = status.Revision,
+        }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(availability.Document);
+        Assert.NotNull(status.Document);
+        Assert.True(unchangedAvailability.NotModified);
+        Assert.Null(unchangedAvailability.Document);
+        Assert.True(unchangedStatus.NotModified);
+        Assert.Null(unchangedStatus.Document);
+    }
+
+    [Fact]
     public async Task Authority_DeniesUntrustedCallersAndRejectsUnsupportedVersion()
     {
         await using var app = BuildHost();
@@ -80,6 +110,38 @@ public sealed class CentralRegistryGrpcFunctionalTests
             new RegistryReadRequest { ContractVersion = "2.0" }, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(StatusCode.FailedPrecondition, unsupported.StatusCode);
         Assert.Contains(unsupported.Trailers, item => item.Key == "kaleido-error-code" && item.Value == RegistryErrorCodes.UnsupportedContractVersion);
+    }
+
+    [Fact]
+    public async Task Authority_RejectsMalformedControlWireAndUntrustedDiscoveryMetadata()
+    {
+        await using var app = BuildHost();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var registrarChannel = Channel(app, TestJwtAuthentication.Bearer(
+            TestTokenIssuer.App("clinic", ["registrant", "Kaleido.Registrant.clinic"])));
+        var registrar = new ProtoRegistry.KaleidoControlRegistryClient(registrarChannel);
+        var registration = await Assert.ThrowsAsync<RpcException>(async () => await registrar.RegisterAsync(
+            new RegistryRegistrationV1(), cancellationToken: TestContext.Current.CancellationToken));
+        var heartbeat = await Assert.ThrowsAsync<RpcException>(async () => await registrar.HeartbeatAsync(
+            new RegistryHeartbeatRequestV1 { InstanceId = "not-a-uuid" },
+            cancellationToken: TestContext.Current.CancellationToken));
+        var mapper = new RegistryV1ProtoMapper();
+        var contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = "2.0" };
+        var deregister = await Assert.ThrowsAsync<RpcException>(async () => await registrar.DeregisterAsync(
+            mapper.ToWire(contract, Guid.NewGuid()), cancellationToken: TestContext.Current.CancellationToken));
+        using var callerChannel = Channel(app, TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice")));
+        var caller = new ProtoRegistry.KaleidoControlRegistryClient(callerChannel);
+        var metadata = await Assert.ThrowsAsync<RpcException>(async () => await caller.GetRegistryAsync(
+            new RegistryReadRequest { ContractVersion = RegistryContractNames.Version },
+            new Metadata { { KaleidoGrpcMetadataNames.ProcessId, "not-a-uuid" } },
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(StatusCode.InvalidArgument, registration.StatusCode);
+        Assert.Equal(StatusCode.InvalidArgument, heartbeat.StatusCode);
+        Assert.Equal(StatusCode.InvalidArgument, deregister.StatusCode);
+        Assert.Equal(StatusCode.InvalidArgument, metadata.StatusCode);
+        Assert.Contains(metadata.Trailers, item => item.Key == "kaleido-error-code"
+            && item.Value == GrpcCorrelationErrorCodes.InvalidMetadata);
     }
 
     [Fact]

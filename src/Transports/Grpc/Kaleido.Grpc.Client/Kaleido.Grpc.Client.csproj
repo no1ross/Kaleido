@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Shared gRPC outbound credential purpose and channel mechanics for capability clients.</Description>
 	</PropertyGroup>
 	<ItemGroup>

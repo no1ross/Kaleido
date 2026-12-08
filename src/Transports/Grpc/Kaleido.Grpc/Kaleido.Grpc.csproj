@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Shared gRPC correlation and deployment-routing metadata without capability protobuf contracts.</Description>
 	</PropertyGroup>
 	<ItemGroup>

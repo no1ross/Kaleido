@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Explicit outbound Queryable gRPC client for pinned published source and view bindings.</Description>
 	</PropertyGroup>
 	<ItemGroup>

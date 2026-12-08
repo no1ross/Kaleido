@@ -27,13 +27,31 @@ internal sealed class KaleidoGrpcChannelPool(Func<Uri, GrpcChannel> createChanne
 
             if (!_channels.TryGetValue(trustedOrigin, out var channel))
             {
-                channel = createChannel(trustedOrigin) ?? throw new KaleidoConfigurationException(
-                    ConfigurationErrorCodes.InvalidOptions, "The host's gRPC channel factory returned null.");
+                channel = Verify(createChannel(trustedOrigin), trustedOrigin);
                 _channels.Add(trustedOrigin, channel);
             }
 
             return channel;
         }
+    }
+
+    internal static GrpcChannel Verify(GrpcChannel? channel, Uri trustedOrigin)
+    {
+        ArgumentNullException.ThrowIfNull(trustedOrigin);
+        if (channel is null)
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                "The host's gRPC channel factory returned null.");
+        }
+
+        if (!string.Equals(channel.Target, trustedOrigin.Authority, StringComparison.OrdinalIgnoreCase))
+        {
+            channel.Dispose();
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                "The host's gRPC channel authority does not match the approved origin.");
+        }
+
+        return channel;
     }
 
     public void Dispose()

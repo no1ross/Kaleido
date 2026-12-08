@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Service-local gRPC Registry V1 reader with explicit app-only access.</Description>
 	</PropertyGroup>
 	<ItemGroup>

@@ -70,7 +70,9 @@ public sealed class ProcessGrpcClientFunctionalTests
         var replay = await client.ExecuteStepAsync(new ReviewOrderStep("one"), processId: null, idempotencyKey: key,
             TestContext.Current.CancellationToken);
         var state = await client.GetProcessStateAsync(first.ProcessId, TestContext.Current.CancellationToken);
+        var missing = await client.GetProcessStateAsync(Guid.NewGuid(), TestContext.Current.CancellationToken);
 
+        Assert.Null(missing);
         Assert.Equal("1", first.ServiceVersion);
         Assert.Equal(first.ProcessId, replay.ProcessId);
         Assert.Equal(StepExecutionStatus.Completed, Assert.Single(first.Steps).ExecutionStatus);

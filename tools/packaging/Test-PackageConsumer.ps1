@@ -59,32 +59,49 @@ $libraries = @(
     "Kaleido.Eventing",
     "Kaleido.Server",
     "Kaleido.DirectTargets",
+    "Kaleido.Grpc",
+    "Kaleido.Grpc.Client",
+    "Kaleido.Grpc.Server",
     "Kaleido.Http",
     "Kaleido.Http.Server",
     "Kaleido.Http.Client",
     "Kaleido.Process",
     "Kaleido.Process.Server",
     "Kaleido.Process.Client",
+    "Kaleido.Process.Grpc",
+    "Kaleido.Process.Grpc.Wire",
+    "Kaleido.Process.Grpc.Server",
+    "Kaleido.Process.Grpc.Client",
     "Kaleido.Process.Http",
     "Kaleido.Process.Http.Server",
     "Kaleido.Process.Http.Client",
     "Kaleido.Queryable",
     "Kaleido.Queryable.Json",
     "Kaleido.Queryable.Client",
+    "Kaleido.Queryable.Grpc",
+    "Kaleido.Queryable.Grpc.Wire",
+    "Kaleido.Queryable.Grpc.Server",
+    "Kaleido.Queryable.Grpc.Client",
     "Kaleido.Queryable.Http",
     "Kaleido.Queryable.Http.Server",
     "Kaleido.Queryable.Http.Client",
     "Kaleido.Registry",
     "Kaleido.Registry.Server",
     "Kaleido.Registry.Client",
+    "Kaleido.Registry.Grpc",
+    "Kaleido.Registry.Grpc.Server",
+    "Kaleido.Registry.Grpc.Client",
+    "Kaleido.Registry.Control.Grpc.Server",
     "Kaleido.Registry.Http",
     "Kaleido.Registry.Http.Server",
     "Kaleido.Registry.Control.Http.Server",
     "Kaleido.Registry.Http.Client",
     "Kaleido.Hosting",
     "Kaleido.Hosting.Http",
+    "Kaleido.Hosting.Grpc",
     "Kaleido.Clients",
     "Kaleido.Clients.Http",
+    "Kaleido.Clients.Grpc",
     "Kaleido.Mcp",
     "Kaleido.Observability.OpenTelemetry",
     "Kaleido.Provider",
@@ -191,6 +208,13 @@ foreach ($package in $packed) {
     foreach ($required in "lib/net10.0/$id.dll", "lib/net10.0/$id.xml") {
         if ($package.Entries -notcontains $required) { $failures.Add("$id has no $required") }
     }
+    $proto = switch ($id) {
+        'Kaleido.Process.Grpc' { 'proto/process.proto' }
+        'Kaleido.Queryable.Grpc' { 'proto/queryable.proto' }
+        'Kaleido.Registry.Grpc' { 'proto/registry.proto' }
+        default { $null }
+    }
+    if ($proto -and $package.Entries -notcontains $proto) { $failures.Add("$id has no $proto") }
 }
 
 $core = $packed | Where-Object Id -eq "Kaleido"
@@ -648,6 +672,175 @@ public sealed class StartHandler : IProcessStepHandler<StartStep>
 }
 "@ | Set-Content (Join-Path $directDir "Program.cs")
 
+    $grpcDir = Join-Path $work "Grpc"
+    New-Item -ItemType Directory -Path $grpcDir | Out-Null
+    @"
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Kaleido.Hosting.Grpc" Version="$version" />
+    <PackageReference Include="Kaleido.Clients.Grpc" Version="$version" />
+    <PackageReference Include="Kaleido.Provider.InMemory" Version="$version" />
+  </ItemGroup>
+</Project>
+"@ | Set-Content (Join-Path $grpcDir "Grpc.csproj")
+
+    @'
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Grpc.Net.Client;
+using Kaleido;
+using Kaleido.Clients.Grpc;
+using Kaleido.Grpc.Client;
+using Kaleido.Hosting.Grpc;
+using Kaleido.Process;
+using Kaleido.Process.Client;
+using Kaleido.Process.Execution;
+using Kaleido.Provider.InMemory;
+using Kaleido.Queryable;
+using Kaleido.Queryable.Client;
+using Kaleido.Queryable.Query;
+using Kaleido.Registry;
+using Kaleido.Server;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Options;
+
+var targetBuilder = WebApplication.CreateBuilder(args);
+targetBuilder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0,
+    listener => listener.Protocols = HttpProtocols.Http2));
+targetBuilder.Services.AddAuthentication("smoke").AddScheme<AuthenticationSchemeOptions, SmokeAuthentication>("smoke", _ => { });
+targetBuilder.Services.AddAuthorization(options => options.AddPolicy("registry-reader", policy =>
+    policy.RequireAuthenticatedUser().RequireRole("registry-reader").RequireClaim("client_id")));
+targetBuilder.Services.AddKaleido(targetBuilder.Configuration, new()
+{
+    ServiceName = "host",
+    ServiceVersion = "1",
+    Assemblies = [typeof(SmokeStep).Assembly],
+    TypeFilter = type => type == typeof(SmokeStep) || type == typeof(SmokeHandler) || type == typeof(SmokeSource),
+})
+    .AddGrpcHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated }, LocalReaderPolicy = "registry-reader" })
+    .AddInMemoryProviders();
+var target = targetBuilder.Build();
+target.UseAuthentication();
+target.UseAuthorization();
+target.MapKaleidoGrpc();
+await target.StartAsync();
+try
+{
+    var origin = new Uri(target.Urls.Single());
+    var consumerBuilder = WebApplication.CreateBuilder(args);
+    consumerBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Kaleido:Targets:0:ServiceName"] = "host",
+        ["Kaleido:Targets:0:ServiceVersion"] = "1",
+        ["Kaleido:Targets:0:BaseUrl"] = origin.AbsoluteUri,
+    });
+    consumerBuilder.Services.AddSingleton<IKaleidoGrpcCredentials>(new SmokeCredentials());
+    consumerBuilder.Services.AddKaleido(consumerBuilder.Configuration, new()
+    {
+        ServiceName = "consumer",
+        ServiceVersion = "1",
+        Assemblies = [typeof(SmokeStep).Assembly],
+        TypeFilter = _ => false,
+    }).AddGrpcClients(address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
+    {
+        HttpHandler = new AppReaderHandler(new SocketsHttpHandler { UseProxy = false }),
+    }), address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
+    {
+        HttpHandler = new SocketsHttpHandler { UseProxy = false },
+    }));
+    await using var consumer = consumerBuilder.Build();
+    await using var scope = consumer.Services.CreateAsyncScope();
+    var process = await scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>()
+        .GetClient("host", "1").ExecuteStepAsync(new SmokeStep(), processId: null,
+            idempotencyKey: "grpc-clean-consumer", cancellationToken: CancellationToken.None);
+    var query = await scope.ServiceProvider.GetRequiredService<IKaleidoQueryableClientFactory>()
+        .GetClient("host", "1").QuerySourceAsync<SmokeRecord>(nameof(SmokeSource), new QueryRequest(), CancellationToken.None);
+    if (process.Steps.Single().ExecutionStatus != StepExecutionStatus.Completed || query.Results.Single().Name != "one")
+    {
+        Console.Error.WriteLine("gRPC package-only Process/Queryable client did not execute its published capability");
+        return 1;
+    }
+
+    Console.WriteLine("gRPC consumer: pinned local Registry, Process and Queryable answered from packages without HTTP");
+    return 0;
+}
+finally
+{
+    await target.StopAsync();
+    await target.DisposeAsync();
+}
+
+[ProcessStep(DisplayName = "Start", Description = "Starts the gRPC package-smoke process.")]
+[KaleidoAuthorization(Roles = "reviewer")]
+public sealed record SmokeStep : IProcessStep;
+
+public sealed class SmokeHandler : IProcessStepHandler<SmokeStep>
+{
+    public Task<ProcessStepHandlerResult> ExecuteAsync(SmokeStep step, ProcessStepContext context,
+        CancellationToken cancellationToken) => Task.FromResult(ProcessStepHandlerResult.Success());
+}
+
+public sealed record SmokeRecord : IQueryContext
+{
+    public string Name { get; init; } = string.Empty;
+}
+
+[QuerySource(DisplayName = "Source", Description = "Reads from a gRPC package-only host.")]
+[KaleidoAuthorization(Roles = "reader")]
+public sealed class SmokeSource : IQuerySource<SmokeRecord>
+{
+    public IQueryable<SmokeRecord> CreateQuery(QueryExecutionContext context) =>
+        new[] { new SmokeRecord { Name = "one" } }.AsQueryable();
+}
+
+public sealed class SmokeCredentials : IKaleidoGrpcCredentials
+{
+    public ValueTask<string?> ServiceAuthorizationAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<string?>("Bearer caller");
+
+    public ValueTask<string?> CallerAuthorizationAsync(ClaimsPrincipal caller, string? inboundAuthorization,
+        CancellationToken cancellationToken) => ValueTask.FromResult(inboundAuthorization);
+}
+
+public sealed class AppReaderHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "reader");
+        return base.SendAsync(request, cancellationToken);
+    }
+}
+
+public sealed class SmokeAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger, UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var claims = Request.Headers.Authorization.ToString() switch
+        {
+            "Bearer reader" => new[] { new Claim("client_id", "reader"), new Claim(ClaimTypes.Role, "registry-reader") },
+            "Bearer caller" => new[] { new Claim("client_id", "consumer"), new Claim(ClaimTypes.Role, "reviewer"), new Claim(ClaimTypes.Role, "reader") },
+            _ => [],
+        };
+        if (claims.Length == 0)
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+    }
+}
+'@ | Set-Content (Join-Path $grpcDir "Program.cs")
+
     # --- 4. Analyzer isolation, from the restored assets ----------------------------------------------
     $restore = & dotnet restore $hostDir -nologo 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { $failures.Add("The host consumer does not restore:`n$restore") }
@@ -754,6 +947,31 @@ public sealed record BrokenStep : IProcessStep;
             $failures.Add("The direct consumer failed (exit code $($directRun.ExitCode)):`n$(Get-Content (Join-Path $work 'direct.out') -Raw)`n$(Get-Content (Join-Path $work 'direct.err') -Raw)")
         }
     }
+
+    $grpcBuild = & dotnet build $grpcDir -nologo 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        $failures.Add("The gRPC-only package consumer does not build:`n$grpcBuild")
+    }
+    else {
+        $grpcAssets = Get-Content (Join-Path $grpcDir "obj/project.assets.json") -Raw | ConvertFrom-Json
+        $httpPackages = @($grpcAssets.libraries.PSObject.Properties | Where-Object {
+            $_.Name -match '^Kaleido\.(Http|Process\.Http|Queryable\.Http|Registry\.Http|Registry\.Control\.Http|Hosting\.Http|Clients\.Http)[./]'
+        })
+        if ($httpPackages.Count -gt 0) { $failures.Add("The gRPC-only package consumer pulled HTTP adapters: $(($httpPackages | ForEach-Object Name) -join ', ')") }
+        if ($grpcAssets.libraries.PSObject.Properties.Name -like 'Kaleido.Registry.Control.Grpc.Server/*') {
+            $failures.Add("The direct gRPC-only package consumer pulled the optional central Registry authority")
+        }
+        $grpcRun = Start-Process dotnet -ArgumentList "run", "--project", "`"$grpcDir`"", "--no-build" -NoNewWindow -PassThru `
+            -RedirectStandardOutput (Join-Path $work "grpc.out") -RedirectStandardError (Join-Path $work "grpc.err")
+        $null = $grpcRun.Handle
+        if (-not $grpcRun.WaitForExit(120000)) {
+            $grpcRun.Kill()
+            $failures.Add("The gRPC-only package consumer did not stop within 120 s")
+        }
+        elseif ($grpcRun.ExitCode -ne 0) {
+            $failures.Add("The gRPC-only package consumer failed (exit code $($grpcRun.ExitCode)):`n$(Get-Content (Join-Path $work 'grpc.out') -Raw)`n$(Get-Content (Join-Path $work 'grpc.err') -Raw)")
+        }
+    }
 }
 finally {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -761,7 +979,7 @@ finally {
 
 Stop-IfFailed "the consumers"
 
-Write-Host "Packages $version`: the complete release set; contents, metadata and symbols complete; analyzers isolated; the Process consumer builds and gets KAL2001; the central/MCP host and independent no-central direct consumer start and answer."
+Write-Host "Packages $version`: complete release set and capability protos; contents, metadata, symbols and analyzer isolation pass; KAL2001 fails as expected; central/MCP, direct HTTP and gRPC-only package consumers start and answer without cross-protocol fallback."
 
 # The last native command was the violation build, which fails by design; a pwsh step in GitHub
 # Actions ends with that $LASTEXITCODE unless the script sets its own.

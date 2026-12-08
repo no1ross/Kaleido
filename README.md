@@ -193,6 +193,8 @@ app.Run();
 
 `AddKaleido()` installs only the shared baseline. `AddHttpHosting()` discovers Process/Queryable capabilities and registers Eventing, HTTP adapters and this service's caller-filtered local `GET /registry` in one call; `MapKaleido()` maps those routes after the host is built. The local Registry stays available whether or not the service later opts into central participation. `AddHttpClients()` defaults to direct known targets without central Registry participation; a purpose-built backend configures each target's `(ServiceName, ServiceVersion, BaseUrl origin)`, reads its local Registry with service credentials and invokes its published relative paths as the actual caller. `AddRegistryHttpParticipation()` is a **real, optional central client** still in the OSS packages: it uses the configured gateway `Kaleido:BaseUrl` and credentials to register/read centrally only when explicitly added. Neither local hosting nor outbound clients implicitly start a central authority. `ServiceVersion` is required for service identity and Process pinning.
 
+`AddGrpcHosting()` and `MapKaleidoGrpc()` install real service-local Process, Queryable and Registry protobuf RPCs without adding an HTTP adapter or selecting a store. A dual service calls `AddHttpHosting()` followed by `AddGrpcHosting()` and maps both on one ASP.NET host, sharing Registry V1 definitions, authorization and Process state. The host supplies an app-only local Registry reader policy and configures HTTP/2 or TLS/ALPN. `AddGrpcClients(appReaderChannelFactory, callerChannelFactory)` uses configured direct targets with separate service and caller credential paths; after explicit `AddRegistryGrpcParticipation()`, use the single caller-channel overload for central hydration. These clients use only the selected gRPC transport, with bounded same-protocol retries and no HTTP fallback. The three capability-owned `.proto` files ship in their respective gRPC packages for non-.NET clients; see [deployment](docs/guide/deployment.md).
+
 `Assemblies` is required even for client-only hosts. A missing or empty list fails at `AddKaleido()` with `missing_assembly`; there is no implicit calling-assembly scan.
 
 ### Expose registered services through an MCP host
@@ -288,23 +290,27 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | Package | Purpose |
 | --- | --- |
 | [`Kaleido`](src/Core/Kaleido) | Foundation: identity, metadata, correlation and builder |
-| [`Kaleido.Contracts`](src/Core/Kaleido.Contracts) | Dependency-free public Registry V1 data definitions; live publishers still use the earlier preview contract |
+| [`Kaleido.Contracts`](src/Core/Kaleido.Contracts) | Dependency-free public Registry V1 data definitions shared by local and central publishers |
 | [`Kaleido.Eventing`](src/Events/Kaleido.Eventing) | Generic event writer, redaction, outbox store and relay |
 | [`Kaleido.Process`](src/Capabilities/Process/Kaleido.Process) / [`Kaleido.Process.Http`](src/Capabilities/Process/Kaleido.Process.Http) | Local Process runtime/Registry projection; service-local HTTP wire/bindings |
+| [`Kaleido.Process.Grpc`](src/Capabilities/Process/Kaleido.Process.Grpc) / [`Server`](src/Capabilities/Process/Kaleido.Process.Grpc.Server) / [`Client`](src/Capabilities/Process/Kaleido.Process.Grpc.Client) | Capability-owned typed protobuf, gRPC execute/state RPCs, pinned outbound calls and distinct idempotency replay |
 | [`Kaleido.Queryable`](src/Capabilities/Queryable/Kaleido.Queryable) | Query source/view registration and execution |
 | [`Kaleido.Queryable.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Client) | Neutral outbound source/view client and service-version factory contracts |
 | [`Kaleido.Queryable.Http`](src/Capabilities/Queryable/Kaleido.Queryable.Http) | HTTP query request bodies, CLR-to-wire conversion and service-local query routes |
 | [`Kaleido.Queryable.Http.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Http.Client) | Outbound source/view queries using published Registry HTTP bindings |
 | [`Kaleido.Queryable.Http.Server`](src/Capabilities/Queryable/Kaleido.Queryable.Http.Server) | ASP.NET source/view query endpoints over the local Queryable catalog |
+| [`Kaleido.Queryable.Grpc`](src/Capabilities/Queryable/Kaleido.Queryable.Grpc) / [`Server`](src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server) / [`Client`](src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client) | Capability-owned protobuf and source/view RPCs over the neutral Queryable runtime |
 | [`Kaleido.Server`](src/Transports/Kaleido.Server) | Transport-neutral authorization mode and service defaults |
 | [`Kaleido.Http`](src/Transports/Http/Kaleido.Http) | Shared HTTP JSON, headers and errors; optional external router-prefix helper |
 | [`Kaleido.Http.Server`](src/Transports/Http/Kaleido.Http.Server) | Generic ASP.NET filters and caller handling |
 | [`Kaleido.Http.Client`](src/Transports/Http/Kaleido.Http.Client) | Shared outbound HTTP pipeline and caller-credential guard |
-| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) | Neutral `AddCapabilities()`; one-call local HTTP service or optional explicit central-authority hosting |
-| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) / [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http) | Neutral outbound contract bundle; HTTP Process/Queryable clients defaulting to direct known targets, with central participation opt-in |
+| [`Kaleido.Grpc`](src/Transports/Grpc/Kaleido.Grpc) / [`Client`](src/Transports/Grpc/Kaleido.Grpc.Client) / [`Server`](src/Transports/Grpc/Kaleido.Grpc.Server) | Shared bounded correlation, caller credential/channel/resilience boundary and ASP.NET gRPC authorization |
+| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) / [`Kaleido.Hosting.Grpc`](src/Composed/Hosts/Kaleido.Hosting.Grpc) | Neutral `AddCapabilities()` and explicit service-local HTTP/gRPC host composition |
+| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) / [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http) / [`Kaleido.Clients.Grpc`](src/Composed/Libraries/Kaleido.Clients.Grpc) | Neutral outbound contracts and separate HTTP/gRPC client bundles, with direct targets by default or explicit central participation |
 | [`Kaleido.Registry`](src/Capabilities/Registry/Kaleido.Registry) | Core-only Registry descriptions, bindings and read contracts |
 | [`Kaleido.Registry.Server`](src/Capabilities/Registry/Kaleido.Registry.Server) / [`Kaleido.Registry.Client`](src/Capabilities/Registry/Kaleido.Registry.Client) | Current central authority implementation (to be separated under #642) and the OSS opt-in participant client |
 | [`Kaleido.Registry.Http`](src/Capabilities/Registry/Kaleido.Registry.Http) / [`Server`](src/Capabilities/Registry/Kaleido.Registry.Http.Server) / [`Client`](src/Capabilities/Registry/Kaleido.Registry.Http.Client) | Fixed HTTP URLs, listener and participant adapter |
+| [`Kaleido.Registry.Grpc`](src/Capabilities/Registry/Kaleido.Registry.Grpc) / [`local`](src/Capabilities/Registry/Kaleido.Registry.Grpc.Server) / [`control`](src/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server) / [`client`](src/Capabilities/Registry/Kaleido.Registry.Grpc.Client) | Typed V1 protobuf, app-reader-only and caller-filtered local discovery, central authority and explicit direct/central clients |
 | [`Kaleido.Mcp`](src/Mcp/Mcp) | Caller-visible registry-derived MCP tools and guided continuation |
 | [`Kaleido.Provider`](src/Providers/Kaleido.Provider) | Dependency bundle for Process, Process.Server and Eventing store contracts (no provider selection) |
 | [`Kaleido.Provider.InMemory`](src/Providers/Kaleido.Provider.InMemory) | Explicit singleton in-memory state, admission and outbox implementations for tests/development |
@@ -312,7 +318,7 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | [`Kaleido.Observability.OpenTelemetry`](src/Observability/Observability.OpenTelemetry) | Opt-in telemetry export |
 | [`Kaleido.Analyzers`](tools/analyzers/Kaleido.Analyzers) | Consumer compile-time checks (`KAL2xxx`), included by `Kaleido` |
 
-gRPC is not implemented or included in the current project and package set; its projects can be added under their eventual owners when the transport is designed.
+HTTP and gRPC packages are independent, with transport-neutral capability contracts. The `Kaleido.Grpc` family provides real protobuf RPCs and independent Python interoperability over a TLS/ALPN dual host; it does not supply a managed router or require one for direct targets.
 
 ### Prerequisites
 

@@ -37,11 +37,11 @@ $failures = [System.Collections.Generic.List[string]]::new()
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "kaleido-package-gate-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 
-$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.DirectTargets", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
-    "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Http", "Kaleido.Process.Http.Server", "Kaleido.Process.Http.Client",
-    "Kaleido.Queryable", "Kaleido.Queryable.Json", "Kaleido.Queryable.Client", "Kaleido.Queryable.Http", "Kaleido.Queryable.Http.Server", "Kaleido.Queryable.Http.Client",
-    "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Http", "Kaleido.Registry.Http.Server", "Kaleido.Registry.Control.Http.Server", "Kaleido.Registry.Http.Client",
-    "Kaleido.Hosting", "Kaleido.Hosting.Http", "Kaleido.Clients", "Kaleido.Clients.Http", "Kaleido.Mcp", "Kaleido.Observability.OpenTelemetry", "Kaleido.Provider", "Kaleido.Provider.InMemory", "Kaleido.Provider.SQLite"
+$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.DirectTargets", "Kaleido.Grpc", "Kaleido.Grpc.Client", "Kaleido.Grpc.Server", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
+    "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Grpc", "Kaleido.Process.Grpc.Wire", "Kaleido.Process.Grpc.Server", "Kaleido.Process.Grpc.Client", "Kaleido.Process.Http", "Kaleido.Process.Http.Server", "Kaleido.Process.Http.Client",
+    "Kaleido.Queryable", "Kaleido.Queryable.Json", "Kaleido.Queryable.Client", "Kaleido.Queryable.Grpc", "Kaleido.Queryable.Grpc.Wire", "Kaleido.Queryable.Grpc.Server", "Kaleido.Queryable.Grpc.Client", "Kaleido.Queryable.Http", "Kaleido.Queryable.Http.Server", "Kaleido.Queryable.Http.Client",
+    "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Grpc", "Kaleido.Registry.Grpc.Server", "Kaleido.Registry.Grpc.Client", "Kaleido.Registry.Control.Grpc.Server", "Kaleido.Registry.Http", "Kaleido.Registry.Http.Server", "Kaleido.Registry.Control.Http.Server", "Kaleido.Registry.Http.Client",
+    "Kaleido.Hosting", "Kaleido.Hosting.Http", "Kaleido.Hosting.Grpc", "Kaleido.Clients", "Kaleido.Clients.Http", "Kaleido.Clients.Grpc", "Kaleido.Mcp", "Kaleido.Observability.OpenTelemetry", "Kaleido.Provider", "Kaleido.Provider.InMemory", "Kaleido.Provider.SQLite"
 $version = [regex]::Match((Get-ChildItem $feed -Filter "Kaleido.Http.*.nupkg" | Where-Object Name -match '^Kaleido\.Http\.\d' | Select-Object -First 1).Name, '^Kaleido\.Http\.(.+)\.nupkg$').Groups[1].Value
 
 function Invoke-Gate([string] $packages) {
@@ -120,6 +120,13 @@ try {
         Set-NuspecText $zip '<group targetFramework="net10.0" />' '<group targetFramework="net10.0"><dependency id="System.Text.Json" version="10.0.15" /></group>'
     }
     Assert-Fails "a Contracts package dependency" $broken "Kaleido.Contracts must have zero consumer dependencies"
+
+    $broken = New-Feed "missing-process-proto"
+    Edit-Package (Join-Path $broken "Kaleido.Process.Grpc.$version.nupkg") {
+        param($zip)
+        @($zip.Entries | Where-Object FullName -eq 'proto/process.proto') | ForEach-Object { $_.Delete() }
+    }
+    Assert-Fails "a gRPC package without its proto" $broken "Kaleido.Process.Grpc has no proto/process.proto"
 
     # Empty symbols: the PDB removed from a symbols package.
     $broken = New-Feed "empty-symbols"

@@ -37,13 +37,7 @@ internal sealed class KaleidoLocalRegistryGrpcTargetResolver(
         {
             if (entry.Reader is null)
             {
-                var channel = channels.Create(origin);
-                if (channel is null)
-                {
-                    throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
-                        "The host's gRPC channel factory returned no channel for its approved direct target.");
-                }
-
+                var channel = KaleidoGrpcChannelPool.Verify(channels.Create(origin), origin);
                 entry.Channel = channel;
                 entry.Reader = new KaleidoLocalRegistryGrpcClient(channel,
                     new ServiceReference { Name = configured.ServiceName, Version = configured.ServiceVersion }, origin, resilience);

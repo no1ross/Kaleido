@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
 using Kaleido.Grpc.Server.Authorization;
 using Kaleido.Registry;
@@ -8,8 +9,9 @@ namespace Kaleido.Process.Grpc.Server.UnitTests;
 public sealed class ProcessGrpcAccessTests : SutFixture
 {
     private readonly Mock<IKaleidoGrpcAuthorizer> authorization = new();
+    private readonly Mock<IProcessV1Definitions> definitions = new();
 
-    private ProcessGrpcAccess CreateSut() => new(Mock.Of<IProcessV1Definitions>(),
+    private ProcessGrpcAccess CreateSut() => new(definitions.Object,
         new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
         new KaleidoProcessGrpcOptions(), authorization.Object);
 
@@ -30,6 +32,49 @@ public sealed class ProcessGrpcAccessTests : SutFixture
             .ForCallerAsync(result, caller, TestContext.Current.CancellationToken));
 
         Assert.Equal(FrameworkErrorCodes.MissingRegistration, failure.Code);
+    }
+
+    [Fact]
+    public async Task AuthorizeStepsAsync_RequiresHostAccessEvenWhenNoStepsAreSubmitted()
+    {
+        var caller = new ClaimsPrincipal();
+        authorization.Setup(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, caller, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var failure = await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut()
+            .AuthorizeStepsAsync([], caller, TestContext.Current.CancellationToken));
+
+        Assert.False(failure.CallerIsAuthenticated);
+        authorization.Verify(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, caller,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ForCallerAsync_HidesInaccessibleRequiredAndAvailableSteps()
+    {
+        definitions.Setup(x => x.Find("private")).Returns(new StepDefinition
+        {
+            Id = "private",
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+        });
+        authorization.SetupGet(x => x.IsEnforced).Returns(true);
+        authorization.Setup(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, It.IsAny<ClaimsPrincipal>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var sut = CreateSut();
+        var snapshot = new ProcessStateSnapshot
+        {
+            ProcessId = Guid.NewGuid(),
+            ServiceName = "clinic",
+            RequiredStep = "private",
+            AvailableSteps = ["private"],
+        };
+
+        var visible = await sut.ForCallerAsync(snapshot, new ClaimsPrincipal(), TestContext.Current.CancellationToken);
+
+        Assert.Null(visible.RequiredStep);
+        Assert.Empty(visible.AvailableSteps);
+        Assert.Equal(ProcessorErrorCodes.NotPermitted, visible.Notice?.Code);
     }
 
     [Fact]

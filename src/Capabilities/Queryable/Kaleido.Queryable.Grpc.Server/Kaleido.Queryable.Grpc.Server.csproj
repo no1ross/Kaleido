@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Queryable source and view gRPC server over neutral V1 declarations and runtime.</Description>
 	</PropertyGroup>
 	<ItemGroup>

@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Shared ASP.NET Core authorization for gRPC capability servers.</Description>
 	</PropertyGroup>
 	<ItemGroup>

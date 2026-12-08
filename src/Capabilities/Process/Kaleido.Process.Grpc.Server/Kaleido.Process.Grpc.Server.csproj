@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Process gRPC execute/state server with protocol-specific idempotency replay over neutral Process stores.</Description>
 	</PropertyGroup>
 	<ItemGroup>

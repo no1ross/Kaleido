@@ -57,6 +57,61 @@ public sealed class ProcessV1ProtoMapperTests : SutFixture
     }
 
     [Fact]
+    public void ProcessResult_PreservesPinnedHandoffTargetAndNotice()
+    {
+        var source = new ProcessResult
+        {
+            ProcessId = Guid.NewGuid(),
+            ServiceVersion = "1",
+            State = ProcessExecutionState.HandOff,
+            TargetProcessorName = "radiology",
+            TargetProcessorVersion = "2",
+            Notice = new KaleidoNotice(ProcessorErrorCodes.NotPermitted, "Continuation requires a different caller."),
+        };
+        var mapper = CreateSut();
+
+        var wire = mapper.ToWire(source);
+        var restored = mapper.FromWire(W.ProcessResultV1.Parser.ParseFrom(wire.ToByteArray()));
+
+        Assert.Equal("radiology", wire.TargetProcessorName);
+        Assert.Equal("2", wire.TargetProcessorVersion);
+        Assert.Equal(source.Notice, restored.Notice);
+        Assert.Equal(source.TargetProcessorName, restored.TargetProcessorName);
+        Assert.Equal(source.TargetProcessorVersion, restored.TargetProcessorVersion);
+    }
+
+    [Fact]
+    public void ProcessStateSnapshot_PreservesPendingInformationAndCallerVisibilityNotice()
+    {
+        var source = new ProcessStateSnapshot
+        {
+            ProcessId = Guid.NewGuid(),
+            ServiceName = "clinic",
+            ServiceVersion = "1",
+            State = ProcessExecutionState.AwaitingInformation,
+            CreatedUtc = DateTimeOffset.UnixEpoch,
+            UpdatedUtc = DateTimeOffset.UnixEpoch,
+            RequiredStep = "AnswerQuestions",
+            RequiredInformationRequest = new InformationRequest
+            {
+                InformationRequestId = "questions",
+                ExchangeId = "exchange-1",
+                Items = [new InformationItem { Id = "answer", Text = "What happened?", Type = InformationItemType.Text }],
+            },
+            Notice = new KaleidoNotice(ProcessorErrorCodes.NotPermitted, "A hidden step was removed from the available list."),
+        };
+        var mapper = CreateSut();
+
+        var wire = mapper.ToWire(source);
+        var restored = mapper.FromWire(W.ProcessStateSnapshotV1.Parser.ParseFrom(wire.ToByteArray()));
+
+        Assert.Equal("1", wire.ServiceVersion);
+        Assert.Equal("AnswerQuestions", wire.RequiredStep);
+        Assert.Equal("questions", restored.RequiredInformationRequest?.InformationRequestId);
+        Assert.Equal(source.Notice, restored.Notice);
+    }
+
+    [Fact]
     public void ProcessStateSnapshot_PreservesPinnedHandoffAndCallerTimes()
     {
         var identity = new KaleidoCaller { Name = "Alice", Id = "user-1" };

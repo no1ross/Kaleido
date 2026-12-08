@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Versioned Registry protobuf model conversion shared by gRPC client and server adapters.</Description>
 	</PropertyGroup>
 	<ItemGroup>
@@ -14,6 +13,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Protobuf Include="Protos\registry.proto" GrpcServices="Both" Access="Internal" />
+		<None Update="Protos\registry.proto" Pack="true" PackagePath="proto/registry.proto" />
 	</ItemGroup>
 	<ItemGroup>
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.IntegrationTests" />

@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Process gRPC operation bindings over the neutral Process runtime.</Description>
 	</PropertyGroup>
 	<ItemGroup>
@@ -8,6 +7,9 @@
 		<ProjectReference Include="..\Kaleido.Process\Kaleido.Process.csproj" />
 		<ProjectReference Include="..\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
 		<ProjectReference Include="..\..\Registry\Kaleido.Registry\Kaleido.Registry.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<None Update="Protos\process.proto" Pack="true" PackagePath="proto/process.proto" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido" />

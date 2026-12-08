@@ -12,6 +12,10 @@ public sealed class KaleidoGrpcChannelPoolTests : SutFixture
     {
         var first = new Uri("https://first.example:443/");
         var second = new Uri("https://second.example:443/");
+        using var sample = GrpcChannel.ForAddress(first);
+        using var nondefault = GrpcChannel.ForAddress(new Uri("https://first.example:54321/"));
+        Assert.Equal(first.Authority, sample.Target);
+        Assert.Equal("first.example:54321", nondefault.Target);
         var calls = 0;
         using var pool = CreateSut(origin =>
         {
@@ -44,6 +48,21 @@ public sealed class KaleidoGrpcChannelPoolTests : SutFixture
         await Assert.ThrowsAsync<ObjectDisposedException>(() => secondChannel.ConnectAsync());
         var failure = Assert.Throws<KaleidoConfigurationException>(() => pool.ForOrigin(first));
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("https://other.example/")]
+    [InlineData("https://trusted.example:5443/")]
+    public async Task ForOrigin_RejectsAndDisposesAChannelForTheWrongHostOrPort(string target)
+    {
+        var origin = new Uri("https://trusted.example:443/");
+        using var wrong = GrpcChannel.ForAddress(target);
+        using var pool = CreateSut(_ => wrong);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => pool.ForOrigin(origin));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => wrong.ConnectAsync());
     }
 
     [Fact]

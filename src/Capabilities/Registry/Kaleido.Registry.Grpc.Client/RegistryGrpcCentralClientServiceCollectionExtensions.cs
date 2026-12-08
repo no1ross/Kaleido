@@ -39,7 +39,7 @@ public static class RegistryGrpcCentralClientServiceCollectionExtensions
         builder.Services.TryAddSingleton(new RegistryGrpcGatewayOrigin(origin));
         builder.Services.TryAddSingleton(new RegistryGrpcClientTransportMarker());
         builder.Services.AddKeyedSingleton<GrpcChannel>(RegistryGrpcClientNames.ChannelKey,
-            (services, key) => createChannel(origin));
+            (services, key) => KaleidoGrpcChannelPool.Verify(createChannel(origin), origin));
         builder.Services.TryAddScoped<IKaleidoRegistryClient, KaleidoGrpcRegistryClient>();
         return builder;
     }

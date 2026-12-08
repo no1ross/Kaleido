@@ -79,6 +79,30 @@ public sealed class KaleidoGrpcCorrelationTests : SutFixture
     }
 
     [Fact]
+    public void Read_RejectsMetadataForADifferentValidatedProcess()
+    {
+        var metadata = new Metadata { { KaleidoGrpcMetadataNames.ProcessId, Guid.NewGuid().ToString("D") } };
+
+        var failure = Assert.Throws<KaleidoValidationException>(() => CreateSut().Read(metadata,
+            new ClaimsPrincipal(), "generated", trustIdentity: false, explicitProcessId: Guid.NewGuid()));
+
+        Assert.Equal(GrpcCorrelationErrorCodes.InvalidMetadata, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("gateway", "gateway")]
+    [InlineData("{not-json", "{not-json")]
+    public void Read_DerivesAnAuthenticatedActorEvenWhenTheActorClaimIsNotJson(string claim, string expected)
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("act", claim)], "test"));
+        active.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+
+        var context = CreateSut().Read([], principal, "generated", trustIdentity: true);
+
+        Assert.Equal(expected, context.CallerActor);
+    }
+
+    [Fact]
     public void Read_RejectsConflictingProcessMetadataWithoutEchoingRawValues()
     {
         var headers = new Metadata { { KaleidoGrpcMetadataNames.ProcessId, "private-invalid" } };

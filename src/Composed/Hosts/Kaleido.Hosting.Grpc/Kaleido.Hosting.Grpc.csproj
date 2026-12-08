@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Explicit gRPC-only composition for service-local Process, Queryable and caller-filtered Registry endpoints.</Description>
 	</PropertyGroup>
 	<ItemGroup>

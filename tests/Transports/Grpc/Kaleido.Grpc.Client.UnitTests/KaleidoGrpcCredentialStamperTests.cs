@@ -22,6 +22,20 @@ public sealed class KaleidoGrpcCredentialStamperTests : SutFixture
         credentials.Verify(x => x.CallerAuthorizationAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("Bearer value\rforged")]
+    [InlineData("Bearer value\nforged")]
+    public async Task ServiceOwn_RejectsNewlinesInAuthorizationWithoutEchoingTheCredential(string credential)
+    {
+        credentials.Setup(x => x.ServiceAuthorizationAsync(It.IsAny<CancellationToken>())).ReturnsAsync(credential);
+
+        var failure = await Assert.ThrowsAsync<KaleidoConfigurationException>(async () =>
+            await CreateSut().ServiceAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+        Assert.DoesNotContain("forged", failure.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AnonymousCaller_IsNeverUpgradedToTheServiceCredential()
     {

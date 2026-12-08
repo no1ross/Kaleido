@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Explicit Process gRPC client for pinned execution and state operations.</Description>
 	</PropertyGroup>
 	<ItemGroup>

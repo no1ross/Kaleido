@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
 		<Description>Explicit gRPC Registry resolver and outbound Process/Queryable client composition without protocol fallback.</Description>
 	</PropertyGroup>
 	<ItemGroup>
