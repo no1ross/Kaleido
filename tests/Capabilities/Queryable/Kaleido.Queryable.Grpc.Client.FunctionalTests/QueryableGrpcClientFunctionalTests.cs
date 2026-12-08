@@ -20,6 +20,7 @@ public sealed class QueryableGrpcClientFunctionalTests
         await publisher.StartAsync(TestContext.Current.CancellationToken);
         var reader = TestJwtAuthentication.Bearer(TestTokenIssuer.App("registry-reader", ["registry-reader"]));
         var queryToken = TestJwtAuthentication.Bearer(TestTokenIssuer.App("consumer", ["reader", "viewer"])).ToString();
+        var channelsCreated = 0;
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -39,10 +40,14 @@ public sealed class QueryableGrpcClientFunctionalTests
             {
                 HttpHandler = new AuthorizationHandler(reader, publisher.GetTestServer().CreateHandler()),
             }))
-            .AddQueryableGrpcClients(origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+            .AddQueryableGrpcClients(origin =>
             {
-                HttpHandler = publisher.GetTestServer().CreateHandler(),
-            }));
+                Interlocked.Increment(ref channelsCreated);
+                return GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+                {
+                    HttpHandler = publisher.GetTestServer().CreateHandler(),
+                });
+            });
         await using var consumer = builder.Build();
         using var scope = consumer.Services.CreateScope();
         var client = scope.ServiceProvider.GetRequiredService<IKaleidoQueryableClientFactory>().GetClient("clinic", "1");
@@ -59,6 +64,7 @@ public sealed class QueryableGrpcClientFunctionalTests
                 new QueryBody(Page: new QueryPage(Size: 1, Offset: 1))), TestContext.Current.CancellationToken);
         Assert.Equal(2, view.TotalCount);
         Assert.Equal("two", Assert.Single(view.Results).Name);
+        Assert.Equal(1, channelsCreated);
     }
 
     private static WebApplication BuildPublisher()

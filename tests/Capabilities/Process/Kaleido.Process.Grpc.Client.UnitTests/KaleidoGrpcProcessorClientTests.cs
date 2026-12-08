@@ -10,10 +10,11 @@ public sealed class KaleidoGrpcProcessorClientTests : SutFixture
 {
     private readonly Mock<IKaleidoRegistryTargetResolver> targets = new();
     private readonly Mock<IKaleidoGrpcCredentialStamper> credentials = new();
+    private readonly Mock<IKaleidoGrpcChannelPool> pool = new();
+    private readonly Mock<IKaleidoGrpcResilience> resilience = new();
 
     private KaleidoGrpcProcessorClient CreateSut() => new("clinic", "1", targets.Object,
-        new ProcessGrpcChannelFactory(_ => throw new InvalidOperationException("No channel should be opened."), Gateway: null),
-        credentials.Object, Mock.Of<IProcessV1ProtoMapper>(), Mock.Of<IKaleidoCorrelationContextAccessor>(),
+        new ProcessGrpcChannelFactory(Gateway: null), pool.Object, resilience.Object, credentials.Object, Mock.Of<IProcessV1ProtoMapper>(), Mock.Of<IKaleidoCorrelationContextAccessor>(),
         Mock.Of<IKaleidoGrpcCorrelation>(), new KaleidoServiceOptions { ServiceName = "consumer", ServiceVersion = "1" });
 
     [Fact]
@@ -51,6 +52,8 @@ public sealed class KaleidoGrpcProcessorClientTests : SutFixture
 
         Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
         credentials.VerifyNoOtherCalls();
+        pool.VerifyNoOtherCalls();
+        resilience.VerifyNoOtherCalls();
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.DirectTargets;
 using Kaleido.Exceptions;
+using Kaleido.Grpc.Client;
 using Kaleido.Registry.Client;
 
 namespace Kaleido.Registry.Grpc.Client;
@@ -10,6 +11,7 @@ internal sealed class KaleidoLocalRegistryGrpcTargetResolver(
     IKaleidoTransportSelector selector,
     RegistryGrpcChannelFactory channels,
     KaleidoGrpcTargetCache cache,
+    IKaleidoGrpcResilience resilience,
     TimeProvider time) : IKaleidoRegistryTargetResolver
 {
     private static readonly TimeSpan RefreshAfter = TimeSpan.FromSeconds(30);
@@ -44,7 +46,7 @@ internal sealed class KaleidoLocalRegistryGrpcTargetResolver(
 
                 entry.Channel = channel;
                 entry.Reader = new KaleidoLocalRegistryGrpcClient(channel,
-                    new ServiceReference { Name = configured.ServiceName, Version = configured.ServiceVersion });
+                    new ServiceReference { Name = configured.ServiceName, Version = configured.ServiceVersion }, origin, resilience);
             }
 
             if (entry.Document is null || time.GetUtcNow() - entry.CheckedAt >= RefreshAfter)

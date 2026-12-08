@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Kaleido.Process.Grpc.Client.FunctionalTests;
 
@@ -26,6 +27,7 @@ public sealed class ProcessGrpcClientFunctionalTests
         await publisher.StartAsync(TestContext.Current.CancellationToken);
         var reader = TestJwtAuthentication.Bearer(TestTokenIssuer.App("registry-reader", ["registry-reader"]));
         var token = TestJwtAuthentication.Bearer(TestTokenIssuer.App("consumer", ["reviewer"])).ToString();
+        var channelsCreated = 0;
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -50,10 +52,14 @@ public sealed class ProcessGrpcClientFunctionalTests
             .AddGrpcClients(origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions
             {
                 HttpHandler = new AuthorizationHandler(reader, publisher.GetTestServer().CreateHandler()),
-            }), origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+            }), origin =>
             {
-                HttpHandler = publisher.GetTestServer().CreateHandler(),
-            }));
+                Interlocked.Increment(ref channelsCreated);
+                return GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+                {
+                    HttpHandler = publisher.GetTestServer().CreateHandler(),
+                });
+            });
         await using var consumer = builder.Build();
         using var scope = consumer.Services.CreateScope();
         var client = scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>().GetClient("clinic", "1");
@@ -82,6 +88,54 @@ public sealed class ProcessGrpcClientFunctionalTests
         Assert.Equal(StatusCode.FailedPrecondition, rejected.StatusCode);
         Assert.Equal(0, publisher.Services.GetRequiredService<HttpTrap>().Calls);
         Assert.Equal(1, publisher.Services.GetRequiredService<ReviewCounter>().Calls);
+        Assert.Equal(1, channelsCreated);
+    }
+
+    [Fact]
+    public async Task KeyedGrpcWrite_LostReplyRetriesTheSameCallWithoutUsingTheAvailableHttpRoute()
+    {
+        await using var publisher = BuildPublisher();
+        await publisher.StartAsync(TestContext.Current.CancellationToken);
+        var reader = TestJwtAuthentication.Bearer(TestTokenIssuer.App("registry-reader", ["registry-reader"]));
+        var credential = TestJwtAuthentication.Bearer(TestTokenIssuer.App("consumer", ["reviewer"])).ToString();
+        var time = new RetryClock(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
+        var handler = new LostResponseOnceHandler(publisher.GetTestServer().CreateHandler());
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kaleido:Targets:0:ServiceName"] = "clinic",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "http://localhost/",
+        });
+        builder.Services.AddSingleton<TimeProvider>(time);
+        builder.Services.AddSingleton<IKaleidoGrpcCredentials>(new ServiceCredentials(credential));
+        builder.Services.AddSingleton<IKaleidoCorrelationContextAccessor>(new FixedCorrelationContext(
+            new KaleidoCorrelationContext { RequestId = "retry-request" }));
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "consumer",
+            ServiceVersion = "1",
+            Assemblies = [typeof(ProcessGrpcClientFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        })
+            .AddGrpcClients(origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+            {
+                HttpHandler = new AuthorizationHandler(reader, publisher.GetTestServer().CreateHandler()),
+            }), origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions { HttpHandler = handler }));
+        await using var consumer = builder.Build();
+        using var scope = consumer.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>().GetClient("clinic", "1");
+        var pending = client.ExecuteStepAsync(new ReviewOrderStep("one"), processId: null,
+            idempotencyKey: Guid.NewGuid().ToString("N"), cancellationToken: TestContext.Current.CancellationToken);
+        await handler.FirstResponseLost.WaitAsync(TestContext.Current.CancellationToken);
+        await time.RetryScheduled.WaitAsync(TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromSeconds(2));
+        var result = await pending;
+        Assert.Equal(StepExecutionStatus.Completed, Assert.Single(result.Steps).ExecutionStatus);
+        Assert.Equal(2, handler.Attempts);
+        Assert.Equal(["retry-request", "retry-request"], handler.RequestIds);
+        Assert.Equal(1, publisher.Services.GetRequiredService<ReviewCounter>().Calls);
+        Assert.Equal(0, publisher.Services.GetRequiredService<HttpTrap>().Calls);
     }
 
     [Fact]
@@ -292,6 +346,51 @@ public sealed class ProcessGrpcClientFunctionalTests
         public int Calls { get; private set; }
 
         public void Hit() => Calls++;
+    }
+
+    private sealed class RetryClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private readonly TaskCompletionSource _scheduled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task RetryScheduled => _scheduled.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            if (period == Timeout.InfiniteTimeSpan && dueTime > TimeSpan.Zero && dueTime < TimeSpan.FromSeconds(3))
+            {
+                _scheduled.TrySetResult();
+            }
+
+            return timer;
+        }
+    }
+
+    private sealed class LostResponseOnceHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private readonly TaskCompletionSource _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task FirstResponseLost => _lost.Task;
+
+        public int Attempts { get; private set; }
+
+        public List<string> RequestIds { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Attempts++;
+            RequestIds.Add(Assert.Single(request.Headers.GetValues(KaleidoGrpcMetadataNames.RequestId)));
+            var response = await base.SendAsync(request, cancellationToken);
+            if (Attempts == 1)
+            {
+                await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                response.Dispose();
+                _lost.TrySetResult();
+                throw new HttpRequestException("The first gRPC reply was lost after Process committed its state.");
+            }
+
+            return response;
+        }
     }
 
     private sealed class GatewayCapture

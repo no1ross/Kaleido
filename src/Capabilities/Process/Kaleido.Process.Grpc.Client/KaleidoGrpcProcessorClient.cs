@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
-using Grpc.Net.Client;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Grpc;
 using Kaleido.Grpc.Client;
@@ -16,6 +15,8 @@ internal sealed class KaleidoGrpcProcessorClient(
     string? serviceVersion,
     IKaleidoRegistryTargetResolver targets,
     ProcessGrpcChannelFactory channels,
+    IKaleidoGrpcChannelPool pool,
+    IKaleidoGrpcResilience resilience,
     IKaleidoGrpcCredentialStamper credentials,
     IProcessV1ProtoMapper mapper,
     IKaleidoCorrelationContextAccessor correlation,
@@ -32,11 +33,14 @@ internal sealed class KaleidoGrpcProcessorClient(
         var (published, target) = await ProcessorAsync(cancellationToken);
         RequireBinding(published.Bindings, "state", StateMethod);
         var headers = await HeadersAsync(target, processId, cancellationToken);
-        using var channel = Channel(target);
+        var origin = Origin(target);
+        var channel = pool.ForOrigin(origin);
         try
         {
-            var reply = await new ProtoProcess.KaleidoProcessClient(channel).GetStateAsync(
-                new ProcessStateRequestV1 { ProcessId = processId.ToString("D") }, headers, cancellationToken: cancellationToken);
+            var reply = await resilience.ExecuteAsync(token => new ProtoProcess.KaleidoProcessClient(channel)
+                .GetStateAsync(new ProcessStateRequestV1 { ProcessId = processId.ToString("D") }, headers,
+                    cancellationToken: token).ResponseAsync, target.Service.Service.Name, target.Service.Service.Version,
+                origin, keyedWrite: false, inProgressCode: null, cancellationToken);
             var snapshot = reply.Snapshot is { } wire ? mapper.FromWire(wire)
                 : throw new KaleidoFrameworkException(FrameworkErrorCodes.TypeMismatch, "The remote Process gRPC state response was empty.");
             RequireVersion(snapshot.ServiceVersion, target.Service.Service.Version);
@@ -94,11 +98,14 @@ internal sealed class KaleidoGrpcProcessorClient(
         }
 
         var headers = await HeadersAsync(target, request.ProcessId, cancellationToken);
-        using var channel = Channel(target);
+        var origin = Origin(target);
+        var channel = pool.ForOrigin(origin);
         try
         {
-            var reply = await new ProtoProcess.KaleidoProcessClient(channel).ExecuteAsync(wire, headers,
-                cancellationToken: cancellationToken);
+            var reply = await resilience.ExecuteAsync(token => new ProtoProcess.KaleidoProcessClient(channel)
+                .ExecuteAsync(wire, headers, cancellationToken: token).ResponseAsync,
+                target.Service.Service.Name, target.Service.Service.Version, origin,
+                keyedWrite: true, inProgressCode: ProcessorErrorCodes.IdempotencyInProgress, cancellationToken);
             var result = reply.Result is { } response ? mapper.FromWire(response)
                 : throw new KaleidoFrameworkException(FrameworkErrorCodes.TypeMismatch, "The remote Process gRPC result was empty.");
             RequireVersion(result.ServiceVersion, target.Service.Service.Version);
@@ -187,12 +194,8 @@ internal sealed class KaleidoGrpcProcessorClient(
         return headers;
     }
 
-    private GrpcChannel Channel(KaleidoRegistryTarget target)
-    {
-        var origin = target.Origin ?? channels.Gateway ?? throw Missing("configured gateway", serviceName);
-        return channels.Create(origin) ?? throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
-            "The Process gRPC channel factory returned no channel for the approved origin.");
-    }
+    private Uri Origin(KaleidoRegistryTarget target) =>
+        target.Origin ?? channels.Gateway ?? throw Missing("configured gateway", serviceName);
 
     private static void RequireVersion(string? actual, string expected)
     {

@@ -1,6 +1,7 @@
 using Grpc.Net.Client;
 using Kaleido.DirectTargets;
 using Kaleido.Exceptions;
+using Kaleido.Grpc.Client;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Registry.Grpc.Client.UnitTests;
@@ -26,6 +27,7 @@ public sealed class RegistryGrpcClientServiceCollectionExtensionsTests : SutFixt
         var targets = Assert.IsType<KaleidoDirectTargets>(Assert.Single(services, entry => entry.ServiceType == typeof(KaleidoDirectTargets)).ImplementationInstance);
         Assert.Equal("1", targets.Find("clinic", "1")?.ServiceVersion);
         Assert.Single(services, entry => entry.ServiceType.Name == "IKaleidoRegistryTargetResolver");
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoGrpcResilience));
         var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddLocalRegistryGrpcClient(channel));
         Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
     }

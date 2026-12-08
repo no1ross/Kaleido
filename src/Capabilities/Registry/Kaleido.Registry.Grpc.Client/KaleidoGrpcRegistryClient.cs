@@ -12,7 +12,9 @@ namespace Kaleido.Registry.Grpc.Client;
 
 internal sealed class KaleidoGrpcRegistryClient(
     [FromKeyedServices(RegistryGrpcClientNames.ChannelKey)] GrpcChannel channel,
-    IKaleidoGrpcCredentialStamper credentials) : IKaleidoRegistryClient
+    IKaleidoGrpcCredentialStamper credentials,
+    IKaleidoGrpcResilience resilience,
+    RegistryGrpcGatewayOrigin gateway) : IKaleidoRegistryClient
 {
     private readonly ProtoRegistry.KaleidoControlRegistryClient _client = new(channel);
     private readonly RegistryV1ProtoMapper _mapper = new();
@@ -27,8 +29,8 @@ internal sealed class KaleidoGrpcRegistryClient(
     {
         var request = ReadRequest(etag);
         var headers = await credentials.ServiceAsync(cancellationToken);
-        var answer = await CallAsync(() => _client.GetAvailabilityAsync(request, headers,
-            cancellationToken: cancellationToken).ResponseAsync, cancellationToken);
+        var answer = await ReadAsync(token => _client.GetAvailabilityAsync(request, headers,
+            cancellationToken: token).ResponseAsync, cancellationToken);
 
         if (answer.NotModified)
         {
@@ -94,9 +96,9 @@ internal sealed class KaleidoGrpcRegistryClient(
     {
         var request = ReadRequest(etag);
         var headers = forCaller ? await credentials.ForCallerAsync(cancellationToken) : await credentials.ServiceAsync(cancellationToken);
-        var answer = await CallAsync(() => forCaller
-            ? _client.GetRegistryAsync(request, headers, cancellationToken: cancellationToken).ResponseAsync
-            : _client.GetCapabilitiesAsync(request, headers, cancellationToken: cancellationToken).ResponseAsync,
+        var answer = await ReadAsync(token => forCaller
+            ? _client.GetRegistryAsync(request, headers, cancellationToken: token).ResponseAsync
+            : _client.GetCapabilitiesAsync(request, headers, cancellationToken: token).ResponseAsync,
             cancellationToken);
 
         if (answer.NotModified)
@@ -139,6 +141,10 @@ internal sealed class KaleidoGrpcRegistryClient(
 
     private static T Require<T>(T? value) where T : class => value ?? throw new KaleidoRegistryClientException(
         RegistryClientErrorCodes.EmptyResponse, "The central gRPC Registry returned no required V1 document.");
+
+    private Task<T> ReadAsync<T>(Func<CancellationToken, Task<T>> send, CancellationToken cancellationToken) =>
+        CallAsync(() => resilience.ExecuteAsync(send, "registry-control", RegistryContractNames.Version,
+            gateway.Origin, keyedWrite: false, inProgressCode: null, cancellationToken), cancellationToken);
 
     private static async Task<T> CallAsync<T>(Func<Task<T>> send, CancellationToken cancellationToken)
     {

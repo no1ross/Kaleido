@@ -3,4 +3,22 @@ Kaleido.Grpc.Client.IKaleidoGrpcCredentials
 Kaleido.Grpc.Client.IKaleidoGrpcCredentials.CallerAuthorizationAsync(System.Security.Claims.ClaimsPrincipal! caller, string? inboundAuthorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 Kaleido.Grpc.Client.IKaleidoGrpcCredentials.ServiceAuthorizationAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 Kaleido.Grpc.Client.KaleidoGrpcClientServiceCollectionExtensions
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.Enabled.get -> bool
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.Enabled.init -> void
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.Equals(Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions? other) -> bool
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.KaleidoGrpcResilienceOptions() -> void
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.MaxRetryDelay.get -> System.TimeSpan
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.MaxRetryDelay.init -> void
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.TotalTimeout.get -> System.TimeSpan
+Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.TotalTimeout.init -> void
+override Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.<Clone>$() -> Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions!
+override Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.Equals(object? obj) -> bool
+override Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.GetHashCode() -> int
+override Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.ToString() -> string!
+override sealed Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.Equals(Kaleido.KaleidoResilienceSettings? other) -> bool
+static Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.operator !=(Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions? left, Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions? right) -> bool
+static Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions.operator ==(Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions? left, Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions? right) -> bool
+static Kaleido.Grpc.Client.KaleidoGrpcClientServiceCollectionExtensions.AddGrpcClientResilience(this Kaleido.IKaleidoBuilder! builder, Kaleido.Grpc.Client.KaleidoGrpcResilienceOptions? options = null) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Grpc.Client.KaleidoGrpcClientServiceCollectionExtensions.AddGrpcClientCredentials(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Grpc.Client.KaleidoGrpcClientServiceCollectionExtensions.AddGrpcChannelPool(this Kaleido.IKaleidoBuilder! builder, string! purpose, System.Func<System.Uri!, Grpc.Net.Client.GrpcChannel!>! createChannel) -> Kaleido.IKaleidoBuilder!

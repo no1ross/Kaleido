@@ -10,6 +10,8 @@ namespace Kaleido.Process.Grpc.Client;
 /// <summary>Registers explicit outbound Process gRPC calls without HTTP fallback or hidden Registry participation.</summary>
 public static class ProcessGrpcClientServiceCollectionExtensions
 {
+    internal const string ChannelPoolKey = "kaleido-process";
+
     /// <summary>Installs a Process gRPC client factory against the already configured gRPC Registry resolver.</summary>
     /// <param name="builder">The service client builder.</param>
     /// <param name="createChannel">Creates an SDK-owned channel for an approved direct origin or central gateway, without built-in Authorization.</param>
@@ -45,11 +47,12 @@ public static class ProcessGrpcClientServiceCollectionExtensions
             }
         }
 
-        builder.AddGrpcClientCredentials().AddGrpcCorrelation().AddProcessGrpcWire();
-        builder.Services.TryAddSingleton(new ProcessGrpcChannelFactory(createChannel, gateway));
+        builder.AddGrpcClientCredentials().AddGrpcClientResilience().AddGrpcCorrelation().AddProcessGrpcWire()
+            .AddGrpcChannelPool(ChannelPoolKey, createChannel);
+        builder.Services.TryAddSingleton(new ProcessGrpcChannelFactory(gateway));
         builder.Services.TryAddScoped<IKaleidoProcessorClientFactory, KaleidoGrpcProcessorClientFactory>();
         return builder;
     }
 }
 
-internal sealed record ProcessGrpcChannelFactory(Func<Uri, GrpcChannel> Create, Uri? Gateway);
+internal sealed record ProcessGrpcChannelFactory(Uri? Gateway);

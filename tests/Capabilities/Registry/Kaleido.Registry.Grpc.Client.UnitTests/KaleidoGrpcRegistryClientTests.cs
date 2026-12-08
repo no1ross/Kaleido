@@ -7,7 +7,9 @@ namespace Kaleido.Registry.Grpc.Client.UnitTests;
 
 public sealed class KaleidoGrpcRegistryClientTests : SutFixture
 {
-    private static KaleidoGrpcRegistryClient CreateSut(GrpcChannel channel) => new(channel, Mock.Of<IKaleidoGrpcCredentialStamper>());
+    private static KaleidoGrpcRegistryClient CreateSut(GrpcChannel channel) => new(channel,
+        Mock.Of<IKaleidoGrpcCredentialStamper>(), Mock.Of<IKaleidoGrpcResilience>(),
+        new RegistryGrpcGatewayOrigin(new Uri("https://localhost")));
 
     [Fact]
     public async Task RegisterAsync_RejectsAnUnsupportedContractBeforeTheNetwork()

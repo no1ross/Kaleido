@@ -45,6 +45,9 @@ public sealed class RegistryGrpcCentralClientServiceCollectionExtensionsTests : 
         Assert.Same(builder.Object, builder.Object.AddRegistryGrpcClient(channels));
 
         Assert.Single(services, entry => entry.ImplementationType == typeof(KaleidoGrpcRegistryClient));
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoGrpcResilience));
+        Assert.Equal(new Uri("https://control.internal/"), Assert.IsType<RegistryGrpcGatewayOrigin>(Assert.Single(services,
+            entry => entry.ServiceType == typeof(RegistryGrpcGatewayOrigin)).ImplementationInstance).Origin);
         Assert.Single(services, entry => entry.ServiceType == typeof(GrpcChannel) && entry.IsKeyedService
             && string.Equals(entry.ServiceKey as string, RegistryGrpcClientNames.ChannelKey, StringComparison.Ordinal));
         Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(ICentralRegistrySource));

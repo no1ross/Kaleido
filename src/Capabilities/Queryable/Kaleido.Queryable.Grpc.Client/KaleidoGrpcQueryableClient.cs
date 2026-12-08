@@ -12,6 +12,8 @@ internal sealed class KaleidoGrpcQueryableClient(
     string? serviceVersion,
     IKaleidoRegistryTargetResolver targets,
     QueryableGrpcChannelFactory channels,
+    IKaleidoGrpcChannelPool pool,
+    IKaleidoGrpcResilience resilience,
     IKaleidoGrpcCredentialStamper credentials,
     IQueryableGrpcWireMapper mapper,
     IKaleidoCorrelationContextAccessor correlation,
@@ -108,13 +110,13 @@ internal sealed class KaleidoGrpcQueryableClient(
             headers.Add(KaleidoGrpcMetadataNames.TargetVersion, target.Service.Service.Version);
         }
 
-        using var channel = channels.Create(origin)
-            ?? throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
-                "The Queryable gRPC channel factory returned no channel for the approved origin.");
+        var channel = pool.ForOrigin(origin);
         try
         {
-            var reply = await new ProtoQueryable.KaleidoQueryableClient(channel)
-                .QueryAsync(wire, headers, cancellationToken: cancellationToken);
+            var reply = await resilience.ExecuteAsync(token => new ProtoQueryable.KaleidoQueryableClient(channel)
+                .QueryAsync(wire, headers, cancellationToken: token).ResponseAsync,
+                target.Service.Service.Name, target.Service.Service.Version, origin,
+                keyedWrite: false, inProgressCode: null, cancellationToken);
             return mapper.FromWire<TResult>(reply);
         }
         catch (RpcException)

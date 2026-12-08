@@ -1,6 +1,7 @@
 using Grpc.Net.Client;
 using Kaleido.DirectTargets;
 using Kaleido.Exceptions;
+using Kaleido.Grpc.Client;
 using Kaleido.Registry.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,7 @@ public static class RegistryGrpcClientServiceCollectionExtensions
                 "A direct gRPC Registry client supports no more than 128 explicitly configured service versions.");
         }
 
+        builder.AddGrpcClientResilience();
         builder.Services.TryAddSingleton(new RegistryGrpcClientTransportMarker());
         builder.Services.TryAddSingleton(new KaleidoDirectTargets(configured));
         builder.Services.TryAddSingleton(TimeProvider.System);

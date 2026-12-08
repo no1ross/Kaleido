@@ -2,6 +2,7 @@
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<PackageReference Include="Grpc.Net.Client" />
+		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
 		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients.Grpc\Kaleido.Clients.Grpc.csproj" />

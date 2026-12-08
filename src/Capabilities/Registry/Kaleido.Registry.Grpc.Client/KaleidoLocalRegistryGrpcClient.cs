@@ -2,6 +2,7 @@ using Grpc.Core;
 using Grpc.Net.Client;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
+using Kaleido.Grpc.Client;
 using Kaleido.Registry.Client;
 using Kaleido.Registry.Grpc.V1;
 
@@ -13,6 +14,8 @@ public sealed class KaleidoLocalRegistryGrpcClient : IDisposable
     private readonly KaleidoLocalRegistry.KaleidoLocalRegistryClient _client;
     private readonly RegistryV1ProtoMapper _mapper = new();
     private readonly ServiceReference _target;
+    private readonly Uri? _origin;
+    private readonly IKaleidoGrpcResilience? _resilience;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private RegistryDocument? _cached;
 
@@ -32,6 +35,15 @@ public sealed class KaleidoLocalRegistryGrpcClient : IDisposable
         _target = target;
     }
 
+    internal KaleidoLocalRegistryGrpcClient(GrpcChannel channel, ServiceReference target, Uri approvedOrigin,
+        IKaleidoGrpcResilience resilience) : this(channel, target)
+    {
+        ArgumentNullException.ThrowIfNull(approvedOrigin);
+        ArgumentNullException.ThrowIfNull(resilience);
+        _origin = approvedOrigin;
+        _resilience = resilience;
+    }
+
     /// <summary>Reads the full local catalog, reusing a previously verified snapshot when its revision is unchanged.</summary>
     /// <param name="cancellationToken">Cancels the gRPC read.</param>
     /// <returns>The verified Registry V1 document for the pinned service version.</returns>
@@ -40,23 +52,7 @@ public sealed class KaleidoLocalRegistryGrpcClient : IDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            RegistryReadReply answer;
-            try
-            {
-                answer = await _client.ReadAsync(new RegistryReadRequest
-                {
-                    ContractVersion = RegistryContractNames.Version,
-                    Revision = _cached?.Snapshot.Revision ?? string.Empty,
-                }, cancellationToken: cancellationToken);
-            }
-            catch (RpcException failure)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RequestFailed,
-                    $"Could not read the local gRPC Registry for '{_target.Name}' version '{_target.Version}'.",
-                    failure.StatusCode.ToString(), failure);
-            }
-
+            var answer = await ReadReplyAsync(cancellationToken);
             if (answer.NotModified)
             {
                 if (_cached is null || answer.Document is not null ||
@@ -98,6 +94,29 @@ public sealed class KaleidoLocalRegistryGrpcClient : IDisposable
 
     /// <summary>Releases this reader's synchronization gate; the caller still owns the channel.</summary>
     public void Dispose() => _gate.Dispose();
+
+    private async Task<RegistryReadReply> ReadReplyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var request = new RegistryReadRequest
+            {
+                ContractVersion = RegistryContractNames.Version,
+                Revision = _cached?.Snapshot.Revision ?? string.Empty,
+            };
+            return _resilience is not null && _origin is { } origin
+                ? await _resilience.ExecuteAsync(token => _client.ReadAsync(request, cancellationToken: token).ResponseAsync,
+                    _target.Name, _target.Version, origin, keyedWrite: false, inProgressCode: null, cancellationToken)
+                : await _client.ReadAsync(request, cancellationToken: cancellationToken);
+        }
+        catch (RpcException failure)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RequestFailed,
+                $"Could not read the local gRPC Registry for '{_target.Name}' version '{_target.Version}'.",
+                failure.StatusCode.ToString(), failure);
+        }
+    }
 
     private void Validate(RegistryDocument document, string revision)
     {

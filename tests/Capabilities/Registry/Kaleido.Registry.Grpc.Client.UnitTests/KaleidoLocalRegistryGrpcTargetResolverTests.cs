@@ -1,5 +1,6 @@
 using Kaleido.DirectTargets;
 using Kaleido.Exceptions;
+using Kaleido.Grpc.Client;
 using Kaleido.Registry.Client;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,7 +10,8 @@ public sealed class KaleidoLocalRegistryGrpcTargetResolverTests : SutFixture
 {
     private static KaleidoLocalRegistryGrpcTargetResolver CreateSut(KaleidoDirectTargets targets, KaleidoGrpcTargetCache cache,
         IKaleidoTransportSelector selector) => new(targets, selector,
-        new RegistryGrpcChannelFactory(_ => throw new InvalidOperationException("No network call was expected.")), cache, TimeProvider.System);
+        new RegistryGrpcChannelFactory(_ => throw new InvalidOperationException("No network call was expected.")), cache,
+        Mock.Of<IKaleidoGrpcResilience>(), TimeProvider.System);
 
     [Fact]
     public async Task ResolveAsync_RejectsAnUnconfiguredServiceBeforeUsingTheNetwork()

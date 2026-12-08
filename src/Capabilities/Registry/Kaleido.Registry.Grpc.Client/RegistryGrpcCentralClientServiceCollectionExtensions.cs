@@ -35,7 +35,8 @@ public static class RegistryGrpcCentralClientServiceCollectionExtensions
                 "Kaleido:BaseUrl must be the approved central HTTP(S) origin without credentials or a path.");
         }
 
-        builder.AddGrpcClientCredentials();
+        builder.AddGrpcClientCredentials().AddGrpcClientResilience();
+        builder.Services.TryAddSingleton(new RegistryGrpcGatewayOrigin(origin));
         builder.Services.TryAddSingleton(new RegistryGrpcClientTransportMarker());
         builder.Services.AddKeyedSingleton<GrpcChannel>(RegistryGrpcClientNames.ChannelKey,
             (services, key) => createChannel(origin));
@@ -60,3 +61,5 @@ public static class RegistryGrpcCentralClientServiceCollectionExtensions
         return builder.AddRegistryClient().AddRegistryGrpcClient(createChannel);
     }
 }
+
+internal sealed record RegistryGrpcGatewayOrigin(Uri Origin);
