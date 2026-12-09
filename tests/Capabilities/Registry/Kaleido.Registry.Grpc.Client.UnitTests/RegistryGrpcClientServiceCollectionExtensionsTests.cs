@@ -2,6 +2,7 @@ using Grpc.Net.Client;
 using Kaleido.DirectTargets;
 using Kaleido.Exceptions;
 using Kaleido.Grpc.Client;
+using Kaleido.Registry.Client;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Registry.Grpc.Client.UnitTests;
@@ -30,6 +31,35 @@ public sealed class RegistryGrpcClientServiceCollectionExtensionsTests : SutFixt
         Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoGrpcResilience));
         var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddLocalRegistryGrpcClient(channel));
         Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+    }
+
+    [Fact]
+    public void AddLocalRegistryGrpcClient_RejectsCentralDiscoveryRegisteredWithoutADirectResolver()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<ICentralRegistrySource>());
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.Setup(x => x.Services).Returns(services);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddLocalRegistryGrpcClient(GrpcChannel.ForAddress));
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+    }
+
+    [Fact]
+    public void AddLocalRegistryGrpcClient_RejectsTooManyConfiguredTargetsBeforeRegistration()
+    {
+        var services = new ServiceCollection();
+        var entries = Enumerable.Range(0, 129).ToDictionary(index => $"Kaleido:Targets:{index}:ServiceName",
+            _ => (string?)"clinic");
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.Setup(x => x.Services).Returns(services);
+        builder.Setup(x => x.Configuration).Returns(new ConfigurationBuilder().AddInMemoryCollection(entries).Build());
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddLocalRegistryGrpcClient(GrpcChannel.ForAddress));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+        Assert.DoesNotContain(services, service => service.ServiceType.Name == "IKaleidoRegistryTargetResolver");
     }
 
     [Fact]

@@ -30,5 +30,12 @@ public sealed class RegistryControlGrpcEndpointRouteBuilderExtensionsTests : Sut
         endpoints.Setup(x => x.ServiceProvider).Returns(withoutStore);
         var missingStore = Assert.Throws<KaleidoConfigurationException>(endpoints.Object.MapKaleidoControlRegistryGrpc);
         Assert.Equal(ConfigurationErrorCodes.StoresNotChosen, missingStore.Code);
+
+        using var withoutAuthority = new ServiceCollection()
+            .AddSingleton(Mock.Of<IRegistryV1ProtoMapper>())
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        endpoints.Setup(x => x.ServiceProvider).Returns(withoutAuthority);
+        var missingAuthority = Assert.Throws<KaleidoConfigurationException>(endpoints.Object.MapKaleidoControlRegistryGrpc);
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, missingAuthority.Code);
     }
 }

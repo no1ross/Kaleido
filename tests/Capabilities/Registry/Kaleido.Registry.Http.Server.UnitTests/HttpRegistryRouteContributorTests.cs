@@ -46,6 +46,22 @@ public sealed class HttpRegistryRouteContributorTests : SutFixture
     }
 
     [Fact]
+    public void Route_IgnoresIncompleteAndMixedProtocolBindings()
+    {
+        var grpc = new GrpcBindingDefinition { Service = "kaleido.queryable.v1.KaleidoQueryable", Method = "Query" };
+        var incomplete = Http() with { Http = null };
+        var mixed = Http() with { Grpc = grpc };
+        var process = new ProcessDefinition { Id = "clinic", Bindings = [incomplete, mixed] };
+        var source = new QueryableDefinition { Id = "Catalog", Bindings = [incomplete, mixed] };
+
+        Assert.Null(CreateSut().Route(Service([process], [source])));
+        Assert.Equal("/", CreateSut().Route(Service([], [source with
+        {
+            Bindings = [Http() with { Transport = "HTTP" }],
+        }]))?.Http?.BasePath);
+    }
+
+    [Fact]
     public void Route_WithoutHttpBinding_DoesNotInferAnOriginOrAnotherTransport()
     {
         var grpc = new BindingDefinition

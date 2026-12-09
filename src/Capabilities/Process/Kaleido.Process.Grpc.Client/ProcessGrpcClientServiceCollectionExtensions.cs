@@ -34,17 +34,15 @@ public static class ProcessGrpcClientServiceCollectionExtensions
         }
 
         Uri? gateway = null;
-        if (builder.Configuration["Kaleido:BaseUrl"] is { } configured)
-        {
-            if (!Uri.TryCreate(configured, UriKind.Absolute, out gateway)
+        if (builder.Configuration["Kaleido:BaseUrl"] is { } configured
+            && (!Uri.TryCreate(configured, UriKind.Absolute, out gateway)
                 || gateway.Scheme is not ("http" or "https") || gateway.UserInfo.Length > 0
                 || !string.Equals(gateway.AbsolutePath, "/", StringComparison.Ordinal)
                 || gateway.Query.Length > 0 || gateway.Fragment.Length > 0
-                || builder.Services.Any(service => service.ServiceType == typeof(KaleidoDirectTargets)))
-            {
-                throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
-                    "The Process gRPC gateway must be an approved origin, never a direct target or path.");
-            }
+                || builder.Services.Any(service => service.ServiceType == typeof(KaleidoDirectTargets))))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                "The Process gRPC gateway must be an approved origin, never a direct target or path.");
         }
 
         builder.AddGrpcClientCredentials().AddGrpcClientResilience().AddGrpcCorrelation().AddProcessGrpcWire()

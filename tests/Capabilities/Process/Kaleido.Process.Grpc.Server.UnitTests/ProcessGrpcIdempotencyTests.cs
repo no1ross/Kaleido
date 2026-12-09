@@ -20,6 +20,39 @@ public sealed class ProcessGrpcIdempotencyTests : SutFixture
         new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" }, correlation.Object, time,
         Mock.Of<ILogger<ProcessGrpcIdempotency>>());
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("short")]
+    [InlineData("valid-key-with-\n-control")]
+    public async Task ExecuteAsync_RejectsUnsafeAnonymousKeysBeforeAdmission(string key)
+    {
+        correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { RequestId = "request" });
+        var call = CreateCall();
+
+        var reply = await CreateSut().ExecuteAsync(new ProcessExecuteRequestV1 { IdempotencyKey = key }, call.Object,
+            _ => throw new InvalidOperationException("An unsafe key must not execute."), TestContext.Current.CancellationToken);
+
+        Assert.Null(reply.Result);
+        Assert.Equal(StatusCode.InvalidArgument, call.Object.Status.StatusCode);
+        Assert.Contains(call.Object.ResponseTrailers, trailer => trailer.Key == "kaleido-error-code"
+            && trailer.Value == ProcessorErrorCodes.InvalidIdempotencyKey);
+        store.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsOversizedKeysBeforeAdmission()
+    {
+        correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { CallerId = "alice" });
+        var call = CreateCall();
+
+        await CreateSut().ExecuteAsync(new ProcessExecuteRequestV1 { IdempotencyKey = new string('x', 201) }, call.Object,
+            _ => throw new InvalidOperationException("An oversized key must not execute."), TestContext.Current.CancellationToken);
+
+        Assert.Equal(StatusCode.InvalidArgument, call.Object.Status.StatusCode);
+        store.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task ExecuteAsync_ReplaysCompletedProtobufInsteadOfRunningTheStepTwice()
     {

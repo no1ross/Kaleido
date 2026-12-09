@@ -78,6 +78,40 @@ public sealed class ProcessGrpcAccessTests : SutFixture
     }
 
     [Fact]
+    public async Task ForCallerAsync_PreservesOnlyAuthorizedContinuationsInTheirOriginalOrder()
+    {
+        definitions.Setup(x => x.Find("public")).Returns(new StepDefinition
+        {
+            Id = "public",
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            Access = new AccessDefinition { Mode = "anonymous" },
+        });
+        definitions.Setup(x => x.Find("private")).Returns(new StepDefinition
+        {
+            Id = "private",
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+        });
+        authorization.SetupGet(x => x.IsEnforced).Returns(true);
+        authorization.Setup(x => x.CanAccessAsync(It.Is<AuthorizationMetadata>(metadata => metadata.AllowAnonymous),
+            It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var snapshot = new ProcessStateSnapshot
+        {
+            ProcessId = Guid.NewGuid(),
+            ServiceName = "clinic",
+            RequiredStep = "private",
+            AvailableSteps = ["public", "private"],
+        };
+
+        var visible = await CreateSut().ForCallerAsync(snapshot, new ClaimsPrincipal(), TestContext.Current.CancellationToken);
+
+        Assert.Null(visible.RequiredStep);
+        Assert.Equal(["public"], visible.AvailableSteps);
+        Assert.Equal(ProcessorErrorCodes.NotPermitted, visible.Notice?.Code);
+    }
+
+    [Fact]
     public async Task AuthorizeStateAsync_UsesTheSameSharedHostGateAsDiscovery()
     {
         var anonymous = new ClaimsPrincipal();

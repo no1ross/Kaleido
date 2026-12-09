@@ -124,17 +124,20 @@ internal sealed partial class ProcessGrpcIdempotency(
             return Refuse(context, StatusCode.Aborted, ProcessorErrorCodes.IdempotencyOutcomeUnknown);
         }
 
+        ProcessExecuteReplyV1? reply;
         try
         {
-            var reply = ProcessExecuteReplyV1.Parser.ParseFrom(replay.Payload);
-            if (reply.Result is not null)
-            {
-                reply.Replayed = true;
-                return reply;
-            }
+            reply = ProcessExecuteReplyV1.Parser.ParseFrom(replay.Payload);
         }
         catch (InvalidProtocolBufferException)
         {
+            reply = null;
+        }
+
+        if (reply?.Result is not null)
+        {
+            reply.Replayed = true;
+            return reply;
         }
 
         return Refuse(context, StatusCode.Aborted, ProcessorErrorCodes.IdempotencyOutcomeUnknown);

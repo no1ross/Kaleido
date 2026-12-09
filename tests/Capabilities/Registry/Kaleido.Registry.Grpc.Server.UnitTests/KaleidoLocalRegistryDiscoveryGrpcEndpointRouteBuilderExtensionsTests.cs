@@ -18,4 +18,29 @@ public sealed class KaleidoLocalRegistryDiscoveryGrpcEndpointRouteBuilderExtensi
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MapKaleidoLocalRegistryDiscoveryGrpc_RequiresBothSnapshotAndCallerEvaluator(bool registerSnapshot)
+    {
+        var registrations = new ServiceCollection();
+        if (registerSnapshot)
+        {
+            registrations.AddSingleton(Mock.Of<IKaleidoLocalRegistrySnapshot>());
+        }
+        else
+        {
+            registrations.AddSingleton(Mock.Of<IRegistryCallerAccessEvaluator>());
+        }
+
+        using var services = registrations.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        var endpoints = new Mock<IEndpointRouteBuilder>();
+        endpoints.Setup(x => x.ServiceProvider).Returns(services);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(endpoints.Object.MapKaleidoLocalRegistryDiscoveryGrpc);
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+    }
 }

@@ -260,6 +260,45 @@ public sealed class ControlRegistryTests : SutFixture
         store.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Register_UndeclaredNestedTransportBindings_AreRefused(bool queryView)
+    {
+        var registration = Registration();
+        var binding = new BindingDefinition
+        {
+            Transport = "grpc",
+            Operation = queryView ? "query" : "execute",
+            Grpc = new GrpcBindingDefinition
+            {
+                Service = queryView ? "kaleido.queryable.v1.KaleidoQueryable" : "kaleido.process.v1.KaleidoProcess",
+                Method = queryView ? "Query" : "Execute",
+            },
+        };
+        if (queryView)
+        {
+            var source = SourceWith("radiology", "ScanSource", "Recent");
+            registration = registration with
+            {
+                Queryables = [source with { Views = [Assert.Single(source.Views) with { Bindings = [binding] }] }],
+            };
+        }
+        else
+        {
+            var process = Assert.Single(registration.Processes);
+            registration = registration with
+            {
+                Processes = [process with { Steps = [Assert.Single(process.Steps) with { Bindings = [binding] }] }],
+            };
+        }
+
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
+        store.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task Register_AnInvalidGrpcRouteFromItsValidator_IsRefused()
     {
