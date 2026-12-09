@@ -42,6 +42,61 @@ public sealed class KaleidoGrpcCorrelationTests : SutFixture
     }
 
     [Fact]
+    public void Read_UsesAmbientOrGeneratedRequestIdWhenForwardedMetadataIsUntrusted()
+    {
+        active.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { RequestId = "ambient-id" });
+        var sut = CreateSut();
+
+        var ambient = sut.Read([], new ClaimsPrincipal(), fallbackRequestId: " ", trustIdentity: false);
+        active.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+        var generated = sut.Read([], new ClaimsPrincipal(), fallbackRequestId: " ", trustIdentity: false);
+
+        Assert.Equal("ambient-id", ambient.RequestId);
+        Assert.True(Guid.TryParse(generated.RequestId, out _));
+        Assert.Null(generated.CallerActor);
+    }
+
+    [Fact]
+    public void Read_UsesAuthenticatedNameIdentifierAndAppidWithoutTrustingForgedActorMetadata()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, "caller"),
+            new Claim(ClaimTypes.Name, "Caller"),
+            new Claim("appid", "approved-app"),
+        ], "test"));
+        var processId = Guid.NewGuid();
+        var incoming = new Metadata
+        {
+            { KaleidoGrpcMetadataNames.ProcessId, processId.ToString("D") },
+            { KaleidoGrpcMetadataNames.OriginTool, "form" },
+            { KaleidoGrpcMetadataNames.CallingStep, "AnswerStep" },
+        };
+
+        var context = CreateSut().Read(incoming, principal, "generated", trustIdentity: true, processId);
+
+        Assert.Equal("caller", context.CallerId);
+        Assert.Equal("Caller", context.CallerName);
+        Assert.Equal("approved-app", context.CallerActor);
+        Assert.Equal("form", context.OriginTool);
+        Assert.Equal("AnswerStep", context.CallingStepName);
+        Assert.Equal(processId, context.ProcessId);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"sub\":42}")]
+    public void Read_DoesNotTreatAnActorObjectWithoutAStringSubjectAsCallerIdentity(string actor)
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("act", actor)], "test"));
+        active.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+
+        var context = CreateSut().Read([], principal, "generated", trustIdentity: true);
+
+        Assert.Equal(actor, context.CallerActor);
+        Assert.Null(context.CallerId);
+    }
+
+    [Fact]
     public void Stamp_DropsInboundHopIdentityAndBoundsForwardedMetadata()
     {
         var current = new KaleidoCorrelationContext
@@ -60,6 +115,30 @@ public sealed class KaleidoGrpcCorrelationTests : SutFixture
         Assert.Contains(headers, entry => entry.Key == KaleidoGrpcMetadataNames.CallingProcessor && entry.Value == "clinic");
         Assert.Contains(headers, entry => entry.Key == KaleidoGrpcMetadataNames.CallingStep && entry.Value == "ReviewOrderStep");
         Assert.DoesNotContain(headers, entry => entry.Value is "old-hop" or "old-step");
+    }
+
+    [Fact]
+    public void Stamp_UsesExplicitProcessIdAndTruncatesLongValuesWithoutInventingHopIdentity()
+    {
+        var process = Guid.NewGuid();
+        var explicitProcess = Guid.NewGuid();
+        var current = new KaleidoCorrelationContext
+        {
+            RequestId = new string('r', 300),
+            ProcessId = process,
+            Origin = "\n",
+            OriginTool = "form",
+            CallingProcessorName = "forged-hop",
+            CallingStepName = "forged-step",
+        };
+
+        var metadata = CreateSut().Stamp(current, localServiceName: "clinic", explicitProcess);
+
+        Assert.Equal(new string('r', 256), Assert.Single(metadata, entry => entry.Key == KaleidoGrpcMetadataNames.RequestId).Value);
+        Assert.Equal(explicitProcess.ToString("D"), Assert.Single(metadata, entry => entry.Key == KaleidoGrpcMetadataNames.ProcessId).Value);
+        Assert.Contains(metadata, entry => entry.Key == KaleidoGrpcMetadataNames.OriginTool && entry.Value == "form");
+        Assert.DoesNotContain(metadata, entry => entry.Key is KaleidoGrpcMetadataNames.Origin or KaleidoGrpcMetadataNames.CallingProcessor
+            or KaleidoGrpcMetadataNames.CallingStep);
     }
 
     [Fact]

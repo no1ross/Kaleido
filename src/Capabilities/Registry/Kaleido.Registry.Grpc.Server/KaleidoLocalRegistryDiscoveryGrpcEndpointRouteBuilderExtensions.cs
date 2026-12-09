@@ -15,8 +15,8 @@ public static class KaleidoLocalRegistryDiscoveryGrpcEndpointRouteBuilderExtensi
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var registered = endpoints.ServiceProvider.GetService<IServiceProviderIsService>();
-        if (registered?.IsService(typeof(IKaleidoLocalRegistrySnapshot)) != true
-            || registered.IsService(typeof(IRegistryCallerAccessEvaluator)) != true)
+        if (registered?.IsService(typeof(IKaleidoLocalRegistrySnapshot)) is not true
+            || !registered.IsService(typeof(IRegistryCallerAccessEvaluator)))
         {
             throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
                 "Call AddLocalRegistryGrpcDiscovery() before mapping caller-filtered Registry discovery.");

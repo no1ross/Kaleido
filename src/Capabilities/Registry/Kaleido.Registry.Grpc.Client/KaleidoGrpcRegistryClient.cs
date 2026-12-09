@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Kaleido.Contracts.Registry.V1;
@@ -121,12 +122,13 @@ internal sealed class KaleidoGrpcRegistryClient(
 
     private static string Revision(string etag)
     {
-        if (!etag.StartsWith("W/\"", StringComparison.Ordinal) || !etag.EndsWith('"') || etag.Length > 256)
+        if (etag.Length is < 5 or > 256 || !EntityTagHeaderValue.TryParse(etag, out var parsed)
+            || !parsed.IsWeak || !string.Equals(parsed.ToString(), etag, StringComparison.Ordinal))
         {
             throw new KaleidoRegistryClientException(RegistryClientErrorCodes.InvalidResponse, "A Registry revision must be a weak ETag.");
         }
 
-        return etag[3..^1];
+        return parsed.Tag[1..^1];
     }
 
     private static string? ETag(string revision) => string.IsNullOrEmpty(revision) ? null : $"W/\"{revision}\"";
@@ -185,7 +187,7 @@ internal sealed class KaleidoGrpcRegistryClient(
     private static void VerifyContract(RegistryContractDescriptor? contract, string? revision = null, string? snapshotRevision = null)
     {
         if (contract is not { Name: RegistryContractNames.Registry, Version: RegistryContractNames.Version }
-            || revision is not null && !string.Equals(revision, snapshotRevision, StringComparison.Ordinal))
+            || (revision is not null && !string.Equals(revision, snapshotRevision, StringComparison.Ordinal)))
         {
             throw InvalidResponse();
         }

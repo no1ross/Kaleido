@@ -15,15 +15,15 @@ public static class ProcessGrpcEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var services = endpoints.ServiceProvider.GetService<IServiceProviderIsService>();
-        if (services?.IsService(typeof(IProcessorRuntime)) != true
-            || services.IsService(typeof(IProcessV1ProtoMapper)) != true)
+        if (services?.IsService(typeof(IProcessorRuntime)) is not true
+            || !services.IsService(typeof(IProcessV1ProtoMapper)))
         {
             throw new KaleidoConfigurationException(ProcessorErrorCodes.InvalidRegistration,
                 "Call AddProcess() and AddProcessGrpcServer() before mapping Process gRPC.");
         }
 
-        if (services.IsService(typeof(IProcessContextStore)) != true
-            || services.IsService(typeof(IProcessIdempotencyStore)) != true)
+        if (!services.IsService(typeof(IProcessContextStore))
+            || !services.IsService(typeof(IProcessIdempotencyStore)))
         {
             throw new KaleidoConfigurationException(ConfigurationErrorCodes.StoresNotChosen,
                 "Process gRPC requires explicit state, idempotency and outbox store choices before mapping.");

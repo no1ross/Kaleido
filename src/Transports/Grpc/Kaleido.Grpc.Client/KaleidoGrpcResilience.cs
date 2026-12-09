@@ -79,10 +79,10 @@ internal sealed class KaleidoGrpcResilience(KaleidoGrpcResilienceOptions options
 
     private static bool IsTransient(Exception? exception, ResilienceContext context) =>
         IsTransportTransient(exception)
-        || exception is RpcException { StatusCode: StatusCode.Aborted } rpc
+        || (exception is RpcException { StatusCode: StatusCode.Aborted } rpc
             && context.Properties.GetValue(KeyedWrite, defaultValue: false)
             && context.Properties.GetValue(InProgressCode, defaultValue: null) is { Length: > 0 } expected
-            && string.Equals(rpc.Trailers.GetValue("kaleido-error-code"), expected, StringComparison.Ordinal);
+            && string.Equals(rpc.Trailers.GetValue("kaleido-error-code"), expected, StringComparison.Ordinal));
 
     private static bool IsTransportTransient(Exception? exception) =>
         exception is RpcException rpc

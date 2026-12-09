@@ -20,6 +20,8 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
+		<!-- Permit adversarial TestServer replies without exposing generated Registry wire types publicly. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.FunctionalTests" />

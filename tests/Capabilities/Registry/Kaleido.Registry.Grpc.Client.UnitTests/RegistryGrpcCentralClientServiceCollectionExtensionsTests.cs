@@ -32,6 +32,36 @@ public sealed class RegistryGrpcCentralClientServiceCollectionExtensionsTests : 
         Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(IKaleidoRegistryClient));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("ftp://control.internal/")]
+    [InlineData("https://control.internal/?q=1")]
+    [InlineData("https://control.internal/#fragment")]
+    public void AddRegistryGrpcClient_RejectsUntrustedOriginsWithoutRegisteringClient(string? url)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IKaleidoGrpcCredentials>());
+        var builder = Builder(services, url);
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddRegistryGrpcClient(GrpcChannel.ForAddress));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+        Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(IKaleidoRegistryClient));
+    }
+
+    [Fact]
+    public void AddRegistryGrpcParticipation_RejectsDirectResolverBeforeAddingCentralServices()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IKaleidoRegistryTargetResolver>());
+        var builder = Builder(services, "https://control.internal/");
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddRegistryGrpcParticipation(GrpcChannel.ForAddress));
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+        Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(IKaleidoRegistryClient));
+    }
+
     [Fact]
     public void AddRegistryGrpcClient_RegistersOnlyTheGrpcTransportWithoutParticipation()
     {

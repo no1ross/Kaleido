@@ -1,4 +1,6 @@
+using Grpc.Core;
 using Grpc.Net.Client;
+using Kaleido.Registry.Grpc.V1;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
@@ -123,6 +125,204 @@ public sealed class CentralRegistryGrpcClientFunctionalTests
 
         Assert.Empty(Assert.IsType<RegistryDocument>(catalog.Value).Services);
         await readerHost.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData("missing", RegistryClientErrorCodes.EmptyResponse)]
+    [InlineData("unchanged-no-etag", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("unchanged-mismatch", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("unchanged-document", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("malformed", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("wrong-contract", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("wrong-revision", RegistryClientErrorCodes.InvalidResponse)]
+    public async Task CentralReads_RejectInvalidWireReplies(string reply, string errorCode)
+    {
+        await using var authority = BuildAdversarialAuthority(reply);
+        await authority.StartAsync(TestContext.Current.CancellationToken);
+        await using var host = BuildAdversarialClient(authority);
+        using var scope = host.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => client.GetCapabilitiesAsync(
+            reply == "unchanged-no-etag" ? null : "W/\"expected\"", TestContext.Current.CancellationToken));
+
+        Assert.Equal(errorCode, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("bad-id")]
+    [InlineData("wrong-id")]
+    [InlineData("zero-interval")]
+    [InlineData("wrong-contract")]
+    public async Task Register_RejectsInvalidLease(string reply)
+    {
+        await using var authority = BuildAdversarialAuthority(reply);
+        await authority.StartAsync(TestContext.Current.CancellationToken);
+        await using var host = BuildAdversarialClient(authority);
+        using var scope = host.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>();
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => client.RegisterAsync(new RegistryRegistration
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Service = new ServiceReference { Name = "clinic", Version = "1" },
+            InstanceId = Guid.Parse("b64fbd42-dccc-4057-9f87-2f8d262a0b90"),
+            BuildVersion = "1.0",
+        }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("unchanged-no-etag", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("unchanged-mismatch", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("missing", RegistryClientErrorCodes.EmptyResponse)]
+    [InlineData("malformed", RegistryClientErrorCodes.InvalidResponse)]
+    public async Task AvailabilityRead_RejectsInvalidWireReplies(string reply, string errorCode)
+    {
+        await using var authority = BuildAdversarialAuthority(reply);
+        await authority.StartAsync(TestContext.Current.CancellationToken);
+        await using var host = BuildAdversarialClient(authority);
+        using var scope = host.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => client.GetAvailabilityAsync(
+            reply == "unchanged-no-etag" ? null : "W/\"expected\"", TestContext.Current.CancellationToken));
+
+        Assert.Equal(errorCode, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("not-found", null)]
+    [InlineData("wrong-id", RegistryClientErrorCodes.InvalidResponse)]
+    [InlineData("bad-id", RegistryClientErrorCodes.InvalidResponse)]
+    public async Task Heartbeat_HandlesMissingLeaseAndRejectsInvalidReplies(string reply, string? errorCode)
+    {
+        await using var authority = BuildAdversarialAuthority(reply);
+        await authority.StartAsync(TestContext.Current.CancellationToken);
+        await using var host = BuildAdversarialClient(authority);
+        using var scope = host.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>();
+        var instanceId = Guid.Parse("b64fbd42-dccc-4057-9f87-2f8d262a0b90");
+        var heartbeat = new RegistryHeartbeat
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Healthy = true,
+        };
+        if (errorCode is null)
+        {
+            Assert.Null(await client.HeartbeatAsync(instanceId, heartbeat, TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => client.HeartbeatAsync(
+                instanceId, heartbeat, TestContext.Current.CancellationToken));
+            Assert.Equal(errorCode, failure.Code);
+        }
+    }
+
+    private static WebApplication BuildAdversarialAuthority(string reply)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddGrpc();
+        builder.Services.AddSingleton(new AdversarialControl(reply));
+        var app = builder.Build();
+        app.MapGrpcService<AdversarialControl>();
+        return app;
+    }
+
+    private static WebApplication BuildAdversarialClient(WebApplication authority)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "http://localhost/" });
+        builder.Services.AddSingleton<IKaleidoGrpcCredentials>(new AppCredentials("Bearer test-token"));
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "clinic",
+            ServiceVersion = "1",
+            Assemblies = [typeof(CentralRegistryGrpcClientFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddRegistryGrpcClient(origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+        {
+            HttpHandler = authority.GetTestServer().CreateHandler(),
+        }));
+        return builder.Build();
+    }
+
+    internal sealed class AdversarialControl(string reply) : KaleidoControlRegistry.KaleidoControlRegistryBase
+    {
+        public override Task<RegistryReadReply> GetCapabilities(RegistryReadRequest request, ServerCallContext context)
+        {
+            var answer = new RegistryReadReply { Revision = reply == "unchanged-mismatch" ? "other" : "expected" };
+            if (reply.StartsWith("unchanged", StringComparison.Ordinal))
+            {
+                answer.NotModified = true;
+            }
+            if (reply is "unchanged-document" or "malformed" or "wrong-contract" or "wrong-revision")
+            {
+                answer.Document = new RegistryDocumentV1
+                {
+                    Contract = new RegistryContractV1
+                    {
+                        Name = reply == "wrong-contract" ? "other" : RegistryContractNames.Registry,
+                        Version = RegistryContractNames.Version,
+                    },
+                    Snapshot = new RegistrySnapshotV1
+                    {
+                        GeneratedAt = "2026-01-01T00:00:00Z",
+                        Revision = reply == "wrong-revision" ? "other" : "expected",
+                    },
+                    Diagnostics = new RegistryDiagnosticsV1(),
+                };
+                if (reply == "malformed")
+                {
+                    answer.Document.Snapshot.GeneratedAt = "not-a-date";
+                }
+            }
+            return Task.FromResult(answer);
+        }
+
+        public override Task<RegistryAvailabilityReadReplyV1> GetAvailability(RegistryReadRequest request, ServerCallContext context)
+        {
+            var answer = new RegistryAvailabilityReadReplyV1 { Revision = reply == "unchanged-mismatch" ? "other" : "expected" };
+            if (reply.StartsWith("unchanged", StringComparison.Ordinal))
+            {
+                answer.NotModified = true;
+            }
+            if (reply == "malformed")
+            {
+                answer.Document = new RegistryAvailabilityV1
+                {
+                    Contract = new RegistryContractV1 { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+                    Snapshot = new RegistrySnapshotV1 { GeneratedAt = "invalid-date", Revision = "expected" },
+                };
+            }
+            return Task.FromResult(answer);
+        }
+
+        public override Task<RegistryLeaseV1> Heartbeat(RegistryHeartbeatRequestV1 request, ServerCallContext context) =>
+            reply == "not-found"
+                ? throw new RpcException(new Status(StatusCode.NotFound, "Lease has expired"))
+                : Task.FromResult(new RegistryLeaseV1
+                {
+                    Contract = new RegistryContractV1 { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+                    InstanceId = reply == "bad-id" ? "invalid-id" : Guid.Empty.ToString("D"),
+                    HeartbeatIntervalMilliseconds = 1000,
+                    LeaseUntilUtc = "2026-01-01T00:00:00Z",
+                });
+
+        public override Task<RegistryLeaseV1> Register(RegistryRegistrationV1 request, ServerCallContext context) =>
+            Task.FromResult(new RegistryLeaseV1
+            {
+                Contract = new RegistryContractV1
+                {
+                    Name = reply == "wrong-contract" ? "other" : RegistryContractNames.Registry,
+                    Version = RegistryContractNames.Version,
+                },
+                InstanceId = reply == "bad-id" ? "not-a-guid" : reply == "wrong-id" ? Guid.Empty.ToString("D") : request.InstanceId,
+                HeartbeatIntervalMilliseconds = reply == "zero-interval" ? 0 : 1000,
+                LeaseUntilUtc = "2026-01-01T00:00:00Z",
+            });
     }
 
     private static WebApplication BuildAuthority()

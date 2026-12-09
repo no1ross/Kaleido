@@ -14,8 +14,8 @@ public static class QueryableGrpcEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var services = endpoints.ServiceProvider.GetService<IServiceProviderIsService>();
-        if (services?.IsService(typeof(IQueryableService)) != true
-            || services.IsService(typeof(IQueryableGrpcRequestMapper)) != true)
+        if (services?.IsService(typeof(IQueryableService)) is not true
+            || !services.IsService(typeof(IQueryableGrpcRequestMapper)))
         {
             throw new KaleidoConfigurationException(QueryableErrorCodes.InvalidRegistration,
                 "Call AddQueryable() and AddQueryableGrpcServer() before mapping Queryable gRPC.");

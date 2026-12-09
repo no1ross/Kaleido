@@ -71,6 +71,21 @@ public sealed class KaleidoClientsGrpcServiceCollectionExtensionsTests : SutFixt
     }
 
     [Fact]
+    public void AddGrpcClients_DirectRejectsAPreviouslySelectedRegistryResolverBeforeAddingFactories()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IKaleidoGrpcCredentials>());
+        services.AddScoped(_ => Mock.Of<IKaleidoRegistryTargetResolver>());
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => Builder(services, direct: true).Object
+            .AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress));
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+        Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(IKaleidoProcessorClientFactory)
+            || entry.ServiceType == typeof(IKaleidoQueryableClientFactory));
+    }
+
+    [Fact]
     public void AddGrpcClients_SingleFactoryRequiresAnExistingGrpcRegistryResolver()
     {
         var services = new ServiceCollection();

@@ -38,7 +38,7 @@ internal sealed partial class ProcessGrpcIdempotency(
         var key = request.IdempotencyKey;
         var caller = Identity(correlation.Current);
         if (string.IsNullOrWhiteSpace(key) || key.Length > MaxKeyLength || key.Any(char.IsControl)
-            || string.Equals(caller.Kind, "anonymous", StringComparison.Ordinal) && key.Length < MinAnonymousKeyLength)
+            || (string.Equals(caller.Kind, "anonymous", StringComparison.Ordinal) && key.Length < MinAnonymousKeyLength))
         {
             return Refuse(context, StatusCode.InvalidArgument, ProcessorErrorCodes.InvalidIdempotencyKey);
         }

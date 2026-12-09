@@ -131,6 +131,202 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
         Assert.NotNull(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
     }
 
+    [Theory]
+    [InlineData("http")]
+    [InlineData("")]
+    public void RouteWithNonGrpcTransport_IsRefused(string transport)
+    {
+        Assert.Equal("A gRPC route must name only the grpc transport, without an HTTP root or a destination.",
+            CreateSut().Validate(Registration(), new TransportRouteDefinition { Transport = transport }));
+    }
+
+    [Fact]
+    public void RouteTransportAndBindingTransport_AreCaseInsensitive()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        registration = registration with
+        {
+            Processes = [process with { Bindings = [ProcessBinding() with { Transport = "GRPC" }] }],
+        };
+        Assert.Equal(new TransportRouteDefinition { Transport = "grpc" }, CreateSut().DefaultRoute(registration));
+        Assert.Null(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "GRPC" }));
+    }
+
+    [Theory]
+    [InlineData("process", "query")]
+    [InlineData("step", "state")]
+    [InlineData("source", "execute")]
+    [InlineData("view", "state")]
+    public void GrpcOperationMustMatchItsCapabilityLocation(string location, string operation)
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var step = Assert.Single(process.Steps);
+        var source = Assert.Single(registration.Queryables);
+        var view = Assert.Single(source.Views);
+        var binding = ProcessBinding() with { Operation = operation };
+        registration = location switch
+        {
+            "process" => registration with { Processes = [process with { Bindings = [binding] }] },
+            "step" => registration with { Processes = [process with { Steps = [step with { Bindings = [binding] }] }] },
+            "source" => registration with { Queryables = [source with { Bindings = [binding] }] },
+            "view" => registration with { Queryables = [source with { Views = [view with { Bindings = [binding] }] }] },
+            _ => throw new ArgumentOutOfRangeException(nameof(location)),
+        };
+        Assert.Equal("A gRPC binding must name a supported capability operation, protobuf service and method without HTTP details.",
+            CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Theory]
+    [InlineData("process")]
+    [InlineData("step")]
+    [InlineData("source")]
+    [InlineData("view")]
+    public void GrpcBindingWithoutProtobufDescriptor_IsRefusedAtEveryLocation(string location)
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var step = Assert.Single(process.Steps);
+        var source = Assert.Single(registration.Queryables);
+        var view = Assert.Single(source.Views);
+        var binding = ProcessBinding() with { Grpc = null };
+        registration = location switch
+        {
+            "process" => registration with { Processes = [process with { Bindings = [binding] }] },
+            "step" => registration with { Processes = [process with { Steps = [step with { Bindings = [binding] }] }] },
+            "source" => registration with { Queryables = [source with { Bindings = [binding] }] },
+            "view" => registration with { Queryables = [source with { Views = [view with { Bindings = [binding] }] }] },
+            _ => throw new ArgumentOutOfRangeException(nameof(location)),
+        };
+        Assert.NotNull(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Theory]
+    [InlineData("Service", "Execute")]
+    [InlineData("pkg..Service", "Execute")]
+    [InlineData("pkg.1Service", "Execute")]
+    [InlineData("pkg.Service-Name", "Execute")]
+    [InlineData("pkg.Service", "")]
+    [InlineData("pkg.Service", "1Execute")]
+    [InlineData("pkg.Service", "Get-State")]
+    public void ProtobufIdentifierMustBeQualifiedAndUseAsciiIdentifierCharacters(string service, string method)
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var binding = ProcessBinding() with { Grpc = new GrpcBindingDefinition { Service = service, Method = method } };
+        registration = registration with { Processes = [process with { Bindings = [binding] }] };
+        Assert.NotNull(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Theory]
+    [InlineData(256, 7)]
+    [InlineData(11, 129)]
+    public void ProtobufServiceAndMethodLengthLimits_AreEnforced(int serviceLength, int methodLength)
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var binding = ProcessBinding() with
+        {
+            Grpc = new GrpcBindingDefinition
+            {
+                Service = "p." + new string('S', serviceLength - 2),
+                Method = new string('M', methodLength),
+            },
+        };
+        registration = registration with { Processes = [process with { Bindings = [binding] }] };
+        Assert.NotNull(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void ViewOnlyQueryAndProcessStateOnly_AreCallable()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var source = Assert.Single(registration.Queryables);
+        registration = registration with
+        {
+            Processes = [process with { Bindings = [ProcessBinding() with { Operation = "state" }], Steps = [] }],
+            Queryables = [source with { Bindings = [], Views = [Assert.Single(source.Views)] }],
+        };
+        Assert.Equal(new TransportRouteDefinition { Transport = "grpc" }, CreateSut().DefaultRoute(registration));
+        Assert.Null(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void NonGrpcBindingsAtEveryCapabilityLocation_DoNotInvalidateGrpcPublication()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var step = Assert.Single(process.Steps);
+        var source = Assert.Single(registration.Queryables);
+        var view = Assert.Single(source.Views);
+        var http = ProcessBinding() with { Transport = "http", Grpc = null };
+        registration = registration with
+        {
+            Processes = [process with { Bindings = [ProcessBinding(), http], Steps = [step with { Bindings = [http] }] }],
+            Queryables = [source with { Bindings = [http], Views = [view with { Bindings = [http] }] }],
+        };
+        Assert.Null(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void ViewQueryAlone_ProvidesACallableGrpcRoute()
+    {
+        var registration = Registration();
+        var source = Assert.Single(registration.Queryables);
+        registration = registration with
+        {
+            Processes = [],
+            Queryables = [source with { Bindings = [] }],
+        };
+        Assert.Equal(new TransportRouteDefinition { Transport = "grpc" }, CreateSut().DefaultRoute(registration));
+        Assert.Null(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void StepExecuteAlone_ProvidesACallableGrpcRoute()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        registration = registration with
+        {
+            Processes = [process with { Bindings = [] }],
+            Queryables = [],
+        };
+        Assert.Equal(new TransportRouteDefinition { Transport = "grpc" }, CreateSut().DefaultRoute(registration));
+        Assert.Null(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void MaximumLengthProtobufIdentifiers_AreCallable()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var binding = ProcessBinding() with
+        {
+            Grpc = new GrpcBindingDefinition { Service = "p." + new string('S', 253), Method = "_" + new string('1', 127) },
+        };
+        registration = registration with { Processes = [process with { Bindings = [binding], Steps = [] }], Queryables = [] };
+        Assert.Null(CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void GrpcRouteWithOnlyHttpBindings_IsNotCallable()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var http = ProcessBinding() with { Transport = "http", Grpc = null };
+        registration = registration with
+        {
+            Processes = [process with { Bindings = [http], Steps = [] }],
+            Queryables = [],
+        };
+        Assert.Null(CreateSut().DefaultRoute(registration));
+        Assert.Equal("A gRPC route has no callable gRPC capability binding.",
+            CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
     [Fact]
     public void AGrpcBindingWithHttpDetails_IsRefused()
     {

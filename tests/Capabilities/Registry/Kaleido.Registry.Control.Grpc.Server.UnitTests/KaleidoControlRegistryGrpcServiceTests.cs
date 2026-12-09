@@ -60,6 +60,68 @@ public sealed class KaleidoControlRegistryGrpcServiceTests : SutFixture
         status.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData("azp")]
+    [InlineData("appid")]
+    [InlineData("sub")]
+    [InlineData(ClaimTypes.NameIdentifier)]
+    public async Task Register_UsesOnlyAuthenticatedIdentityClaimsAndDistinctRoles(string identityClaim)
+    {
+        var principal = new ClaimsPrincipal([
+            new ClaimsIdentity([
+                new Claim(identityClaim, "clinic"),
+                new Claim(ClaimTypes.Role, "registrant"),
+                new Claim(ClaimTypes.Role, "registrant"),
+            ], "test"),
+            new ClaimsIdentity([new Claim(ClaimTypes.Role, "untrusted")]),
+        ]);
+        var registration = new RegistryRegistration
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Service = new ServiceReference { Name = "clinic", Version = "1" },
+            BuildVersion = "1.0",
+            InstanceId = Guid.NewGuid(),
+        };
+        mapper.Setup(x => x.FromWire(It.IsAny<RegistryRegistrationV1>())).Returns(registration);
+        RegistryCaller? observed = null;
+        control.Setup(x => x.RegisterAsync(registration, It.IsAny<RegistryCaller>(), It.IsAny<CancellationToken>()))
+            .Callback<RegistryRegistration, RegistryCaller, CancellationToken>((_, caller, _) => observed = caller)
+            .ReturnsAsync(RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, "invalid"));
+        var call = CreateCall(principal);
+
+        await CreateSut().Register(new RegistryRegistrationV1(), call.Object);
+
+        Assert.Equal("clinic", Assert.IsType<RegistryCaller>(observed).Id);
+        Assert.Equal("registrant", Assert.Single(observed.Roles));
+        Assert.Equal(StatusCode.InvalidArgument, call.Object.Status.StatusCode);
+        Assert.Equal("invalid", call.Object.Status.Detail);
+    }
+
+    [Theory]
+    [InlineData((int)RegistryAnswerKind.NotAllowed, StatusCode.PermissionDenied)]
+    [InlineData((int)RegistryAnswerKind.Unknown, StatusCode.NotFound)]
+    [InlineData((int)RegistryAnswerKind.Leased, StatusCode.Internal)]
+    public async Task Register_FailedAuthorityOutcomeMapsItsGrpcStatusAndSafeCode(int kind, StatusCode expected)
+    {
+        var registration = new RegistryRegistration
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Service = new ServiceReference { Name = "clinic", Version = "1" },
+            BuildVersion = "1.0",
+            InstanceId = Guid.NewGuid(),
+        };
+        mapper.Setup(x => x.FromWire(It.IsAny<RegistryRegistrationV1>())).Returns(registration);
+        control.Setup(x => x.RegisterAsync(registration, It.IsAny<RegistryCaller>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RegistryAnswer((RegistryAnswerKind)kind));
+        var call = CreateCall();
+
+        await CreateSut().Register(new RegistryRegistrationV1(), call.Object);
+
+        Assert.Equal(expected, call.Object.Status.StatusCode);
+        Assert.Contains(call.Object.ResponseTrailers, item => item.Key == "kaleido-error-code"
+            && item.Value == RegistryErrorCodes.InvalidRegistration);
+    }
+
     [Fact]
     public async Task GetRegistry_UsesTheNeutralAuthorityDocumentAndRevision()
     {
@@ -97,9 +159,9 @@ public sealed class KaleidoControlRegistryGrpcServiceTests : SutFixture
         mapper.Verify(x => x.ToWire(It.IsAny<RegistryDocument>()), Times.Never);
     }
 
-    private static Mock<ServerCallContext> CreateCall()
+    private static Mock<ServerCallContext> CreateCall(ClaimsPrincipal? principal = null)
     {
-        var context = new DefaultHttpContext { User = new ClaimsPrincipal() };
+        var context = new DefaultHttpContext { User = principal ?? new ClaimsPrincipal() };
         var call = new Mock<ServerCallContext>();
         call.Protected().SetupGet<IDictionary<object, object>>("UserStateCore")
             .Returns(new Dictionary<object, object> { ["__HttpContext"] = context });

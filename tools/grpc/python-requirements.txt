@@ -1,5 +1,5 @@
 grpcio==1.76.0
 grpcio-tools==1.76.0
-protobuf==6.33.2
+protobuf==6.33.5
 setuptools==84.2.1
 typing-extensions==4.15.0

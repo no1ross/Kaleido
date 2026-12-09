@@ -91,6 +91,13 @@ public sealed class ProcessGrpcClientFunctionalTests
         Assert.Equal(0, publisher.Services.GetRequiredService<HttpTrap>().Calls);
         Assert.Equal(1, publisher.Services.GetRequiredService<ReviewCounter>().Calls);
         Assert.Equal(1, channelsCreated);
+
+        // An omitted key must be generated for the wire call rather than rejected as blank.
+        var generated = await client.ExecuteStepAsync(new ReviewOrderStep("new"), processId: null,
+            idempotencyKey: null, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.NotEqual(first.ProcessId, generated.ProcessId);
+        Assert.Equal(StepExecutionStatus.Completed, Assert.Single(generated.Steps).ExecutionStatus);
+        Assert.Equal(2, publisher.Services.GetRequiredService<ReviewCounter>().Calls);
     }
 
     [Fact]

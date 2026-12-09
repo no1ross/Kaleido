@@ -178,6 +178,12 @@ public sealed class LocalRegistryGrpcFunctionalTests
         var privateRead = await Assert.ThrowsAsync<RpcException>(async () => await new ProtoRegistry.KaleidoLocalRegistryClient(readerChannel)
             .ReadAsync(request, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(StatusCode.PermissionDenied, privateRead.StatusCode);
+        var invalidMetadata = await Assert.ThrowsAsync<RpcException>(async () => await new ProtoDiscovery.KaleidoLocalRegistryDiscoveryClient(anonymousChannel)
+            .DiscoverAsync(request, new Metadata { { KaleidoGrpcMetadataNames.ProcessId, "not-a-uuid" } },
+                cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(StatusCode.InvalidArgument, invalidMetadata.StatusCode);
+        Assert.Contains(invalidMetadata.Trailers, item => item.Key == "kaleido-error-code"
+            && item.Value == GrpcCorrelationErrorCodes.InvalidMetadata);
     }
 
     private sealed class AuthorizationHandler(AuthenticationHeaderValue credential, HttpMessageHandler inner)

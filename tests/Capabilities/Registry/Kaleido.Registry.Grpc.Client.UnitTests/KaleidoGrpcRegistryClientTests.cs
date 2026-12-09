@@ -7,8 +7,8 @@ namespace Kaleido.Registry.Grpc.Client.UnitTests;
 
 public sealed class KaleidoGrpcRegistryClientTests : SutFixture
 {
-    private static KaleidoGrpcRegistryClient CreateSut(GrpcChannel channel) => new(channel,
-        Mock.Of<IKaleidoGrpcCredentialStamper>(), Mock.Of<IKaleidoGrpcResilience>(),
+    private static KaleidoGrpcRegistryClient CreateSut(GrpcChannel channel, IKaleidoGrpcCredentialStamper? stamper = null) => new(channel,
+        stamper ?? Mock.Of<IKaleidoGrpcCredentialStamper>(), Mock.Of<IKaleidoGrpcResilience>(),
         new RegistryGrpcGatewayOrigin(new Uri("https://localhost")));
 
     [Fact]
@@ -20,6 +20,40 @@ public sealed class KaleidoGrpcRegistryClientTests : SutFixture
             .GetCapabilitiesAsync("\"strong-revision\"", TestContext.Current.CancellationToken));
 
         Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("W/\"")]
+    [InlineData("W/\"\"")]
+    [InlineData("W/\"missing-close")]
+    [InlineData("W/\"\"extra")]
+    [InlineData("W/\"abc\"def\"")]
+    [InlineData("W/\"a\nb\"")]
+    public async Task GetAvailabilityAsync_RejectsMalformedWeakRevisionsBeforeSendingCredentials(string revision)
+    {
+        using var channel = GrpcChannel.ForAddress("https://localhost");
+        var credentials = new Mock<IKaleidoGrpcCredentialStamper>(MockBehavior.Strict);
+        var sut = CreateSut(channel, credentials.Object);
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => sut
+            .GetAvailabilityAsync(revision, TestContext.Current.CancellationToken));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+        credentials.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task GetRegistryAsync_RejectsOversizedRevisionBeforeSendingCredentials()
+    {
+        using var channel = GrpcChannel.ForAddress("https://localhost");
+        var credentials = new Mock<IKaleidoGrpcCredentialStamper>(MockBehavior.Strict);
+        var sut = CreateSut(channel, credentials.Object);
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => sut
+            .GetRegistryAsync($"W/\"{new string('x', 253)}\"", TestContext.Current.CancellationToken));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+        credentials.VerifyNoOtherCalls();
     }
 
     [Fact]

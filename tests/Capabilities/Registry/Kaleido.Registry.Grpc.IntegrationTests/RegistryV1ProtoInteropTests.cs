@@ -266,6 +266,186 @@ public sealed class RegistryV1ProtoInteropTests
     }
 
     [Fact]
+    public void SparseCapabilitiesAndDiagnostics_PreserveAbsentOptionalWireFields()
+    {
+        var source = LoadCompleteDocument();
+        var process = source.Services[0].Processes[0];
+        var step = process.Steps[0] with
+        {
+            DisplayName = null,
+            Description = null,
+            Access = null,
+            Result = null,
+            Inputs = [],
+            Bindings = [],
+        };
+        var query = source.Services[1].Queryables[0];
+        var view = query.Views[0] with
+        {
+            DisplayName = null,
+            Description = null,
+            Access = null,
+            Paging = null,
+            Parameters = [],
+            Bindings = [],
+        };
+        var field = query.Fields[0] with
+        {
+            Capabilities = new C.FieldCapabilities { Filter = new C.FilterCapability { Operators = ["equals"] } },
+            Schema = new C.ValueSchema { Type = "string", AllowedValues = [new C.AllowedValueDefinition { Kind = "null" }] },
+        };
+        source = source with
+        {
+            Services = [source.Services[0] with { Processes = [process with { DisplayName = null, Description = null, Steps = [step], Bindings = [] }] },
+                source.Services[1] with { Queryables = [query with
+                {
+                    DisplayName = null, Description = null, DataSourceDescription = null, Access = null,
+                    Result = null, Paging = null, Parameters = [], Views = [view], Fields = [field],
+                }] }],
+            Diagnostics = new C.RegistryDiagnostics
+            {
+                Errors = [new C.RegistryError { Code = "refresh_failed", Source = "registry" }],
+                MissingServices = [new C.MissingServiceDefinition
+                {
+                    Service = new C.MissingServiceReference { Name = "shipping" }, Reason = "expected",
+                }],
+            },
+        };
+        var mapper = new RegistryV1ProtoMapper();
+        var wire = mapper.ToWire(source);
+        var wireStep = wire.Services[0].Processes[0].Steps[0];
+        Assert.False(wireStep.HasDisplayName);
+        Assert.Null(wireStep.Access);
+        Assert.Null(wireStep.Result);
+        Assert.Null(wire.Services[1].Queryables[0].Views[0].Paging);
+        Assert.Null(wire.Services[1].Queryables[0].Fields[0].Capabilities.Search);
+        Assert.False(wire.Diagnostics.MissingServices[0].Service.HasVersion);
+
+        AssertSameV1(source, mapper.FromWire(W.RegistryDocumentV1.Parser.ParseFrom(wire.ToByteArray())));
+    }
+
+    [Fact]
+    public void RichCapabilities_PreserveIndependentViewPagingAndExactScalarConstraints()
+    {
+        var source = LoadCompleteDocument();
+        var query = source.Services[1].Queryables[0];
+        var field = query.Fields[0] with
+        {
+            Description = "Searchable customer name",
+            Notice = new C.NoticeDefinition { Code = "limited", Message = "Some names are withheld." },
+            Schema = new C.ValueSchema
+            {
+                Type = "string",
+                Pattern = "^[a-z]+$",
+                Nullable = false,
+                AllowedValues = [new C.AllowedValueDefinition { Kind = "string", StringValue = "", Description = "Empty name" }],
+                DeniedValues = [new C.AllowedValueDefinition { Kind = "string", StringValue = "blocked" }],
+            },
+        };
+        var boolField = new C.ValueDefinition
+        {
+            Id = "Active",
+            Presence = new C.PresenceDefinition { Required = false, Nullable = false },
+            Schema = new C.ValueSchema
+            {
+                Type = "boolean",
+                AllowedValues = [new C.AllowedValueDefinition { Kind = "boolean", BooleanValue = false }],
+                DeniedValues = [new C.AllowedValueDefinition { Kind = "boolean", BooleanValue = true, Description = "Inactive" }],
+            },
+            Capabilities = new C.FieldCapabilities { Search = new C.SearchCapability { Priority = 2, Match = "exact" } },
+        };
+        var numericField = new C.ValueDefinition
+        {
+            Id = "Score",
+            Presence = new C.PresenceDefinition { Required = false, Nullable = false },
+            Schema = new C.ValueSchema { Type = "number", ExclusiveMinimum = 0.125m, ExclusiveMaximum = 99.875m },
+            Capabilities = new C.FieldCapabilities { Sort = new C.SortCapability { Directions = ["descending"] } },
+        };
+        var view = query.Views[0] with { Description = "Only active customers", Parameters = [field], Paging = null };
+        query = query with
+        {
+            DataSourceDescription = "Customer database",
+            Paging = new C.PagingDefinition
+            {
+                DefaultPageSize = 10,
+                MaximumPageSize = 50,
+                DefaultSort = [new C.SortDefinition { Field = "Name", Direction = "ascending" }],
+            },
+            Parameters = [boolField],
+            Fields = [field, boolField, numericField],
+            Views = [view],
+        };
+        source = source with { Services = [source.Services[0], source.Services[1] with { Queryables = [query] }] };
+        var mapper = new RegistryV1ProtoMapper();
+        var wire = mapper.ToWire(source);
+        var wireQuery = wire.Services[1].Queryables[0];
+        Assert.Equal("Customer database", wireQuery.DataSourceDescription);
+        Assert.NotNull(wireQuery.Paging);
+        Assert.Null(wireQuery.Views[0].Paging);
+        Assert.True(wireQuery.Fields[0].Schema.HasNullable);
+        Assert.False(wireQuery.Fields[0].Schema.Nullable);
+        Assert.Equal("0.125", wireQuery.Fields[2].Schema.ExclusiveMinimum);
+        Assert.True(wireQuery.Fields[1].Schema.AllowedValues[0].HasBooleanValue);
+        Assert.False(wireQuery.Fields[1].Schema.AllowedValues[0].BooleanValue);
+        Assert.True(wireQuery.Fields[0].Schema.AllowedValues[0].HasStringValue);
+        Assert.Empty(wireQuery.Fields[0].Schema.AllowedValues[0].StringValue);
+
+        AssertSameV1(source, mapper.FromWire(W.RegistryDocumentV1.Parser.ParseFrom(wire.ToByteArray())));
+    }
+
+    [Theory]
+    [InlineData("step availability")]
+    [InlineData("step behavior")]
+    [InlineData("view result")]
+    [InlineData("result item schema")]
+    [InlineData("value presence")]
+    [InlineData("value schema")]
+    [InlineData("missing service reference")]
+    public void MissingNestedRequiredWireMessage_FailsClosed(string missing)
+    {
+        var mapper = new RegistryV1ProtoMapper();
+        var wire = mapper.ToWire(LoadCompleteDocument());
+        switch (missing)
+        {
+            case "step availability": wire.Services[0].Processes[0].Steps[0].Availability = null; break;
+            case "step behavior": wire.Services[0].Processes[0].Steps[0].Behavior = null; break;
+            case "view result": wire.Services[1].Queryables[0].Views[0].Result = null; break;
+            case "result item schema": wire.Services[1].Queryables[0].Views[0].Result.ItemSchema = null; break;
+            case "value presence": wire.Services[1].Queryables[0].Fields[0].Presence = null; break;
+            case "value schema": wire.Services[1].Queryables[0].Fields[0].Schema = null; break;
+            case "missing service reference": wire.Diagnostics.MissingServices[0].Service = null; break;
+            default: throw new ArgumentOutOfRangeException(nameof(missing));
+        }
+
+        var failure = Assert.Throws<KaleidoFrameworkException>(() => mapper.FromWire(W.RegistryDocumentV1.Parser.ParseFrom(wire.ToByteArray())));
+        Assert.Equal(FrameworkErrorCodes.TypeMismatch, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("schema bound")]
+    [InlineData("choice value")]
+    public void MalformedNumericWireConstraints_AreRejectedInsteadOfCoerced(string malformed)
+    {
+        var mapper = new RegistryV1ProtoMapper();
+        var wire = mapper.ToWire(LoadCompleteDocument());
+        if (malformed == "schema bound")
+        {
+            wire.Services[0].Processes[0].Steps[0].Inputs[1].Schema.Minimum = "not-a-decimal";
+        }
+        else
+        {
+            wire.Services[0].Processes[0].Steps[0].Inputs[4].Schema.AllowedValues[0].NumericValue = "not-a-decimal";
+        }
+
+        Assert.Throws<FormatException>(() => mapper.FromWire(W.RegistryDocumentV1.Parser.ParseFrom(wire.ToByteArray())));
+    }
+
+    private static C.RegistryDocument LoadCompleteDocument() =>
+        JsonSerializer.Deserialize<C.RegistryDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "complete-registry-v1.json")), WireOptions)
+        ?? throw new InvalidOperationException("V1 fixture did not deserialize.");
+
+    [Fact]
     public void LocalRegistryProto_UsesItsCapabilityOwnedServiceName() =>
         Assert.Equal("kaleido.registry.v1.KaleidoLocalRegistry", W.KaleidoLocalRegistry.Descriptor.FullName);
 }
