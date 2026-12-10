@@ -40,6 +40,7 @@ Each service maps and retains its own local Registry alongside its capability en
 | Page | What you learn |
 | --- | --- |
 | [Getting started](getting-started.md) | A service from zero: a query source, two steps, HTTP, then MCP |
+| [HTTP consumers](consumers.md) | Caller-filtered Registry, process run loop, forms, idempotency, errors and hand-offs (PriorAuth UI example) |
 | [Settings example](examples/kaleido-settings.jsonc) | Complete Core and Queryable JSON settings, with code-only inputs noted; add other owners as their projects are processed |
 | [Processes](processes.md) | Steps, handlers, relationships, outcomes, changing a step |
 | [Queries](queries.md) | Sources, views, query contexts, paging and counting, delegated sources |
