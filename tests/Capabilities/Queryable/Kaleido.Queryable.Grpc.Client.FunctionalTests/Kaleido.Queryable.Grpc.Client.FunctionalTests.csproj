@@ -3,6 +3,7 @@
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<PackageReference Include="Grpc.Net.Client" />
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+		<PackageReference Include="Microsoft.Bcl.Cryptography" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Client\Kaleido.Queryable.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Grpc.Server\Kaleido.Queryable.Grpc.Server.csproj" />

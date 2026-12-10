@@ -4,6 +4,7 @@
 		<PackageReference Include="Grpc.Net.Client" />
 		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+		<PackageReference Include="Microsoft.Bcl.Cryptography" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
 		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients.Grpc\Kaleido.Clients.Grpc.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Process\Kaleido.Process.Grpc.Client\Kaleido.Process.Grpc.Client.csproj" />
