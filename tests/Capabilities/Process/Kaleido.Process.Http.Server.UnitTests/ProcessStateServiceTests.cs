@@ -33,6 +33,8 @@ public sealed class ProcessStateServiceTests : Kaleido.UnitTests.SutFixture
         filter.Setup(x => x.FilterAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, string? required, IReadOnlyCollection<string> available, string? _, CancellationToken _) =>
                 new ProcessContinuation(required, available, Notice: null));
+        filter.Setup(x => x.FilterStepsAsync(It.IsAny<IReadOnlyCollection<ProcessStateStep>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<ProcessStateStep> steps, CancellationToken _) => steps);
         return filter.Object;
     }
 
@@ -106,6 +108,8 @@ public sealed class ProcessStateServiceTests : Kaleido.UnitTests.SutFixture
         var filter = new Mock<IProcessContinuationFilter>();
         filter.Setup(x => x.FilterAsync(context.ProcessId, "SecretStep", It.IsAny<IReadOnlyCollection<string>>(), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProcessContinuation(RequiredStep: null, AvailableSteps: [], ProcessContinuationFilter.NotPermitted));
+        filter.Setup(x => x.FilterStepsAsync(It.IsAny<IReadOnlyCollection<ProcessStateStep>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<ProcessStateStep> steps, CancellationToken _) => steps);
 
         var result = await CreateSut(StoreReturning(context), continuations: filter.Object).GetCurrentState(context.ProcessId, CancellationToken.None);
 

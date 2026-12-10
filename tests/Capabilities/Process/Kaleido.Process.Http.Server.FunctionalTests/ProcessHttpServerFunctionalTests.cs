@@ -404,8 +404,26 @@ public sealed class ProcessHttpServerFunctionalTests
         Assert.Null(clerkState.RequiredStep);
         Assert.Empty(clerkState.AvailableSteps);
         Assert.Equal(ProcessorErrorCodes.NotPermitted, clerkState.Notice?.Code);
+        Assert.DoesNotContain(clerkState.Steps, step => step.StepName == nameof(VisibilityAdminStep));
+        Assert.Contains(clerkState.Steps, step => step.StepName == nameof(VisibilityClerkStep) && step.FirstExecuted is null);
         var adminState = Assert.IsType<ProcessStateSnapshot>(await admin.GetFromJsonAsync<ProcessStateSnapshot>(url, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Equal(nameof(VisibilityAdminStep), adminState.RequiredStep);
+        Assert.Contains(adminState.Steps, step => step.StepName == nameof(VisibilityAdminStep) && step.FirstExecuted is null);
+
+        using var finish = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/visibilityadminstep")
+        {
+            Content = JsonContent.Create(new ExecuteStepRequest<VisibilityAdminStep> { ProcessStep = new VisibilityAdminStep() }, options: KaleidoJsonOptions.Options),
+        };
+        finish.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.ProcessId, started.ProcessId.ToString("D"));
+        using var finished = await admin.SendAsync(finish, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+
+        var clerkAfter = Assert.IsType<ProcessStateSnapshot>(await clerk.GetFromJsonAsync<ProcessStateSnapshot>(url, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Contains(clerkAfter.Steps, step => step.StepName == nameof(VisibilityAdminStep)
+            && step.Status == StepExecutionStatus.Completed && step.FirstExecuted is not null);
+        Assert.DoesNotContain(clerkAfter.Steps, step => step.StepName == nameof(VisibilityClerkStep));
+        var adminAfter = Assert.IsType<ProcessStateSnapshot>(await admin.GetFromJsonAsync<ProcessStateSnapshot>(url, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(adminAfter.Steps, step => step.StepName == nameof(VisibilityClerkStep));
     }
 
     [Fact]

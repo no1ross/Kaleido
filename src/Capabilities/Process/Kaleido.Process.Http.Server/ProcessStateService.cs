@@ -40,6 +40,7 @@ internal sealed partial class ProcessStateService(
             RequiredInformationRequest = continuation.RequiredStep is null ? null : snapshot.RequiredInformationRequest,
             AvailableSteps = continuation.AvailableSteps,
             Notice = continuation.Notice,
+            Steps = await continuations.FilterStepsAsync(snapshot.Steps, cancellationToken),
         };
     }
 

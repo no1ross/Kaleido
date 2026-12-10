@@ -15,6 +15,9 @@ internal interface IProcessContinuationFilter
         IReadOnlyCollection<string> availableSteps,
         string? targetProcessorName,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyCollection<ProcessStateStep>> FilterStepsAsync(
+        IReadOnlyCollection<ProcessStateStep> steps, CancellationToken cancellationToken);
 }
 
 [ExcludeFromCodeCoverage]
@@ -63,6 +66,13 @@ internal sealed partial class ProcessContinuationFilter(
 
         return new ProcessContinuation(requiredStep, permitted, notice);
     }
+
+    public Task<IReadOnlyCollection<ProcessStateStep>> FilterStepsAsync(
+        IReadOnlyCollection<ProcessStateStep> steps, CancellationToken cancellationToken) =>
+        ProcessStateSnapshot.FilterStepsAsync(steps, definitions.Process(),
+            async (step, token) => !authorizer.IsEnforced ||
+                await authorizer.CanAccessAsync(step.Access.ToAuthorization(serviceOptions.ServiceName), token),
+            cancellationToken);
 
     private AuthorizationMetadata? AuthorizationOf(string name)
     {

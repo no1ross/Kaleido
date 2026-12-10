@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 
 namespace Kaleido.Process;
@@ -84,5 +85,42 @@ public sealed record ProcessStateSnapshot
             CreatedBy = context.CreatedBy,
             UpdatedBy = context.UpdatedBy,
         };
+    }
+
+    internal static async Task<IReadOnlyCollection<ProcessStateStep>> FilterStepsAsync(
+        IReadOnlyCollection<ProcessStateStep> steps,
+        ProcessDefinition process,
+        Func<StepDefinition, CancellationToken, Task<bool>> canAccess,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(process);
+        ArgumentNullException.ThrowIfNull(canAccess);
+        var definitions = process.Steps.ToDictionary(step => step.Id, StringComparer.OrdinalIgnoreCase);
+        var completed = steps.Where(step => step.Status == StepExecutionStatus.Completed)
+            .Select(step => step.StepName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var visible = new List<ProcessStateStep>();
+        foreach (var step in steps)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (step.FirstExecuted is not null || step.Status != StepExecutionStatus.Pending)
+            {
+                visible.Add(step);
+                continue;
+            }
+
+            if (!definitions.TryGetValue(step.StepName, out var definition)
+                || definition.Availability.AvailableUntil.Any(completed.Contains))
+            {
+                continue;
+            }
+
+            if (await canAccess(definition, cancellationToken))
+            {
+                visible.Add(step);
+            }
+        }
+
+        return visible;
     }
 }
