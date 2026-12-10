@@ -29,6 +29,7 @@ public sealed class KaleidoGrpcRegistryClientTests : SutFixture
     [InlineData("W/\"\"extra")]
     [InlineData("W/\"abc\"def\"")]
     [InlineData("W/\"a\nb\"")]
+    [InlineData("W/\"tag\" ")]
     public async Task GetAvailabilityAsync_RejectsMalformedWeakRevisionsBeforeSendingCredentials(string revision)
     {
         using var channel = GrpcChannel.ForAddress("https://localhost");

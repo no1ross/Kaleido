@@ -18,6 +18,7 @@ public sealed class KaleidoGrpcClientServiceCollectionExtensionsTests : SutFixtu
 
         Assert.Same(builder.Object, builder.Object.AddGrpcClientResilience());
         Assert.Same(builder.Object, builder.Object.AddGrpcClientResilience());
+        Assert.Same(builder.Object, builder.Object.AddGrpcClientResilience(new KaleidoGrpcResilienceOptions { MaxRetryAttempts = 1 }));
         Assert.Equal(1, services.Single(x => x.ServiceType == typeof(KaleidoGrpcResilienceOptions))
             .ImplementationInstance is KaleidoGrpcResilienceOptions options ? options.MaxRetryAttempts : -1);
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions,

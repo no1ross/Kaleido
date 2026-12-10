@@ -54,6 +54,32 @@ public sealed class ProcessGrpcIdempotencyTests : SutFixture
     }
 
     [Fact]
+    public async Task ExecuteAsync_UsesNamedCallerIdentityWhenNoCallerIdWasAvailable()
+    {
+        correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { CallerName = "alice" });
+        IdempotencyRecord? admitted = null;
+        store.Setup(x => x.AdmitAsync(It.IsAny<IdempotencyRecord>(), It.IsAny<CancellationToken>()))
+            .Callback<IdempotencyRecord, CancellationToken>((record, _) => admitted = record).ReturnsAsync((IdempotencyRecord?)null);
+        store.Setup(x => x.CompleteAsync(It.IsAny<IdempotencyRecord>(), CancellationToken.None)).ReturnsAsync(true);
+        var call = CreateCall();
+
+        await CreateSut().ExecuteAsync(new ProcessExecuteRequestV1 { IdempotencyKey = "named-key" }, call.Object,
+            _ => Task.FromResult(new ProcessExecuteReplyV1()), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ProcessGrpcIdempotency.RecordKey("clinic", "1", "name", "alice", "named-key"), admitted?.Key);
+        Assert.NotEqual(ProcessGrpcIdempotency.RecordKey("clinic", "1", "id", "alice", "named-key"), admitted?.Key);
+    }
+
+    [Fact]
+    public void RecordKey_TreatsAbsentVersionAsEmptyWithoutConflatingDifferentParts()
+    {
+        Assert.Equal(ProcessGrpcIdempotency.RecordKey("clinic", "", "id", "alice", "key"),
+            ProcessGrpcIdempotency.RecordKey("clinic", null, "id", "alice", "key"));
+        Assert.NotEqual(ProcessGrpcIdempotency.RecordKey("clinic", null, "id", "alice", "key"),
+            ProcessGrpcIdempotency.RecordKey("clinic", null, "id", "alic", "ekey"));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ReplaysCompletedProtobufInsteadOfRunningTheStepTwice()
     {
         correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { CallerId = "alice" });
@@ -122,6 +148,24 @@ public sealed class ProcessGrpcIdempotencyTests : SutFixture
             _ => Task.FromException<ProcessExecuteReplyV1>(failure), TestContext.Current.CancellationToken));
 
         Assert.Same(failure, actual);
+        Assert.Equal(IdempotencyState.OutcomeUnknown, completed?.State);
+        store.Verify(x => x.CompleteAsync(It.IsAny<IdempotencyRecord>(), CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CanceledStepFinalizesUnknownOutcomeWithoutSwallowingCancellation()
+    {
+        correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { CallerId = "alice" });
+        IdempotencyRecord? completed = null;
+        store.Setup(x => x.CompleteAsync(It.IsAny<IdempotencyRecord>(), CancellationToken.None))
+            .Callback<IdempotencyRecord, CancellationToken>((record, _) => completed = record).ReturnsAsync(true);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateSut().ExecuteAsync(
+            new ProcessExecuteRequestV1 { IdempotencyKey = "canceled-step" }, CreateCall().Object,
+            _ => Task.FromCanceled<ProcessExecuteReplyV1>(cancellation.Token), cancellation.Token));
+
         Assert.Equal(IdempotencyState.OutcomeUnknown, completed?.State);
         store.Verify(x => x.CompleteAsync(It.IsAny<IdempotencyRecord>(), CancellationToken.None), Times.Once);
     }

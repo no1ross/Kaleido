@@ -115,6 +115,82 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
+    public async Task ForCaller_FiltersEachViewAndStepIndependentlyWithoutPromotingDirectAccess()
+    {
+        evaluator.SetupGet(x => x.IsEnforced).Returns(true);
+        evaluator.Setup(x => x.CanAccessAsync(It.Is<AuthorizationMetadata>(access => access.AllowAnonymous),
+            It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var publicAccess = new AccessDefinition { Mode = "anonymous" };
+        var result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "string" } };
+        var queryable = new QueryableDefinition
+        {
+            Id = "members",
+            Bindings = [new BindingDefinition { Transport = "grpc", Operation = "query" }],
+            Views = [new QueryableViewDefinition { Id = "public", Access = publicAccess, Result = result },
+                new QueryableViewDefinition { Id = "private", Result = result }],
+        };
+        var process = new ProcessDefinition
+        {
+            Id = "clinic",
+            InitialSteps = ["public", "private"],
+            Steps = [new StepDefinition
+            {
+                Id = "public", Access = publicAccess, Availability = new StepAvailabilityDefinition(),
+                Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            }, new StepDefinition
+            {
+                Id = "private", Availability = new StepAvailabilityDefinition(),
+                Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            }],
+        };
+        var full = Document(Service("clinic", [process], [queryable]));
+
+        var filtered = await CreateSut().ForCallerAsync(full, Caller("alice"), evaluator.Object,
+            local: true, TestContext.Current.CancellationToken);
+
+        var visible = Assert.Single(filtered.Services);
+        Assert.Equal("public", Assert.Single(Assert.Single(visible.Processes).Steps).Id);
+        Assert.Equal(["public"], Assert.Single(visible.Processes).InitialSteps);
+        var source = Assert.Single(visible.Queryables);
+        Assert.Empty(source.Bindings);
+        Assert.Equal("public", Assert.Single(source.Views).Id);
+        Assert.Equal(2, Assert.Single(full.Services).Queryables[0].Views.Count);
+        Assert.Equal(2, Assert.Single(full.Services).Processes[0].Steps.Count);
+    }
+
+    [Fact]
+    public async Task ForCaller_NotifiesThePublisherWhenALookupIsRedacted()
+    {
+        evaluator.SetupGet(x => x.IsEnforced).Returns(true);
+        evaluator.Setup(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<ClaimsPrincipal>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var input = Lookup("absent");
+        var step = new StepDefinition
+        {
+            Id = "start",
+            Availability = new StepAvailabilityDefinition(),
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            Inputs = [input],
+        };
+        var full = Document(Service("clinic", [new ProcessDefinition { Id = "clinic", Steps = [step] }]));
+        StepDefinition? deniedStep = null;
+        ValueDefinition? deniedInput = null;
+        LookupSourceDefinition? deniedLookup = null;
+
+        var filtered = await CreateSut().ForCallerAsync(full, Caller("alice"), evaluator.Object, local: false,
+            (candidate, value, lookup) => (deniedStep, deniedInput, deniedLookup) = (candidate, value, lookup),
+            TestContext.Current.CancellationToken);
+
+        Assert.Same(step, deniedStep);
+        Assert.Same(input, deniedInput);
+        Assert.Equal("absent", deniedLookup?.Service.Name);
+        var redacted = Assert.Single(Assert.Single(Assert.Single(filtered.Services).Processes).Steps).Inputs;
+        Assert.Null(Assert.Single(redacted).ValueSource);
+        Assert.Equal("pro_not_permitted", redacted[0].Notice?.Code);
+        Assert.NotNull(input.ValueSource);
+    }
+
+    [Fact]
     public async Task ForCaller_MissingSnapshotIsRejectedBeforeFiltering()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => CreateSut().ForCallerAsync(null!, Caller("alice"),

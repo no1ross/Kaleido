@@ -96,6 +96,30 @@ public sealed class KaleidoGrpcCorrelationTests : SutFixture
         Assert.Null(context.CallerId);
     }
 
+    [Theory]
+    [InlineData("azp")]
+    [InlineData("appid")]
+    [InlineData(null)]
+    public void Read_UsesOnlyAuthenticatedApplicationClaimsForTheCallerActor(string? claim)
+    {
+        active.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+        var identity = new ClaimsIdentity(claim is null ? [] : [new Claim(claim, "approved-app")], "test");
+
+        var context = CreateSut().Read([], new ClaimsPrincipal(identity), "generated", trustIdentity: true);
+
+        Assert.Equal(claim is null ? null : "approved-app", context.CallerActor);
+    }
+
+    [Fact]
+    public void Read_IgnoresAHostFallbackMadeOnlyOfStrippedCharacters()
+    {
+        active.Setup(x => x.Current).Returns(new KaleidoCorrelationContext { RequestId = "ambient-request" });
+
+        var context = CreateSut().Read([], new ClaimsPrincipal(), "\u0001\u0080", trustIdentity: false);
+
+        Assert.Equal("ambient-request", context.RequestId);
+    }
+
     [Fact]
     public void Stamp_DropsInboundHopIdentityAndBoundsForwardedMetadata()
     {

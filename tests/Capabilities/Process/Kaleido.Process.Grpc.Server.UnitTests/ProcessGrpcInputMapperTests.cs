@@ -48,6 +48,21 @@ public sealed class ProcessGrpcInputMapperTests : SutFixture
     private sealed record IntakeStep : IProcessStep;
 
     [Fact]
+    public void FromWire_PreservesAValidProcessIdAndTypedStep()
+    {
+        var id = Guid.NewGuid();
+        registry.Setup(x => x.Find("Intake"))
+            .Returns(new ProcessStepRegistration(typeof(IntakeStep), null, typeof(object)));
+        var request = new ProcessExecuteRequestV1 { ProcessId = id.ToString("D") };
+        request.Steps.Add(new ProcessStepInputV1 { StepName = "Intake", InputJson = ByteString.CopyFromUtf8("{}") });
+
+        var mapped = CreateSut().FromWire(request);
+
+        Assert.Equal(id, mapped.ProcessId);
+        Assert.IsType<IntakeStep>(mapped.Processor.Steps["Intake"]);
+    }
+
+    [Fact]
     public void FromWire_DoesNotInventAnUnknownStepType()
     {
         var request = new ProcessExecuteRequestV1();

@@ -98,6 +98,23 @@ public sealed class KaleidoProcessGrpcServiceTests : SutFixture
         runtime.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task GetState_RejectsInvalidCorrelationBeforeAuthorizationOrStoreAccess()
+    {
+        grpcCorrelation.Setup(x => x.Read(It.IsAny<global::Grpc.Core.Metadata>(), It.IsAny<ClaimsPrincipal>(),
+            It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<Guid?>()))
+            .Throws(new KaleidoValidationException(ProcessorErrorCodes.InvalidRequest, "Invalid correlation metadata."));
+        var call = CreateCall();
+
+        var reply = await CreateSut().GetState(new ProcessStateRequestV1 { ProcessId = Guid.NewGuid().ToString("D") }, call.Object);
+
+        Assert.Null(reply.Snapshot);
+        Assert.Contains(call.Object.ResponseTrailers, trailer => trailer.Key == "kaleido-error-code"
+            && trailer.Value == ProcessorErrorCodes.InvalidRequest);
+        access.VerifyNoOtherCalls();
+        contextStore.VerifyNoOtherCalls();
+    }
+
     private void StampCorrelation() => grpcCorrelation.Setup(x => x.Read(It.IsAny<global::Grpc.Core.Metadata>(),
         It.IsAny<ClaimsPrincipal>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<Guid?>()))
         .Returns(new KaleidoCorrelationContext { RequestId = "request" });

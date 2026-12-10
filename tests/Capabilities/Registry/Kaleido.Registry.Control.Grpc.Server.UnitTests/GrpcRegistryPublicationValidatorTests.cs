@@ -327,6 +327,53 @@ public sealed class GrpcRegistryPublicationValidatorTests : SutFixture
             CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
     }
 
+    [Theory]
+    [InlineData("null-step")]
+    [InlineData("step-without-bindings")]
+    [InlineData("null-view")]
+    [InlineData("view-without-bindings")]
+    public void MalformedNestedCapabilityEntries_AreRefusedWithoutPublishing(string malformed)
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var step = Assert.Single(process.Steps);
+        var source = Assert.Single(registration.Queryables);
+        var view = Assert.Single(source.Views);
+        registration = malformed switch
+        {
+            "null-step" => registration with { Processes = [process with { Steps = [null!] }] },
+            "step-without-bindings" => registration with { Processes = [process with { Steps = [step with { Bindings = null! }] }] },
+            "null-view" => registration with { Queryables = [source with { Views = [null!] }] },
+            _ => registration with { Queryables = [source with { Views = [view with { Bindings = null! }] }] },
+        };
+
+        Assert.Equal("A gRPC binding must name a supported capability operation, protobuf service and method without HTTP details.",
+            CreateSut().Validate(registration, new TransportRouteDefinition { Transport = "grpc" }));
+    }
+
+    [Fact]
+    public void DefaultRoute_IgnoresMalformedNestedEntriesRatherThanInferringAnUnsafeRoute()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        var source = Assert.Single(registration.Queryables);
+        Assert.Null(CreateSut().DefaultRoute(registration with
+        {
+            Processes = [process with { Bindings = [null!], Steps = null! }],
+            Queryables = [source with { Bindings = null!, Views = null! }],
+        }));
+        Assert.Null(CreateSut().DefaultRoute(registration with
+        {
+            Processes = [process with { Bindings = null!, Steps = [null!] }],
+            Queryables = [source with { Bindings = [], Views = [null!] }],
+        }));
+        Assert.Null(CreateSut().DefaultRoute(registration with
+        {
+            Processes = [process with { Bindings = [], Steps = [Assert.Single(process.Steps) with { Bindings = null! }] }],
+            Queryables = [source with { Bindings = [], Views = [Assert.Single(source.Views) with { Bindings = null! }] }],
+        }));
+    }
+
     [Fact]
     public void AGrpcBindingWithHttpDetails_IsRefused()
     {

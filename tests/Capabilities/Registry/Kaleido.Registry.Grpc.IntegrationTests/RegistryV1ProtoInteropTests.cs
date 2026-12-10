@@ -209,6 +209,27 @@ public sealed class RegistryV1ProtoInteropTests
         Assert.Equal(7, W.KaleidoControlRegistry.Descriptor.Methods.Count);
     }
 
+    [Fact]
+    public void EmptyAuthorityDocumentsAndErrors_PreserveEmptyCollectionsWithoutInventingRevisions()
+    {
+        var mapper = new RegistryV1ProtoMapper();
+        var contract = new C.RegistryContractDescriptor { Name = C.RegistryContractNames.Registry, Version = C.RegistryContractNames.Version };
+        var snapshot = new C.RegistrySnapshot { GeneratedAt = DateTimeOffset.UnixEpoch };
+        var errors = new C.RegistryErrorResponse { Contract = contract };
+        AssertSameV1(errors, mapper.FromWire(W.RegistryErrorResponseV1.Parser.ParseFrom(mapper.ToWire(errors).ToByteArray())));
+
+        var availability = new C.RegistryAvailabilityDocument
+        {
+            Contract = contract,
+            Snapshot = snapshot,
+            AvailabilityIntervalMilliseconds = 1000,
+        };
+        AssertSameV1(availability, mapper.FromWire(W.RegistryAvailabilityV1.Parser.ParseFrom(mapper.ToWire(availability).ToByteArray())));
+
+        var status = new C.RegistryStatusDocument { Contract = contract, Snapshot = snapshot };
+        AssertSameV1(status, mapper.FromWire(W.RegistryStatusV1.Parser.ParseFrom(mapper.ToWire(status).ToByteArray())));
+    }
+
     private static void AssertSameV1<T>(T expected, T actual) =>
         Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected, WireOptions),
             JsonSerializer.SerializeToElement(actual, WireOptions)));

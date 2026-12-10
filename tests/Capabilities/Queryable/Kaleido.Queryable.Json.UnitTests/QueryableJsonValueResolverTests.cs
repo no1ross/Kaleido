@@ -34,6 +34,24 @@ public sealed class QueryableJsonValueResolverTests : SutFixture<QueryableJsonVa
         Assert.DoesNotContain("256", invalid.Message, StringComparison.Ordinal);
     }
 
+    public static TheoryData<string, Type> OutOfRangeScalars => new()
+    {
+        { "128", typeof(sbyte) },
+        { "32768", typeof(short) },
+        { "65536", typeof(ushort) },
+        { "1e30", typeof(decimal) },
+    };
+
+    [Theory]
+    [MemberData(nameof(OutOfRangeScalars))]
+    public void Resolve_RejectsOutOfRangeScalarsWithoutLeakingTheirValues(string json, Type target)
+    {
+        var failure = Assert.Throws<KaleidoValidationException>(() => Sut.Resolve(Value(json), target, "count"));
+
+        Assert.Equal(QueryableErrorCodes.InvalidFilterValue, failure.Code);
+        Assert.DoesNotContain(json, failure.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Resolve_LeavesUnknownFieldsForNeutralValidationAndRejectsObjects()
     {

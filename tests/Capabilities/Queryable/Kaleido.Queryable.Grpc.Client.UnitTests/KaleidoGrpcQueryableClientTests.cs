@@ -93,6 +93,18 @@ public sealed class KaleidoGrpcQueryableClientTests : SutFixture
         VerifyNoOutboundCalls();
     }
 
+    [Fact]
+    public async Task QuerySourceAsync_RejectsUnexpectedVersionEvenWhenTheRegistryMatchesItsTarget()
+    {
+        var service = PublishedService() with { Id = new ServiceReference { Name = "clinic", Version = "2" } };
+        SetupTarget(services: [service], resolvedVersion: "2");
+
+        await AssertRouteUnavailableAsync(() => CreateSut().QuerySourceAsync<Row>("catalog", new QueryRequest(),
+            TestContext.Current.CancellationToken));
+
+        VerifyNoOutboundCalls();
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("duplicate")]
@@ -200,7 +212,8 @@ public sealed class KaleidoGrpcQueryableClientTests : SutFixture
         mapper.Setup(x => x.ToWire("catalog", viewId, request)).Returns(wire);
         mapper.Setup(x => x.FromWire<Row>(reply)).Returns(result);
         credentials.Setup(x => x.ForCallerAsync(TestContext.Current.CancellationToken)).ReturnsAsync(headers);
-        grpcCorrelation.Setup(x => x.Stamp(It.IsAny<KaleidoCorrelationContext>(), "consumer", null)).Returns([]);
+        grpcCorrelation.Setup(x => x.Stamp(It.IsAny<KaleidoCorrelationContext>(), "consumer", null))
+            .Returns(new global::Grpc.Core.Metadata { { KaleidoGrpcMetadataNames.RequestId, "request" } });
         using var channel = GrpcChannel.ForAddress(origin);
         pool.Setup(x => x.ForOrigin(origin)).Returns(channel);
         resilience.Setup(x => x.ExecuteAsync(It.IsAny<Func<CancellationToken, Task<QueryReplyV1>>>(), "clinic", "1",
@@ -219,6 +232,7 @@ public sealed class KaleidoGrpcQueryableClientTests : SutFixture
             origin, false, null, TestContext.Current.CancellationToken), Times.Once);
         Assert.Equal(central ? "clinic" : null, headers.GetValue(KaleidoGrpcMetadataNames.TargetService));
         Assert.Equal(central ? "1" : null, headers.GetValue(KaleidoGrpcMetadataNames.TargetVersion));
+        Assert.Equal("request", headers.GetValue(KaleidoGrpcMetadataNames.RequestId));
     }
 
     private void SetupTarget(IReadOnlyList<QueryableDefinition>? sources = null, IReadOnlyList<ServiceDefinition>? services = null,

@@ -54,6 +54,17 @@ public sealed class QueryableGrpcRequestMapperTests : SutFixture
     }
 
     [Fact]
+    public void Resolve_EmptyFilterDoesNotInventAnOperationOrTypedValue()
+    {
+        var request = new QueryRequestV1 { Filter = new QueryFilterV1() };
+
+        var body = Assert.IsType<QueryBody>(CreateSut().Resolve(request, [], typeof(Record), Mock.Of<IQueryableV1Definitions>()));
+
+        Assert.Null(body.Filter?.Condition);
+        Assert.Null(body.Filter?.Group);
+    }
+
+    [Fact]
     public void Resolve_MapsNestedGroupsOptionalPagingAndTypedParameters()
     {
         var definitions = new Mock<IQueryableV1Definitions>();

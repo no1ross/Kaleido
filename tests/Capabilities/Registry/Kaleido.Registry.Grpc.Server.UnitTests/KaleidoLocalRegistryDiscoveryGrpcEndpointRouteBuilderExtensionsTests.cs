@@ -19,6 +19,17 @@ public sealed class KaleidoLocalRegistryDiscoveryGrpcEndpointRouteBuilderExtensi
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
     }
 
+    [Fact]
+    public void MapKaleidoLocalRegistryDiscoveryGrpc_RejectsAProviderWithoutRegistrationInspection()
+    {
+        var endpoints = new Mock<IEndpointRouteBuilder>();
+        endpoints.Setup(x => x.ServiceProvider).Returns(Mock.Of<IServiceProvider>());
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(endpoints.Object.MapKaleidoLocalRegistryDiscoveryGrpc);
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -71,7 +71,8 @@ internal sealed class KaleidoGrpcQueryableClient(
             string.Equals(service.Id.Name, target.Service.Service.Name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(service.Id.Version, target.Service.Service.Version, StringComparison.Ordinal))
             .Take(2).ToArray();
-        if (services.Length != 1)
+        if (services.Length != 1 || (serviceVersion is not null
+            && !string.Equals(serviceVersion, target.Service.Service.Version, StringComparison.Ordinal)))
         {
             throw Missing("service", serviceName);
         }

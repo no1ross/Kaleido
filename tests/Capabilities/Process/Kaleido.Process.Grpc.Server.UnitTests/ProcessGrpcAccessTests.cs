@@ -11,9 +11,9 @@ public sealed class ProcessGrpcAccessTests : SutFixture
     private readonly Mock<IKaleidoGrpcAuthorizer> authorization = new();
     private readonly Mock<IProcessV1Definitions> definitions = new();
 
-    private ProcessGrpcAccess CreateSut() => new(definitions.Object,
+    private ProcessGrpcAccess CreateSut(bool includeFrameworkMessages = false) => new(definitions.Object,
         new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
-        new KaleidoProcessGrpcOptions(), authorization.Object);
+        new KaleidoProcessGrpcOptions { IncludeFrameworkMessages = includeFrameworkMessages }, authorization.Object);
 
     [Fact]
     public async Task ForCallerAsync_FailsClosedOnAnUnknownStoredContinuation()
@@ -34,6 +34,43 @@ public sealed class ProcessGrpcAccessTests : SutFixture
         Assert.Equal(FrameworkErrorCodes.MissingRegistration, failure.Code);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IsEnforced_ReflectsTheHostAuthorizationMode(bool enforced)
+    {
+        authorization.SetupGet(x => x.IsEnforced).Returns(enforced);
+
+        Assert.Equal(enforced, CreateSut().IsEnforced);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForCallerAsync_RedactsFrameworkDiagnosticsUnlessTheHostOptedIn(bool includeFrameworkMessages)
+    {
+        var diagnostic = new StepProcessingMessage { Type = MessageType.Warning, Code = "trace", Message = "Framework detail." };
+        var result = new ProcessResult
+        {
+            ProcessId = Guid.NewGuid(),
+            State = ProcessExecutionState.Active,
+            Steps = [new ProcessStepResult
+            {
+                StepName = "start", CandidateStatus = StepCandidateStatus.Built, IncludedInExecutionPlan = true,
+                RuntimeMessages = [diagnostic],
+            }],
+        };
+
+        var visible = await CreateSut(includeFrameworkMessages).ForCallerAsync(result, new ClaimsPrincipal(),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(includeFrameworkMessages, Assert.Single(visible.Steps).RuntimeMessages.Count == 1);
+        if (includeFrameworkMessages)
+        {
+            Assert.Same(diagnostic, Assert.Single(Assert.Single(visible.Steps).RuntimeMessages));
+        }
+    }
+
     [Fact]
     public async Task AuthorizeStepsAsync_RequiresHostAccessEvenWhenNoStepsAreSubmitted()
     {
@@ -48,6 +85,22 @@ public sealed class ProcessGrpcAccessTests : SutFixture
         authorization.Verify(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, caller,
             It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task AuthorizeStepsAsync_RejectsAnUnpublishedStepForAnAuthenticatedCaller()
+    {
+        var caller = Caller("alice");
+        authorization.Setup(x => x.CanAccessAsync(AuthorizationMetadata.Unspecified, caller, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var failure = await Assert.ThrowsAsync<KaleidoAuthorizationException>(() => CreateSut().AuthorizeStepsAsync(
+            ["missing"], caller, TestContext.Current.CancellationToken));
+
+        Assert.True(failure.CallerIsAuthenticated);
+        definitions.Verify(x => x.Find("missing"), Times.Once);
+    }
+
+    private static ClaimsPrincipal Caller(string name) => new(new ClaimsIdentity([new Claim("sub", name)], "test"));
 
     [Fact]
     public async Task ForCallerAsync_HidesInaccessibleRequiredAndAvailableSteps()

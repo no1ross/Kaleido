@@ -263,6 +263,22 @@ public sealed class ControlRegistryTests : SutFixture
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Register_NullCapabilityBindings_AreRefusedBeforeStorage(bool queryable)
+    {
+        var registration = Registration();
+        registration = queryable
+            ? registration with { Queryables = [Assert.Single(registration.Queryables) with { Bindings = [null!] }] }
+            : registration with { Processes = [Assert.Single(registration.Processes) with { Bindings = [null!] }] };
+
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
+        store.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Register_UndeclaredNestedTransportBindings_AreRefused(bool queryView)
     {
         var registration = Registration();

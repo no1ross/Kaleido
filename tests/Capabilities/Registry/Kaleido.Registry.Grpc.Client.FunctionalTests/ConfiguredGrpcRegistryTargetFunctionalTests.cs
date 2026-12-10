@@ -60,6 +60,38 @@ public sealed class ConfiguredGrpcRegistryTargetFunctionalTests
         await Assert.ThrowsAsync<KaleidoConfigurationException>(() => resolver.ResolveAsync("clinic", "1", ["http"], TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task DirectResolver_RejectsGrpcRouteThatCarriesHttpDetails()
+    {
+        await using var authority = BuildLocalReplyHost(new LocalReply("clinic", "1", null, "mixed-grpc"));
+        await authority.StartAsync(TestContext.Current.CancellationToken);
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kaleido:Targets:0:ServiceName"] = "clinic",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "http://localhost/",
+        });
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "consumer",
+            ServiceVersion = "1",
+            Assemblies = [typeof(ConfiguredGrpcRegistryTargetFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddLocalRegistryGrpcClient(origin => GrpcChannel.ForAddress(origin, new GrpcChannelOptions
+        {
+            HttpHandler = authority.GetTestServer().CreateHandler(),
+        }));
+        await using var consumer = builder.Build();
+        using var scope = consumer.Services.CreateScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryTargetResolver>();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("clinic", "1",
+            ["grpc"], TestContext.Current.CancellationToken));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+    }
+
     [Theory]
     [InlineData("other", "1")]
     [InlineData("clinic", "2")]
@@ -160,7 +192,12 @@ public sealed class ConfiguredGrpcRegistryTargetFunctionalTests
                 Diagnostics = new RegistryDiagnosticsV1(),
             };
             document.Services.Add(new ServiceV1 { Id = id, Availability = new AvailabilityV1 { Status = "healthy" } });
-            document.Routing.Add(new RouteV1 { Service = id });
+            var route = new RouteV1 { Service = id };
+            if (mode == "mixed-grpc")
+            {
+                route.Transports.Add(new TransportRouteV1 { Transport = "grpc", Http = new HttpRouteV1 { BasePath = "/" } });
+            }
+            document.Routing.Add(route);
             return Task.FromResult(new RegistryReadReply { Revision = overrideRevision ?? revision, Document = document });
         }
     }

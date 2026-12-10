@@ -1,3 +1,5 @@
+using Grpc.Core;
+using Grpc.Net.Client;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
 using Kaleido.Grpc;
@@ -14,12 +16,13 @@ public sealed class KaleidoGrpcProcessorClientTests : SutFixture
     private readonly Mock<IKaleidoGrpcChannelPool> pool = new();
     private readonly Mock<IKaleidoGrpcResilience> resilience = new();
     private readonly Mock<IKaleidoGrpcCorrelation> grpcCorrelation = new();
+    private readonly Mock<IProcessV1ProtoMapper> mapper = new();
     private static readonly Uri DirectOrigin = new("https://clinic.internal/");
     private static readonly string Service = ProtoProcess.Descriptor.FullName;
 
     private KaleidoGrpcProcessorClient CreateSut() => new("clinic", "1", targets.Object,
         new ProcessGrpcChannelFactory(Gateway: null), pool.Object, resilience.Object, credentials.Object,
-        Mock.Of<IProcessV1ProtoMapper>(), Mock.Of<IKaleidoCorrelationContextAccessor>(), grpcCorrelation.Object,
+        mapper.Object, Mock.Of<IKaleidoCorrelationContextAccessor>(), grpcCorrelation.Object,
         new KaleidoServiceOptions { ServiceName = "consumer", ServiceVersion = "1" });
 
     [Fact]
@@ -65,6 +68,17 @@ public sealed class KaleidoGrpcProcessorClientTests : SutFixture
         }, resolvedVersion: variant == "wrong-version" ? "2" : "1");
 
         await AssertRouteUnavailableAsync(() => CreateSut().GetProcessStateAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
+        VerifyNoOutboundCalls();
+    }
+
+    [Fact]
+    public async Task GetProcessStateAsync_RejectsUnexpectedVersionEvenWhenTheRegistryMatchesItsTarget()
+    {
+        var service = PublishedService() with { Id = new ServiceReference { Name = "clinic", Version = "2" } };
+        SetupTarget(services: [service], resolvedVersion: "2");
+
+        await AssertRouteUnavailableAsync(() => CreateSut().GetProcessStateAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
+
         VerifyNoOutboundCalls();
     }
 
@@ -196,6 +210,142 @@ public sealed class KaleidoGrpcProcessorClientTests : SutFixture
         await Assert.ThrowsAsync<KaleidoValidationException>(() => CreateSut().ExecuteAsync(Request(), new string('x', 201),
             TestContext.Current.CancellationToken));
         targets.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task RemoteProcessResponses_RejectMissingOrUnpinnedPayloads(bool state, bool missing)
+    {
+        SetupTarget();
+        using var channel = GrpcChannel.ForAddress(DirectOrigin);
+        var headers = new Metadata();
+        SetupOutbound(channel, headers);
+        var processId = Guid.NewGuid();
+        if (state)
+        {
+            var wire = new ProcessStateSnapshotV1();
+            resilience.Setup(x => x.ExecuteAsync(It.IsAny<Func<CancellationToken, Task<ProcessStateReplyV1>>>(),
+                "clinic", "1", DirectOrigin, false, null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ProcessStateReplyV1 { Snapshot = missing ? null : wire });
+            mapper.Setup(x => x.FromWire(wire)).Returns(new ProcessStateSnapshot
+            {
+                ProcessId = processId,
+                ServiceName = "clinic",
+                ServiceVersion = "2",
+            });
+
+            var failure = await Assert.ThrowsAsync<KaleidoFrameworkException>(() => CreateSut().GetProcessStateAsync(processId,
+                TestContext.Current.CancellationToken));
+            Assert.Equal(FrameworkErrorCodes.TypeMismatch, failure.Code);
+        }
+        else
+        {
+            var wire = new ProcessResultV1();
+            resilience.Setup(x => x.ExecuteAsync(It.IsAny<Func<CancellationToken, Task<ProcessExecuteReplyV1>>>(),
+                "clinic", "1", DirectOrigin, true, ProcessorErrorCodes.IdempotencyInProgress, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ProcessExecuteReplyV1 { Result = missing ? null : wire });
+            mapper.Setup(x => x.FromWire(wire)).Returns(new ProcessResult
+            {
+                ProcessId = processId,
+                ServiceVersion = "2",
+                State = ProcessExecutionState.Active,
+            });
+
+            var failure = await Assert.ThrowsAsync<KaleidoFrameworkException>(() => CreateSut().ExecuteAsync(Request(), "key",
+                TestContext.Current.CancellationToken));
+            Assert.Equal(FrameworkErrorCodes.TypeMismatch, failure.Code);
+        }
+
+        Assert.Equal("request", headers.GetValue(KaleidoGrpcMetadataNames.RequestId));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AcceptsAPinnedProcessIdAndValidStepInputOnTheApprovedChannel()
+    {
+        SetupTarget();
+        using var channel = GrpcChannel.ForAddress(DirectOrigin);
+        var headers = new Metadata();
+        SetupOutbound(channel, headers);
+        var processId = Guid.NewGuid();
+        var reply = new ProcessResultV1();
+        var result = new ProcessResult { ProcessId = processId, ServiceVersion = "1", State = ProcessExecutionState.Active };
+        resilience.Setup(x => x.ExecuteAsync(It.IsAny<Func<CancellationToken, Task<ProcessExecuteReplyV1>>>(),
+            "clinic", "1", DirectOrigin, true, ProcessorErrorCodes.IdempotencyInProgress, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessExecuteReplyV1 { Result = reply });
+        mapper.Setup(x => x.FromWire(reply)).Returns(result);
+
+        var actual = await CreateSut().ExecuteAsync(Request(("Review", new { Code = "ok" })) with { ProcessId = processId },
+            "key", TestContext.Current.CancellationToken);
+
+        Assert.Same(result, actual);
+        Assert.Equal("request", headers.GetValue(KaleidoGrpcMetadataNames.RequestId));
+        pool.Verify(x => x.ForOrigin(DirectOrigin), Times.Once);
+        mapper.Verify(x => x.FromWire(reply), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetProcessStateAsync_ReturnsOnlyThePinnedVersionAndForwardsCorrelation()
+    {
+        SetupTarget();
+        using var channel = GrpcChannel.ForAddress(DirectOrigin);
+        var headers = new Metadata();
+        SetupOutbound(channel, headers);
+        var processId = Guid.NewGuid();
+        var wire = new ProcessStateSnapshotV1();
+        var snapshot = new ProcessStateSnapshot { ProcessId = processId, ServiceName = "clinic", ServiceVersion = "1" };
+        resilience.Setup(x => x.ExecuteAsync(It.IsAny<Func<CancellationToken, Task<ProcessStateReplyV1>>>(),
+            "clinic", "1", DirectOrigin, false, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessStateReplyV1 { Snapshot = wire });
+        mapper.Setup(x => x.FromWire(wire)).Returns(snapshot);
+
+        var actual = await CreateSut().GetProcessStateAsync(processId, TestContext.Current.CancellationToken);
+
+        Assert.Same(snapshot, actual);
+        Assert.Equal("request", headers.GetValue(KaleidoGrpcMetadataNames.RequestId));
+        mapper.Verify(x => x.FromWire(wire), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(StatusCode.Unavailable, false)]
+    [InlineData(StatusCode.NotFound, true)]
+    public async Task GetProcessStateAsync_PropagatesRpcFailureOrCallerCancellation(StatusCode status, bool canceled)
+    {
+        SetupTarget();
+        using var channel = GrpcChannel.ForAddress(DirectOrigin);
+        SetupOutbound(channel, []);
+        using var cancellation = new CancellationTokenSource();
+        if (canceled)
+        {
+            cancellation.Cancel();
+        }
+
+        var failure = new RpcException(new Status(status, "remote failure"));
+        resilience.Setup(x => x.ExecuteAsync(It.IsAny<Func<CancellationToken, Task<ProcessStateReplyV1>>>(),
+            "clinic", "1", DirectOrigin, false, null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
+
+        if (canceled)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateSut().GetProcessStateAsync(Guid.NewGuid(),
+                cancellation.Token));
+        }
+        else
+        {
+            var actual = await Assert.ThrowsAsync<RpcException>(() => CreateSut().GetProcessStateAsync(Guid.NewGuid(),
+                cancellation.Token));
+            Assert.Same(failure, actual);
+        }
+    }
+
+    private void SetupOutbound(GrpcChannel channel, Metadata headers)
+    {
+        credentials.Setup(x => x.ForCallerAsync(It.IsAny<CancellationToken>())).ReturnsAsync(headers);
+        grpcCorrelation.Setup(x => x.Stamp(It.IsAny<KaleidoCorrelationContext>(), "consumer", It.IsAny<Guid?>()))
+            .Returns(new Metadata { { KaleidoGrpcMetadataNames.RequestId, "request" } });
+        pool.Setup(x => x.ForOrigin(DirectOrigin)).Returns(channel);
     }
 
     private void SetupTarget(IReadOnlyList<ProcessDefinition>? processes = null, IReadOnlyList<ServiceDefinition>? services = null,

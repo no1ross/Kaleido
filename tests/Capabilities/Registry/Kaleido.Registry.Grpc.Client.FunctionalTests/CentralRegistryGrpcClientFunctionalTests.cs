@@ -220,6 +220,26 @@ public sealed class CentralRegistryGrpcClientFunctionalTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CentralClient_MapsRemoteDenialWithoutMisreportingAMissingLease(bool heartbeat)
+    {
+        await using var authority = BuildAdversarialAuthority("denied");
+        await authority.StartAsync(TestContext.Current.CancellationToken);
+        await using var host = BuildAdversarialClient(authority);
+        using var scope = host.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>();
+        var contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => heartbeat
+            ? client.HeartbeatAsync(Guid.NewGuid(), new RegistryHeartbeat { Contract = contract, Healthy = true }, TestContext.Current.CancellationToken)
+            : client.GetCapabilitiesAsync(etag: null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(RegistryClientErrorCodes.RequestFailed, failure.Code);
+        Assert.Equal(StatusCode.PermissionDenied.ToString(), failure.Status);
+    }
+
     private static WebApplication BuildAdversarialAuthority(string reply)
     {
         var builder = WebApplication.CreateBuilder();
@@ -253,6 +273,11 @@ public sealed class CentralRegistryGrpcClientFunctionalTests
     {
         public override Task<RegistryReadReply> GetCapabilities(RegistryReadRequest request, ServerCallContext context)
         {
+            if (reply == "denied")
+            {
+                throw new RpcException(new Status(StatusCode.PermissionDenied, "Not permitted"));
+            }
+
             var answer = new RegistryReadReply { Revision = reply == "unchanged-mismatch" ? "other" : "expected" };
             if (reply.StartsWith("unchanged", StringComparison.Ordinal))
             {
@@ -301,15 +326,18 @@ public sealed class CentralRegistryGrpcClientFunctionalTests
         }
 
         public override Task<RegistryLeaseV1> Heartbeat(RegistryHeartbeatRequestV1 request, ServerCallContext context) =>
-            reply == "not-found"
-                ? throw new RpcException(new Status(StatusCode.NotFound, "Lease has expired"))
-                : Task.FromResult(new RegistryLeaseV1
+            reply switch
+            {
+                "not-found" => throw new RpcException(new Status(StatusCode.NotFound, "Lease has expired")),
+                "denied" => throw new RpcException(new Status(StatusCode.PermissionDenied, "Not permitted")),
+                _ => Task.FromResult(new RegistryLeaseV1
                 {
                     Contract = new RegistryContractV1 { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
                     InstanceId = reply == "bad-id" ? "invalid-id" : Guid.Empty.ToString("D"),
                     HeartbeatIntervalMilliseconds = 1000,
                     LeaseUntilUtc = "2026-01-01T00:00:00Z",
-                });
+                }),
+            };
 
         public override Task<RegistryLeaseV1> Register(RegistryRegistrationV1 request, ServerCallContext context) =>
             Task.FromResult(new RegistryLeaseV1
