@@ -53,6 +53,38 @@ public class Impl
     }
 
     [Fact]
+    public async Task ConditionalCallsOnInjectedParameterAndField_Report()
+    {
+        await RunAsync(Registrations + @"
+public class Impl
+{
+    private readonly IFoo _foo;
+    public Impl(IFoo foo)
+    {
+        _foo = foo;
+        foo?{|#0:.Initialize()|};
+        _foo?{|#1:.Initialize()|};
+    }
+}",
+            Expected.WithLocation(0).WithArguments("Initialize", "Impl"),
+            Expected.WithLocation(1).WithArguments("Initialize", "Impl"));
+    }
+
+    [Fact]
+    public async Task ConditionalCallOnLocalVariable_NoDiagnostic()
+    {
+        await RunAsync(Registrations + @"
+public class Impl
+{
+    public Impl(IFoo foo)
+    {
+        IFoo local = null;
+        local?.Initialize();
+    }
+}");
+    }
+
+    [Fact]
     public async Task AssignmentAndThrowIfNull_NoDiagnostic()
     {
         await RunAsync(Registrations + @"

@@ -104,8 +104,12 @@ public sealed class ConstructorWorkAnalyzer : DiagnosticAnalyzer
         }
 
         // calls on 'this' (implicit or explicit) — self-contained init helpers
-        var receiver =
-            (invocation.Expression as MemberAccessExpressionSyntax)?.Expression;
+        var receiver = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax access => access.Expression,
+            MemberBindingExpressionSyntax when invocation.Parent is ConditionalAccessExpressionSyntax conditional => conditional.Expression,
+            _ => null,
+        };
 
         if (receiver is null ||
             receiver.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.ThisExpression))
