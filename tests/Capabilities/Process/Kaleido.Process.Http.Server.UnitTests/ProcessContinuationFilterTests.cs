@@ -115,6 +115,57 @@ public sealed class ProcessContinuationFilterTests : Kaleido.UnitTests.SutFixtur
     }
 
     [Fact]
+    public async Task FilterStepsAsync_HidesNeverRunDeniedAndExpiredStepsButKeepsAttemptedHistory()
+    {
+        Step("Admin", Admins);
+        Step("Clerk", Clerks);
+        Step("Cutoff", Clerks);
+        Step("Expired", Clerks);
+        steps["Expired"] = steps["Expired"] with
+        {
+            Availability = new StepAvailabilityDefinition { AvailableUntil = ["Cutoff"] },
+        };
+        definitions.Setup(x => x.Process()).Returns(new ProcessDefinition { Id = "test-processor", Steps = [.. steps.Values] });
+        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        IReadOnlyCollection<ProcessStateStep> history =
+        [
+            new ProcessStateStep { StepName = "Admin", Status = StepExecutionStatus.Pending },
+            new ProcessStateStep { StepName = "Clerk", Status = StepExecutionStatus.Pending },
+            new ProcessStateStep { StepName = "Expired", Status = StepExecutionStatus.Pending },
+            new ProcessStateStep { StepName = "Cutoff", Status = StepExecutionStatus.Completed, FirstExecuted = now },
+            new ProcessStateStep { StepName = "FormerAdmin", Status = StepExecutionStatus.ValidationFailed, FirstExecuted = now },
+        ];
+
+        var visible = await CreateSut().FilterStepsAsync(history, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Clerk", "Cutoff", "FormerAdmin"], visible.Select(step => step.StepName));
+        Assert.Equal(5, history.Count);
+    }
+
+    [Fact]
+    public async Task FilterStepsAsync_ClosesNeverRunStepAfterCutoffEvenWithoutAuthorizationEnforcement()
+    {
+        authorizer.Setup(x => x.IsEnforced).Returns(false);
+        Step("Cutoff", Clerks);
+        Step("Expired", Admins);
+        steps["Expired"] = steps["Expired"] with
+        {
+            Availability = new StepAvailabilityDefinition { AvailableUntil = ["Cutoff"] },
+        };
+        definitions.Setup(x => x.Process()).Returns(new ProcessDefinition { Id = "test-processor", Steps = [.. steps.Values] });
+        IReadOnlyCollection<ProcessStateStep> history =
+        [
+            new ProcessStateStep { StepName = "Cutoff", Status = StepExecutionStatus.Completed, FirstExecuted = DateTimeOffset.UnixEpoch },
+            new ProcessStateStep { StepName = "Expired", Status = StepExecutionStatus.Pending },
+        ];
+
+        var visible = await CreateSut().FilterStepsAsync(history, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Cutoff"], visible.Select(step => step.StepName));
+        authorizer.Verify(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task WhenAuthorizationIsNotEnforced_EverythingIsKept()
     {
         authorizer.Setup(x => x.IsEnforced).Returns(false);

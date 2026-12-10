@@ -73,6 +73,9 @@ internal sealed class ProcessGrpcAccess(
             RequiredInformationRequest = required is null ? null : snapshot.RequiredInformationRequest,
             AvailableSteps = available,
             Notice = notice,
+            Steps = await ProcessStateSnapshot.FilterStepsAsync(snapshot.Steps, definitions.Process(),
+                async (step, token) => !authorization.IsEnforced || await AllowedAsync(step.Access, principal, token),
+                cancellationToken),
         };
     }
 

@@ -1,3 +1,4 @@
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Observability;
 using Kaleido.Process.Context;
 
@@ -10,6 +11,43 @@ public sealed class ProcessStateSnapshotTests : Kaleido.UnitTests.SutFixture<Pro
         ProcessId = Guid.NewGuid(),
         ServiceName = "catalog",
     };
+
+    [Fact]
+    public async Task FilterStepsAsync_PreservesAttemptsButHidesExpiredAndUnknownNeverRunSteps()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        var steps = new ProcessStateStep[]
+        {
+            new() { StepName = "Cutoff", Status = StepExecutionStatus.Completed, FirstExecuted = now },
+            new() { StepName = "Expired", Status = StepExecutionStatus.Pending },
+            new() { StepName = "Future", Status = StepExecutionStatus.Pending },
+            new() { StepName = "Unknown", Status = StepExecutionStatus.Pending },
+            new() { StepName = "RemovedButAttempted", Status = StepExecutionStatus.ValidationFailed, FirstExecuted = now },
+            new() { StepName = "LegacyAttempt", Status = StepExecutionStatus.Completed },
+        };
+        static StepDefinition Step(string name, IReadOnlyList<string>? until = null) => new()
+        {
+            Id = name,
+            Availability = new StepAvailabilityDefinition { AvailableUntil = until ?? [] },
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+        };
+        var process = new ProcessDefinition
+        {
+            Id = "clinic",
+            Steps = [Step("Cutoff"), Step("Expired", ["cutoff"]), Step("Future")],
+        };
+        var checkedSteps = new List<string>();
+
+        var visible = await ProcessStateSnapshot.FilterStepsAsync(steps, process, (step, _) =>
+        {
+            checkedSteps.Add(step.Id);
+            return Task.FromResult(true);
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Cutoff", "Future", "RemovedButAttempted", "LegacyAttempt"], visible.Select(step => step.StepName));
+        Assert.Equal(["Future"], checkedSteps);
+        Assert.Equal(6, steps.Length);
+    }
 
     [Fact]
     public void FromContext_KeepsProcessAndStepStateWithoutStoreOnlyMetadata()

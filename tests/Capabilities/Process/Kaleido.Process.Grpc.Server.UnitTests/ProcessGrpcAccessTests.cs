@@ -11,6 +11,8 @@ public sealed class ProcessGrpcAccessTests : SutFixture
     private readonly Mock<IKaleidoGrpcAuthorizer> authorization = new();
     private readonly Mock<IProcessV1Definitions> definitions = new();
 
+    public ProcessGrpcAccessTests() => definitions.Setup(x => x.Process()).Returns(new ProcessDefinition { Id = "clinic" });
+
     private ProcessGrpcAccess CreateSut(bool includeFrameworkMessages = false) => new(definitions.Object,
         new KaleidoServiceOptions { ServiceName = "clinic", ServiceVersion = "1" },
         new KaleidoProcessGrpcOptions { IncludeFrameworkMessages = includeFrameworkMessages }, authorization.Object);
@@ -162,6 +164,73 @@ public sealed class ProcessGrpcAccessTests : SutFixture
         Assert.Null(visible.RequiredStep);
         Assert.Equal(["public"], visible.AvailableSteps);
         Assert.Equal(ProcessorErrorCodes.NotPermitted, visible.Notice?.Code);
+    }
+
+    [Fact]
+    public async Task ForCallerAsync_HidesNeverRunDeniedAndExpiredStepsButRetainsAttemptedHistory()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        var open = new AccessDefinition { Mode = "anonymous" };
+        static StepDefinition Step(string id, AccessDefinition? access = null, IReadOnlyList<string>? until = null) => new()
+        {
+            Id = id,
+            Access = access,
+            Availability = new StepAvailabilityDefinition { AvailableUntil = until ?? [] },
+            Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+        };
+        definitions.Setup(x => x.Process()).Returns(new ProcessDefinition
+        {
+            Id = "clinic",
+            Steps = [Step("Admin"), Step("Clerk", open), Step("Expired", open, ["Cutoff"]),
+                Step("Cutoff", open), Step("FormerAdmin")],
+        });
+        authorization.SetupGet(x => x.IsEnforced).Returns(true);
+        authorization.Setup(x => x.CanAccessAsync(It.Is<AuthorizationMetadata>(metadata => metadata.AllowAnonymous),
+            It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var snapshot = new ProcessStateSnapshot
+        {
+            ProcessId = Guid.NewGuid(),
+            ServiceName = "clinic",
+            Steps = [new ProcessStateStep { StepName = "Admin", Status = StepExecutionStatus.Pending },
+                new ProcessStateStep { StepName = "Clerk", Status = StepExecutionStatus.Pending },
+                new ProcessStateStep { StepName = "Expired", Status = StepExecutionStatus.Pending },
+                new ProcessStateStep { StepName = "Cutoff", Status = StepExecutionStatus.Completed, FirstExecuted = now },
+                new ProcessStateStep { StepName = "FormerAdmin", Status = StepExecutionStatus.ValidationFailed, FirstExecuted = now }],
+        };
+
+        var visible = await CreateSut().ForCallerAsync(snapshot, Caller("alice"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Clerk", "Cutoff", "FormerAdmin"], visible.Steps.Select(step => step.StepName));
+        Assert.Equal(5, snapshot.Steps.Count);
+    }
+
+    [Fact]
+    public async Task ForCallerAsync_ClosesNeverRunStepAfterCutoffWithoutEnforcedAuthorization()
+    {
+        definitions.Setup(x => x.Process()).Returns(new ProcessDefinition
+        {
+            Id = "clinic",
+            Steps = [new StepDefinition
+            {
+                Id = "Expired",
+                Availability = new StepAvailabilityDefinition { AvailableUntil = ["Cutoff"] },
+                Behavior = new StepBehaviorDefinition { Purpose = "operation" },
+            }],
+        });
+        var snapshot = new ProcessStateSnapshot
+        {
+            ProcessId = Guid.NewGuid(),
+            ServiceName = "clinic",
+            Steps = [new ProcessStateStep { StepName = "Cutoff", Status = StepExecutionStatus.Completed,
+                FirstExecuted = DateTimeOffset.UnixEpoch },
+                new ProcessStateStep { StepName = "Expired", Status = StepExecutionStatus.Pending }],
+        };
+
+        var visible = await CreateSut().ForCallerAsync(snapshot, new ClaimsPrincipal(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Cutoff"], visible.Steps.Select(step => step.StepName));
+        authorization.Verify(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<ClaimsPrincipal>(),
+            It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

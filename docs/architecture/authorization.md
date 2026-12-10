@@ -111,12 +111,12 @@ When enforcing (`Authenticated` or `ZeroTrust`), requirements are applied to:
   `Kaleido:Registry:LocalReaderPolicy` returns unfiltered binding metadata to direct clients,
   not an authorization grant for their subsequent calls
 
-**A caller is never described a step or a query they may not use (#524).** The filtering goes
-past the capability lists:
+**Caller-facing discovery and next-step choices never describe a step or query the caller may not use (#524).** The filtering goes
+past the capability lists; recorded attempts remain visible to callers admitted to read the process state (#540):
 
 - **Relationships:** a kept step's `dependencies`, `availableAfter` and `availableUntil` keep
   their shape and list only the steps the caller may run.
-- **Next steps:** the execute, per-step and process-state responses list only the`availableSteps`
+- **Next steps:** the execute, per-step and process-state responses list only the `availableSteps`
   the caller may run. A required step the caller may not run gives `requiredStep: null`, and
   available steps none of which the caller may run give an empty list; either way the response
   carries a `notice` (`pro_not_permitted`, "you do not have access to continue this process") that
@@ -133,9 +133,16 @@ past the capability lists:
   calls the published Queryable path with the caller's credential; the destination enforces
   access. An app-only unfiltered catalog read is not permission to execute the lookup. **Hosts that check each other's lookups must share policy names:** a policy is
   evaluated by its name on the host that checks.
+- **State step summaries:** HTTP `GET /processes/{processId}` and gRPC `GetState` omit a never-run
+  `steps[]` entry if its step is not published for this service version, this caller cannot run it,
+  or any step named by its `availableUntil` relationship completed. A permitted step may therefore
+  disappear after its window closes even when authorization is unchanged. An entry with a recorded
+  execution attempt (`FirstExecuted`, or a non-pending status on a legacy row) remains visible,
+  including after its permission or definition changes or its availability closes. Filtering is
+  caller-scoped; it does not change stored process state or invent a `pro_not_permitted` notice for
+  hidden history alone (#540).
 - **Kept on purpose:** a source the caller may not query directly stays listed without its URL
-  while the caller may use one of its views. The process state's step history (`steps`) still
-  names every tracked step (#540).
+  while the caller may use one of its views.
 
 Denials follow standard ASP.NET Core behavior: the host's authentication scheme
 produces the response. Endpoint-metadata denials go through ASP.NET's default
@@ -177,9 +184,9 @@ knows it, and passes the capability checks above, can read and continue that pro
 the MCP `processId` argument) a caller can:
 
 - read the process state, `GET /processes/{processId}` (MCP `get_process_state`): its
-  state, required and available steps, the step history, and who created and last changed the
-  process and each step (`CreatedBy`, `UpdatedBy`, `StartedBy`, `LastUpdatedBy`: caller names and
-  ids);
+  state, caller-filtered required/available steps and never-run step summaries, **recorded attempt
+  summaries even for steps the caller may not run**, and who created and last changed the process
+  and visible steps (`CreatedBy`, `UpdatedBy`, `StartedBy`, `LastUpdatedBy`: caller names and ids);
 - continue it with any step that the step's own `[KaleidoAuthorization]` admits for that caller.
 
 The route needs an authenticated caller when enforcing (or none, when the processor has an
