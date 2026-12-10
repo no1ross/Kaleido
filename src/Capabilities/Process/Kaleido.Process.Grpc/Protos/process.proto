@@ -1,0 +1,134 @@
+syntax = "proto3";
+
+package kaleido.process.v1;
+
+option csharp_namespace = "Kaleido.Process.Grpc.V1";
+
+message ProcessStepInputV1 {
+  string step_name = 1;
+  bytes input_json = 2;
+}
+
+message ProcessExecuteRequestV1 {
+  optional string process_id = 1;
+  repeated ProcessStepInputV1 steps = 2;
+  optional string idempotency_key = 3;
+}
+
+message ProcessStateRequestV1 {
+  string process_id = 1;
+}
+
+message ProcessMessageV1 {
+  string code = 1;
+  string type = 2;
+  string message = 3;
+}
+
+message ProcessStepResultV1 {
+  string step_name = 1;
+  string candidate_status = 2;
+  bool included_in_execution_plan = 3;
+  optional bytes response_json = 4;
+  string execution_status = 5;
+  repeated ProcessMessageV1 runtime_messages = 6;
+  repeated ProcessMessageV1 business_messages = 7;
+}
+
+message ProcessNoticeV1 {
+  string code = 1;
+  string message = 2;
+}
+
+message InformationOptionV1 {
+  string value = 1;
+  optional string display = 2;
+}
+
+message InformationAnswerV1 {
+  string value = 1;
+}
+
+message InformationConditionV1 {
+  string question = 1;
+  string operator = 2;
+  optional string answer = 3;
+}
+
+message InformationItemV1 {
+  string id = 1;
+  string text = 2;
+  string type = 3;
+  bool repeats = 4;
+  repeated InformationOptionV1 options = 5;
+  repeated InformationItemV1 items = 6;
+  repeated InformationAnswerV1 proposed_answers = 7;
+  repeated InformationConditionV1 enable_when = 8;
+  string enable_behavior = 9;
+}
+
+message InformationRequestV1 {
+  string information_request_id = 1;
+  string exchange_id = 2;
+  optional string title = 3;
+  repeated InformationItemV1 items = 4;
+}
+
+message ProcessResultV1 {
+  string process_id = 1;
+  optional string service_version = 2;
+  string state = 3;
+  optional string required_step = 4;
+  InformationRequestV1 required_information_request = 5;
+  optional string target_processor_name = 6;
+  optional string target_processor_version = 7;
+  ProcessNoticeV1 notice = 8;
+  repeated string available_steps = 9;
+  repeated ProcessStepResultV1 steps = 10;
+}
+
+message ProcessExecuteReplyV1 {
+  ProcessResultV1 result = 1;
+  bool replayed = 2;
+}
+
+message ProcessCallerV1 {
+  optional string name = 1;
+  optional string id = 2;
+}
+
+message ProcessStateStepV1 {
+  string step_name = 1;
+  string status = 2;
+  optional string first_executed = 3;
+  ProcessCallerV1 started_by = 4;
+  optional string last_executed = 5;
+  ProcessCallerV1 last_updated_by = 6;
+}
+
+message ProcessStateSnapshotV1 {
+  string process_id = 1;
+  string service_name = 2;
+  optional string service_version = 3;
+  string state = 4;
+  optional string required_step = 5;
+  InformationRequestV1 required_information_request = 6;
+  optional string target_processor_name = 7;
+  optional string target_processor_version = 8;
+  repeated string available_steps = 9;
+  ProcessNoticeV1 notice = 10;
+  repeated ProcessStateStepV1 steps = 11;
+  string created_utc = 12;
+  string updated_utc = 13;
+  ProcessCallerV1 created_by = 14;
+  ProcessCallerV1 updated_by = 15;
+}
+
+message ProcessStateReplyV1 {
+  ProcessStateSnapshotV1 snapshot = 1;
+}
+
+service KaleidoProcess {
+  rpc Execute(ProcessExecuteRequestV1) returns (ProcessExecuteReplyV1);
+  rpc GetState(ProcessStateRequestV1) returns (ProcessStateReplyV1);
+}

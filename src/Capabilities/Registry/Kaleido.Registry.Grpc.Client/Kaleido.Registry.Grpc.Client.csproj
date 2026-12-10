@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Direct, version-pinned gRPC reads of a service-local Registry V1 catalog.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Grpc.Net.Client" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.DirectTargets\Kaleido.DirectTargets.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Client\Kaleido.Grpc.Client.csproj" />
+		<ProjectReference Include="..\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
+		<ProjectReference Include="..\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Clients.Grpc" />
+		<InternalsVisibleTo Include="Kaleido.Clients.Grpc.UnitTests" />
+	</ItemGroup>
+</Project>

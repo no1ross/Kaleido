@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Grpc.Net.Client" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+		<PackageReference Include="Microsoft.Bcl.Cryptography" />
+		<PackageReference Include="Microsoft.AspNetCore.TestHost" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Control.Grpc.Server\Kaleido.Registry.Control.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Transports\Kaleido.Server\Kaleido.Server.csproj" />
+		<Compile Include="..\..\..\Shared\Identity\*.cs" Link="Identity\%(Filename)%(Extension)" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.Registry.Control.Grpc.Server" />
+		<Using Include="Kaleido.Registry.Grpc" />
+		<Using Include="Kaleido.Registry.Server" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+#nullable enable
+Kaleido.Grpc.GrpcCorrelationErrorCodes
+Kaleido.Grpc.GrpcCorrelationServiceCollectionExtensions
+Kaleido.Grpc.KaleidoGrpcMetadataNames
+const Kaleido.Grpc.GrpcCorrelationErrorCodes.InvalidMetadata = "grpc_invalid_correlation" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.CallingProcessor = "x-kaleido-calling-processor" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.CallingStep = "x-kaleido-calling-step" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.Origin = "x-kaleido-origin" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.OriginTool = "x-kaleido-origin-tool" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.ProcessId = "x-kaleido-process-id" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.RequestId = "x-kaleido-request-id" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.TargetService = "x-kaleido-target-service" -> string!
+const Kaleido.Grpc.KaleidoGrpcMetadataNames.TargetVersion = "x-kaleido-target-version" -> string!
+static Kaleido.Grpc.GrpcCorrelationServiceCollectionExtensions.AddGrpcCorrelation(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

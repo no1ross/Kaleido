@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<Compile Include="..\..\..\Shared\SutFixture.cs" />
+		<ProjectReference Include="..\..\..\..\src\Composed\Hosts\Kaleido.Hosting.Grpc\Kaleido.Hosting.Grpc.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.UnitTests" />
+		<Using Include="Kaleido.Hosting.Grpc" />
+	</ItemGroup>
+</Project>

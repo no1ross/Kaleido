@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Central Registry gRPC publication validation and server adapter.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Grpc.AspNetCore" />
+		<ProjectReference Include="..\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
+		<ProjectReference Include="..\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Server\Kaleido.Grpc.Server.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+	</ItemGroup>
+</Project>

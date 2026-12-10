@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Shared gRPC outbound credential purpose and channel mechanics for capability clients.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Grpc.Core.Api" />
+		<PackageReference Include="Grpc.Net.Client" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+		<PackageReference Include="Polly.Core" />
+		<ProjectReference Include="..\..\..\Core\Kaleido\Kaleido.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
+	</ItemGroup>
+</Project>

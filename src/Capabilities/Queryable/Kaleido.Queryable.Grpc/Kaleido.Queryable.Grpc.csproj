@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Queryable gRPC operation bindings over the neutral Queryable runtime.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Kaleido.Queryable\Kaleido.Queryable.csproj" />
+		<ProjectReference Include="..\Kaleido.Queryable.Grpc.Wire\Kaleido.Queryable.Grpc.Wire.csproj" />
+		<ProjectReference Include="..\..\Registry\Kaleido.Registry\Kaleido.Registry.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<None Update="Protos\queryable.proto" Pack="true" PackagePath="proto/queryable.proto" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Grpc.FunctionalTests" />
+	</ItemGroup>
+</Project>

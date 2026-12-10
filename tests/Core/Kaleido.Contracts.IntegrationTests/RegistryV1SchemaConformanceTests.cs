@@ -201,6 +201,40 @@ public sealed class RegistryV1SchemaConformanceTests
         Assert.False(Schema.Evaluate(document).IsValid);
     }
 
+    [Fact]
+    public void GrpcBindingAndLogicalRoute_AreValidWithoutAnOriginOrHttpDetail()
+    {
+        var document = JsonNode.Parse(File.ReadAllText(Path.Combine(Fixtures, "complete-registry-v1.json")))
+            ?? throw new InvalidOperationException("Registry example is empty.");
+        var bindings = document["services"]?[0]?["processes"]?[0]?["steps"]?[0]?["bindings"]?.AsArray()
+            ?? throw new InvalidOperationException("Example process step has no bindings.");
+        bindings.Add(new JsonObject
+        {
+            ["transport"] = "grpc",
+            ["operation"] = "execute",
+            ["grpc"] = new JsonObject { ["service"] = "kaleido.grpc.v1.KaleidoProcess", ["method"] = "Execute" },
+        });
+        var transports = document["routing"]?[0]?["transports"]?.AsArray()
+            ?? throw new InvalidOperationException("Example service has no transports.");
+        transports.Add(new JsonObject { ["transport"] = "grpc" });
+
+        Assert.True(Schema.Evaluate(document).IsValid);
+        var model = JsonSerializer.Deserialize<Registry.V1.RegistryDocument>(document.ToJsonString(), WireOptions);
+        var published = Assert.Single(Assert.IsType<Registry.V1.RegistryDocument>(model).Services[0].Processes[0].Steps[0].Bindings,
+            binding => binding.Transport == "grpc");
+        Assert.Equal(("kaleido.grpc.v1.KaleidoProcess", "Execute"), (published.Grpc?.Service, published.Grpc?.Method));
+        Assert.True(JsonNode.DeepEquals(document, JsonSerializer.SerializeToNode(model, WireOptions)));
+
+        var invalid = document.DeepClone();
+        invalid["routing"]?[0]?["transports"]?[1]?["http"] = new JsonObject { ["basePath"] = "/" };
+        Assert.False(Schema.Evaluate(invalid).IsValid);
+        invalid = document.DeepClone();
+        var grpcBinding = invalid["services"]?[0]?["processes"]?[0]?["steps"]?[0]?["bindings"]?[1]?.AsObject()
+            ?? throw new InvalidOperationException("Example gRPC binding is missing.");
+        Assert.True(grpcBinding.Remove("grpc"));
+        Assert.False(Schema.Evaluate(invalid).IsValid);
+    }
+
     private static string DefinitionName(Type type, JsonElement definitions)
     {
         if (definitions.TryGetProperty(type.Name, out _))

@@ -239,6 +239,83 @@ public sealed class ControlRegistryTests : SutFixture
     }
 
     [Fact]
+    public async Task Register_GrpcBindingWithoutAnInstalledTransportRoute_IsRefused()
+    {
+        var registration = Registration();
+        registration = registration with
+        {
+            Processes = [Assert.Single(registration.Processes) with
+            {
+                Bindings = [new BindingDefinition
+                {
+                    Transport = "grpc",
+                    Operation = "execute",
+                    Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoProcess", Method = "Execute" },
+                }],
+            }],
+        };
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
+        store.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Register_NullCapabilityBindings_AreRefusedBeforeStorage(bool queryable)
+    {
+        var registration = Registration();
+        registration = queryable
+            ? registration with { Queryables = [Assert.Single(registration.Queryables) with { Bindings = [null!] }] }
+            : registration with { Processes = [Assert.Single(registration.Processes) with { Bindings = [null!] }] };
+
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
+        store.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Register_UndeclaredNestedTransportBindings_AreRefused(bool queryView)
+    {
+        var registration = Registration();
+        var binding = new BindingDefinition
+        {
+            Transport = "grpc",
+            Operation = queryView ? "query" : "execute",
+            Grpc = new GrpcBindingDefinition
+            {
+                Service = queryView ? "kaleido.queryable.v1.KaleidoQueryable" : "kaleido.process.v1.KaleidoProcess",
+                Method = queryView ? "Query" : "Execute",
+            },
+        };
+        if (queryView)
+        {
+            var source = SourceWith("radiology", "ScanSource", "Recent");
+            registration = registration with
+            {
+                Queryables = [source with { Views = [Assert.Single(source.Views) with { Bindings = [binding] }] }],
+            };
+        }
+        else
+        {
+            var process = Assert.Single(registration.Processes);
+            registration = registration with
+            {
+                Processes = [process with { Steps = [Assert.Single(process.Steps) with { Bindings = [binding] }] }],
+            };
+        }
+
+        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
+
+        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
+        store.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Register_AnInvalidGrpcRouteFromItsValidator_IsRefused()
     {
         var registration = Registration();

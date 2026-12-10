@@ -1,0 +1,3 @@
+#nullable enable
+Kaleido.Queryable.Grpc.QueryableGrpcRegistryBindingServiceCollectionExtensions
+static Kaleido.Queryable.Grpc.QueryableGrpcRegistryBindingServiceCollectionExtensions.AddQueryableGrpcBindings(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

@@ -68,10 +68,14 @@
     "TransportRoute": {
       "type": "object",
       "properties": {
-        "transport": { "const": "http" },
+        "transport": { "enum": ["http", "grpc"] },
         "http": { "$ref": "#/$defs/HttpRoute" }
       },
-      "required": ["transport", "http"]
+      "required": ["transport"],
+      "oneOf": [
+        { "properties": { "transport": { "const": "http" } }, "required": ["http"] },
+        { "properties": { "transport": { "const": "grpc" } }, "not": { "required": ["http"] } }
+      ]
     },
     "HttpRoute": {
       "type": "object",
@@ -83,11 +87,24 @@
       "type": "object",
       "description": "One capability operation and the installed transport that exposes it.",
       "properties": {
-        "transport": { "const": "http" },
+        "transport": { "enum": ["http", "grpc"] },
         "operation": { "enum": ["execute", "query", "state"] },
-        "http": { "$ref": "#/$defs/HttpBinding" }
+        "http": { "$ref": "#/$defs/HttpBinding" },
+        "grpc": { "$ref": "#/$defs/GrpcBinding" }
       },
-      "required": ["transport", "operation", "http"]
+      "required": ["transport", "operation"],
+      "oneOf": [
+        { "properties": { "transport": { "const": "http" } }, "required": ["http"], "not": { "required": ["grpc"] } },
+        { "properties": { "transport": { "const": "grpc" } }, "required": ["grpc"], "not": { "required": ["http"] } }
+      ]
+    },
+    "GrpcBinding": {
+      "type": "object",
+      "properties": {
+        "service": { "type": "string", "minLength": 1 },
+        "method": { "type": "string", "minLength": 1 }
+      },
+      "required": ["service", "method"]
     },
     "HttpBinding": {
       "type": "object",

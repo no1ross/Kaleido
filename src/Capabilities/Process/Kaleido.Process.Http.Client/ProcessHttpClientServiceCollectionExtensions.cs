@@ -1,3 +1,4 @@
+using Kaleido.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -13,9 +14,16 @@ public static class ProcessHttpClientServiceCollectionExtensions
     public static IKaleidoBuilder AddProcessHttpClient(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (builder.Services.Any(x => x.ServiceType == typeof(IKaleidoProcessorClientFactory)))
+        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoProcessorClientFactory)).Take(2).ToArray();
+        if (existing.Length > 0)
         {
-            return builder;
+            if (existing.Length == 1 && existing[0].ImplementationType == typeof(KaleidoProcessorClientFactory))
+            {
+                return builder;
+            }
+
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                "Only one explicit Process client transport may be registered.");
         }
 
         builder.AddKaleidoHttpClientPipeline(options);

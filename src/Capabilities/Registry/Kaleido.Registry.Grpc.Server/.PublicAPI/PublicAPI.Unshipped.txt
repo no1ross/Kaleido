@@ -1,0 +1,8 @@
+#nullable enable
+Kaleido.Registry.Grpc.Server.KaleidoLocalRegistryDiscoveryGrpcEndpointRouteBuilderExtensions
+Kaleido.Registry.Grpc.Server.KaleidoLocalRegistryGrpcEndpointRouteBuilderExtensions
+Kaleido.Registry.Grpc.Server.RegistryGrpcServerServiceCollectionExtensions
+static Kaleido.Registry.Grpc.Server.KaleidoLocalRegistryDiscoveryGrpcEndpointRouteBuilderExtensions.MapKaleidoLocalRegistryDiscoveryGrpc(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Kaleido.Registry.Grpc.Server.KaleidoLocalRegistryGrpcEndpointRouteBuilderExtensions.MapKaleidoLocalRegistryGrpc(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Kaleido.Registry.Grpc.Server.RegistryGrpcServerServiceCollectionExtensions.AddLocalRegistryGrpcDiscovery(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Grpc.Server.RegistryGrpcServerServiceCollectionExtensions.AddLocalRegistryGrpcServer(this Kaleido.IKaleidoBuilder! builder, string! readerPolicy) -> Kaleido.IKaleidoBuilder!

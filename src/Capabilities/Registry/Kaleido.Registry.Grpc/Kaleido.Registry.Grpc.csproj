@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Versioned Registry protobuf model conversion shared by gRPC client and server adapters.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\Core\Kaleido.Contracts\Kaleido.Contracts.csproj" />
+		<ProjectReference Include="..\..\..\Core\Kaleido\Kaleido.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Google.Protobuf" />
+		<PackageReference Include="Grpc.Core.Api" />
+		<PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+	</ItemGroup>
+	<ItemGroup>
+		<Protobuf Include="Protos\registry.proto" GrpcServices="Both" Access="Internal" />
+		<None Update="Protos\registry.proto" Pack="true" PackagePath="proto/registry.proto" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.IntegrationTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
+		<!-- Permit adversarial TestServer replies without exposing generated Registry wire types publicly. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.Grpc.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.DualTransport.FunctionalTests" />
+	</ItemGroup>
+</Project>

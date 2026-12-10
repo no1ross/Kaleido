@@ -6,6 +6,7 @@
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<ProjectReference Include="..\Kaleido.Queryable.Http\Kaleido.Queryable.Http.csproj" />
+		<ProjectReference Include="..\Kaleido.Queryable.Json\Kaleido.Queryable.Json.csproj" />
 		<ProjectReference Include="..\..\..\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
 	</ItemGroup>
 	<ItemGroup>

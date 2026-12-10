@@ -25,8 +25,13 @@ internal sealed partial class KaleidoRegistryService(
     IKaleidoAuthorizer authorizer,
     IHttpContextAccessor httpContextAccessor,
     ILogger<KaleidoRegistryService> logger)
-    : IKaleidoRegistryService, IKaleidoUnfilteredRegistry
+    : IKaleidoRegistryService, IKaleidoUnfilteredRegistry, IRegistryCallerAccessEvaluator
 {
+    public bool IsEnforced => authorizer.IsEnforced;
+
+    public Task<bool> CanAccessAsync(AuthorizationMetadata? access, ClaimsPrincipal caller, CancellationToken cancellationToken) =>
+        authorizer.CanAccessAsync(access, cancellationToken);
+
     public Task<RegistryDocument> GetUnfilteredAsync(CancellationToken cancellationToken) =>
         SnapshotAsync(source, refresh: false, cancellationToken);
 
@@ -43,8 +48,10 @@ internal sealed partial class KaleidoRegistryService(
         }
 
         httpContextAccessor.HttpContext?.InitializeKaleidoCaller();
-        var filtered = await FilterForCallerAsync(response, cancellationToken);
-        return filtered with { Snapshot = filtered.Snapshot with { Revision = ComputeRevision(filtered) } };
+        return await IRegistryCallerAccessEvaluator.CreateView().ForCallerAsync(response,
+            httpContextAccessor.HttpContext?.User ?? new ClaimsPrincipal(), this, local: false,
+            (step, input, lookup) => LogLookupNotPermitted(logger, step.Id, input.Id, lookup.Service.Name, lookup.Queryable, lookup.View),
+            cancellationToken);
     }
 
     private async Task<RegistryDocument> SnapshotAsync(IKaleidoRegistrySource selected, bool refresh, CancellationToken cancellationToken)
@@ -90,195 +97,6 @@ internal sealed partial class KaleidoRegistryService(
                 $"Multiple processors are marked as entry processors: {string.Join(", ", entryProcessors)}. " +
                 "Only one processor in a distributed system should have EntryPoint set to true.");
         }
-    }
-
-    private async Task<RegistryDocument> FilterForCallerAsync(RegistryDocument response, CancellationToken cancellationToken)
-    {
-        var lookups = new LookupSources(response.Services);
-        var visible = new List<ServiceDefinition>();
-        foreach (var service in response.Services)
-        {
-            var processes = await FilterProcessesAsync(service, lookups, cancellationToken);
-            var queryables = await FilterQueryablesAsync(service, cancellationToken);
-            if (processes.Count > 0 || queryables.Count > 0)
-            {
-                visible.Add(service with { Processes = processes, Queryables = queryables });
-            }
-        }
-
-        return response with
-        {
-            Services = visible,
-            Routing = [.. response.Routing.Where(route => visible.Exists(service =>
-                string.Equals(route.Service.Name, service.Id.Name, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(route.Service.Version, service.Id.Version, StringComparison.Ordinal)))],
-        };
-    }
-
-    private async Task<IReadOnlyList<ProcessDefinition>> FilterProcessesAsync(
-        ServiceDefinition service, LookupSources lookups, CancellationToken cancellationToken)
-    {
-        var visible = new List<ProcessDefinition>();
-        foreach (var process in service.Processes)
-        {
-            var steps = new List<StepDefinition>();
-            foreach (var step in process.Steps)
-            {
-                if (!await CanAccessAsync(step.Access, service.Id.Name, cancellationToken))
-                {
-                    continue;
-                }
-
-                steps.Add(step);
-            }
-
-            if (process.Steps.Count > 0 && steps.Count == 0)
-            {
-                continue;
-            }
-
-            var ids = steps.Select(step => step.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var described = new List<StepDefinition>(steps.Count);
-            foreach (var step in steps)
-            {
-                var inputs = new List<ValueDefinition>(step.Inputs.Count);
-                foreach (var input in step.Inputs)
-                {
-                    var lookup = input.ValueSource?.Lookup;
-                    inputs.Add(lookup is not null && !await CanUseAsync(lookup, lookups, cancellationToken)
-                        ? NotPermittedLookup(step, input, lookup)
-                        : input);
-                }
-
-                described.Add(step with
-                {
-                    Availability = step.Availability with
-                    {
-                        DependsOn = [.. step.Availability.DependsOn.Where(ids.Contains)],
-                        AvailableAfter = [.. step.Availability.AvailableAfter.Where(ids.Contains)],
-                        AvailableUntil = [.. step.Availability.AvailableUntil.Where(ids.Contains)],
-                    },
-                    Inputs = inputs,
-                });
-            }
-
-            visible.Add(process with
-            {
-                InitialSteps = [.. process.InitialSteps.Where(ids.Contains)],
-                Steps = described,
-            });
-        }
-
-        return visible;
-    }
-
-    private static readonly NoticeDefinition LookupNotPermitted = new()
-    {
-        Code = "pro_not_permitted",
-        Message = "You do not have access to the query that fills this input.",
-    };
-
-    private ValueDefinition NotPermittedLookup(StepDefinition step, ValueDefinition input, LookupSourceDefinition lookup)
-    {
-        LogLookupNotPermitted(logger, step.Id, input.Id, lookup.Service.Name, lookup.Queryable, lookup.View);
-        return input with { ValueSource = null, Notice = LookupNotPermitted };
-    }
-
-    private async Task<bool> CanUseAsync(LookupSourceDefinition lookup, LookupSources lookups, CancellationToken cancellationToken)
-    {
-        var found = await lookups.FindAsync(lookup, cancellationToken);
-        if (found is not { } queryable)
-        {
-            return false;
-        }
-
-        if (lookup.View is not { } viewName)
-        {
-            return await CanAccessAsync(queryable.Queryable.Access, queryable.Service.Name, cancellationToken);
-        }
-
-        var view = queryable.Queryable.Views.FirstOrDefault(x => string.Equals(x.Id, viewName, StringComparison.OrdinalIgnoreCase));
-        return view is not null && await CanAccessAsync(view.Access, queryable.Service.Name, cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<QueryableDefinition>> FilterQueryablesAsync(ServiceDefinition service, CancellationToken cancellationToken)
-    {
-        var visible = new List<QueryableDefinition>();
-        foreach (var queryable in service.Queryables)
-        {
-            var allowed = await CanAccessAsync(queryable.Access, service.Id.Name, cancellationToken);
-            var views = new List<QueryableViewDefinition>();
-            foreach (var view in queryable.Views)
-            {
-                if (!await CanAccessAsync(view.Access, service.Id.Name, cancellationToken))
-                {
-                    continue;
-                }
-
-                views.Add(view);
-            }
-
-            if (allowed || views.Count > 0)
-            {
-                visible.Add(queryable with { Bindings = allowed ? queryable.Bindings : [], Views = views });
-            }
-        }
-
-        return visible;
-    }
-
-    // V1 access is guidance; translate only the subset the host authorizer can evaluate exactly.
-    // Unknown modes, extra requirements and unrepresentable conjunctions must not grant discovery.
-    private async Task<bool> CanAccessAsync(AccessDefinition? access, string serviceName, CancellationToken cancellationToken)
-    {
-        if (access is null || access.Mode is "unspecified")
-        {
-            return access?.Requirements.Count is not > 0 &&
-                await authorizer.CanAccessAsync(AuthorizationMetadata.Unspecified, cancellationToken);
-        }
-
-        if (access.Mode is "anonymous")
-        {
-            return access.Requirements.Count == 0 && await authorizer.CanAccessAsync(
-                new AuthorizationMetadata(Policy: null, Roles: []) { AllowAnonymous = true }, cancellationToken);
-        }
-
-        if (access.Mode is "authenticated")
-        {
-            return access.Requirements.Count == 0 && httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated == true;
-        }
-
-        if (access.Mode is not "restricted" || access.Requirements.Any(r => r.Type is not ("role" or "policy-reference")))
-        {
-            return false;
-        }
-
-        var roles = access.Requirements.Where(r => r.Type is "role").ToArray();
-        var policies = access.Requirements.Where(r => r.Type is "policy-reference").ToArray();
-        if (access.Requirements.Count == 0 || roles.Length > 1 || policies.Length > 1 ||
-            roles.Any(r => r.Namespace is not null || r.Values.Count == 0 ||
-                (r.Match is not "any" && (r.Match is not "all" || r.Values.Count != 1))) ||
-            policies.Any(p => p.Match is not "all" || p.Values.Count != 1 ||
-                !string.Equals(p.Namespace, serviceName, StringComparison.OrdinalIgnoreCase)))
-        {
-            return false;
-        }
-
-        return await authorizer.CanAccessAsync(new AuthorizationMetadata(
-            policies.FirstOrDefault()?.Values[0], roles.FirstOrDefault()?.Values ?? []), cancellationToken);
-    }
-
-    private string ComputeRevision(RegistryDocument response)
-    {
-        var caller = httpContextAccessor.HttpContext?.User is { Identity.IsAuthenticated: true } user
-            ? (user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier)) is { Value.Length: > 0 } subject
-                ? $"{subject.Issuer}\u001f{subject.Value}"
-                : Guid.NewGuid().ToString("N")
-            : null;
-        var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-            new { Caller = caller, Registry = response with { Snapshot = response.Snapshot with { Revision = null, GeneratedAt = default } } },
-            KaleidoJsonOptions.Options);
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Step {StepName} input {FieldName} looks up {Service}/{Source}/{View}, which the caller may not use (or which is not published to this host); the lookup is left out (pro_not_permitted). Check the caller's roles, and that the hosts share policy names.")]

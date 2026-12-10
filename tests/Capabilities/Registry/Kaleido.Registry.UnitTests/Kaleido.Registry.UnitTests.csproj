@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 		<Compile Include="..\..\..\Shared\SutFixture.cs" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry\Kaleido.Registry.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.Registry" />
+		<Using Include="Microsoft.Extensions.Time.Testing" />
 	</ItemGroup>
 </Project>

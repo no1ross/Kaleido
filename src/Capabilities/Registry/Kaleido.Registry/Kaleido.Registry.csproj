@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<Description>Service-local Registry V1 composition, authoring projection and semantic validation.</Description>
+		<Description>Service-local Registry V1 composition, snapshots and semantic validation.</Description>
 		<PackageTags>kaleido;registry;contracts;discovery</PackageTags>
 	</PropertyGroup>
 
@@ -26,7 +26,9 @@
 		<InternalsVisibleTo Include="Kaleido.Queryable" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Process.Http" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Http" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Client" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Client.UnitTests" />
 		<!-- MCP reads the participant's internal hydrated source for stable tool metadata and client routing. -->
@@ -36,9 +38,17 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server.UnitTests" />
 		<!-- Central HTTP listener and its fixtures use the internal publication/source seams. -->
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Server.UnitTests" />

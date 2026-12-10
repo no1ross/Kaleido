@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Explicit gRPC Registry resolver and outbound Process/Queryable client composition without protocol fallback.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Grpc.Net.Client" />
+		<ProjectReference Include="..\Kaleido.Clients\Kaleido.Clients.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Grpc.Client\Kaleido.Process.Grpc.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Grpc.Client\Kaleido.Queryable.Grpc.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Grpc.Client\Kaleido.Registry.Grpc.Client.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Client\Kaleido.Grpc.Client.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Exceptions" />
+	</ItemGroup>
+</Project>

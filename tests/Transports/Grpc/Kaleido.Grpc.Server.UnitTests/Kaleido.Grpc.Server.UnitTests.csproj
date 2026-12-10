@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<ProjectReference Include="..\..\..\..\src\Transports\Grpc\Kaleido.Grpc.Server\Kaleido.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\Core\Kaleido.UnitTests\Kaleido.UnitTests.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Grpc.Server" />
+		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Server" />
+		<Using Include="Kaleido.UnitTests" />
+	</ItemGroup>
+</Project>

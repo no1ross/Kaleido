@@ -73,6 +73,19 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     }
 
     [Fact]
+    public void AddRegistryHttpClient_RejectsARegistryClientSelectedByAnotherTransport()
+    {
+        var builder = Builder(Gateway);
+        builder.Services.AddScoped<IKaleidoRegistryClient>(_ => Mock.Of<IKaleidoRegistryClient>());
+        var count = builder.Services.Count;
+
+        var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.AddRegistryHttpClient());
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+        Assert.Equal(count, builder.Services.Count);
+    }
+
+    [Fact]
     public void AddLocalRegistryHttpClient_RegistersDirectResolverWithoutCentralParticipation()
     {
         var builder = Builder(Gateway);

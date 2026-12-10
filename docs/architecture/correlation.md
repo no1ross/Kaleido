@@ -6,8 +6,8 @@ process events.
 
 The context itself (`KaleidoCorrelationContext`) is **transport-agnostic** and lives in
 `Kaleido` core. The HTTP wire names (`KaleidoCorrelationHeaders`) live in
-`Kaleido.Http`. A future transport (e.g. gRPC) gets its own header/metadata
-constants in its own wire project — the context shape does not change.
+`Kaleido.Http`. The gRPC transport owns its parallel metadata names and bounded conversion in
+[`Kaleido.Grpc`](../../src/Transports/Grpc/Kaleido.Grpc/README.md) — the context shape does not change.
 
 ## Fields and headers
 
@@ -27,6 +27,8 @@ Correlation has three kinds of fields:
 | Local | `ExecutingStepName` | *(none)* | The step this service is executing; set by the runtime for a step handler's scope and used to stamp outbound calls. |
 | Local | `CallerName` / `CallerId` | *(none)* | Authenticated caller — from the request principal after authentication, never from headers. |
 | Local (per hop) | `CallerActor` | *(none)* | The application acting for the caller on this hop (a calling service, a front door): the principal's `act` claim (its `sub` when it is an object), else `azp`, else `appid`. **Trusted**: from the token, never from headers; each service reads its own caller's. |
+
+gRPC uses the same logical names as lowercase metadata keys (`x-kaleido-request-id`, `x-kaleido-process-id`, `x-kaleido-origin`, `x-kaleido-origin-tool`, `x-kaleido-calling-processor`, `x-kaleido-calling-step`). `AddGrpcCorrelation()` installs a scoped mapper: client adapters stamp sanitized end-to-end values and only their *current* executing step's per-hop values; server adapters trust forwarded identity hints only for an authenticated caller (or when the host has no authentication infrastructure), always derive caller id/actor from principal claims, and echo request/process ids in reply trailers. Invalid process-id metadata fails closed with `grpc_invalid_correlation`. This boundary is gRPC-only, not a dependency on `Kaleido.Http`.
 
 The processor **instance id** (`KaleidoServiceOptions.InstanceId`) is local too: each
 service records its own instance id in its trace tags, events and logs. It is never sent,

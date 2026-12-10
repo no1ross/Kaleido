@@ -131,6 +131,10 @@ jobs:
       shell: pwsh
       run: ./tools/test/Run-Tests.ps1 -Configuration Release -Coverage
 
+    - name: Validate gRPC protobuf with an independent Python client
+      shell: pwsh
+      run: ./tools/grpc/Test-ProtoInterop.ps1 -Configuration Release
+
     # Merge per-project cobertura into a union report. Summing hits across files
     # would double-count shared src assemblies; reportgenerator merges hits.
     # Sonar includes compiled guide examples; the separate production gate excludes them.

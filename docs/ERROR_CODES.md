@@ -34,6 +34,9 @@ One Queryable-owned catalog (`Kaleido.Queryable`), all prefixed `qry_`. Startup 
 | `MissingSource` | `qry_missing_source` | Query view references a type that is not a registered local query source (startup) |
 | `DuplicateRegistration` | `qry_duplicate_registration` | Two sources share a type name, or two views of one source share a type name (startup) |
 | `InvalidRegistration` | `qry_invalid_registration` | Structurally invalid registration, for example `[QuerySource]`/`[QueryView]` on a type that implements no source or view interface (also KAL2009), both sync and async shapes, more than one source/view interface, a type that is both a source and a view, a pageable view or local source without a valid sortable `DefaultSortField`, `[Pageable]` limits that are not both greater than zero with `DefaultSize` no greater than `MaxSize` (#519), or a `[Filterable]` operator that does not apply to the field's type (also KAL2020) (startup) |
+| `SourceNotFound` | `qry_source_not_found` | Requested gRPC query source is not published by this service |
+| `ViewNotFound` | `qry_view_not_found` | Requested gRPC query view is not published for the selected source |
+| `AccessDenied` | `qry_access_denied` | Authenticated caller lacks the source or view's declared gRPC access |
 | `InvalidField` | `qry_invalid_field` | Field referenced in a filter, sort, or parameter does not exist on the query context |
 | `UnsupportedOperator` | `qry_unsupported_operator` | Filter condition uses an operator not supported by the field, or one that is not a filter operator at all (an unknown name or an undefined number, #519) |
 | `InvalidLogicalOperator` | `qry_invalid_logical_operator` | A filter group's logical operator is not `and` or `or` (an unknown name or an undefined number, #519) |
@@ -182,6 +185,14 @@ Every HTTP client code is prefixed `httpclient_`; startup validates the one gate
 | `EmptyResponse` | `registryclient_empty_response` | The selected central or local registry answered successfully without a required document |
 | `InvalidResponse` | `registryclient_invalid_response` | The selected central or local registry answered with an invalid document |
 | `RouteUnavailable` | `registryclient_route_unavailable` | The selected central or version-pinned local registry has no usable route, or a local target could not be reached or validated |
+
+---
+
+## `GrpcCorrelationErrorCodes` — gRPC inbound metadata
+
+| Constant | Code | Meaning |
+| --- | --- | --- |
+| `InvalidMetadata` | `grpc_invalid_correlation` | Inbound Process id metadata is not a UUID or disagrees with the typed process request; the gRPC adapter answers InvalidArgument |
 
 ---
 

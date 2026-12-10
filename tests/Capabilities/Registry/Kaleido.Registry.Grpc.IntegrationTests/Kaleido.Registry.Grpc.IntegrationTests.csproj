@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Grpc\Kaleido.Registry.Grpc.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<None Include="..\..\..\..\docs\registry\v1\minimal-registry-v1.json" Link="Fixtures\minimal-registry-v1.json" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\..\..\docs\registry\v1\complete-registry-v1.json" Link="Fixtures\complete-registry-v1.json" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\..\..\docs\registry\v1\prior-authorization-registry-v1.json" Link="Fixtures\prior-authorization-registry-v1.json" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+</Project>

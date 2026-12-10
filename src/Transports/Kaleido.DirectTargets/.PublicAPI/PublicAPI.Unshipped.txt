@@ -1,0 +1,19 @@
+#nullable enable
+Kaleido.DirectTargets.KaleidoDirectServiceTarget
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.<Clone>$() -> Kaleido.DirectTargets.KaleidoDirectServiceTarget!
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.BaseUrl.get -> string!
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.BaseUrl.init -> void
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.Equals(Kaleido.DirectTargets.KaleidoDirectServiceTarget? other) -> bool
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.KaleidoDirectServiceTarget() -> void
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceName.get -> string!
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceName.init -> void
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceVersion.get -> string!
+Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceVersion.init -> void
+Kaleido.DirectTargets.KaleidoDirectTargets
+Kaleido.DirectTargets.KaleidoDirectTargets.Find(string! serviceName, string? serviceVersion) -> Kaleido.DirectTargets.KaleidoDirectServiceTarget?
+Kaleido.DirectTargets.KaleidoDirectTargets.KaleidoDirectTargets(System.Collections.Generic.IEnumerable<Kaleido.DirectTargets.KaleidoDirectServiceTarget!>! targets) -> void
+override Kaleido.DirectTargets.KaleidoDirectServiceTarget.Equals(object? obj) -> bool
+override Kaleido.DirectTargets.KaleidoDirectServiceTarget.GetHashCode() -> int
+override Kaleido.DirectTargets.KaleidoDirectServiceTarget.ToString() -> string!
+static Kaleido.DirectTargets.KaleidoDirectServiceTarget.operator !=(Kaleido.DirectTargets.KaleidoDirectServiceTarget? left, Kaleido.DirectTargets.KaleidoDirectServiceTarget? right) -> bool
+static Kaleido.DirectTargets.KaleidoDirectServiceTarget.operator ==(Kaleido.DirectTargets.KaleidoDirectServiceTarget? left, Kaleido.DirectTargets.KaleidoDirectServiceTarget? right) -> bool

@@ -5,11 +5,6 @@ namespace Kaleido.Registry.Client;
 internal interface IKaleidoTransportSelector
 {
     TransportRouteDefinition? Select(IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> available);
-
-    bool CanFallback(bool wasSent, bool isRead, bool hasIdempotencyKey);
-
-    TransportRouteDefinition? Fallback(IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> available,
-        string attemptedTransport, bool wasSent, bool isRead, bool hasIdempotencyKey);
 }
 
 internal sealed class KaleidoTransportSelector : IKaleidoTransportSelector
@@ -21,24 +16,15 @@ internal sealed class KaleidoTransportSelector : IKaleidoTransportSelector
         ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(available);
 
-        foreach (var preferred in new[] { "grpc", "http" })
+        var requested = available.Count == 1 ? available.Single() : null;
+        if (!string.Equals(requested, "grpc", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(requested, "http", StringComparison.OrdinalIgnoreCase))
         {
-            if (available.Any(x => string.Equals(x, preferred, StringComparison.OrdinalIgnoreCase))
-                && routes.FirstOrDefault(x => string.Equals(x.Transport, preferred, StringComparison.OrdinalIgnoreCase)) is { } route)
-            {
-                return route;
-            }
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                "A client must register exactly one supported transport: grpc or http.");
         }
 
-        return null;
+        return routes.FirstOrDefault(route => string.Equals(route.Transport, requested, StringComparison.OrdinalIgnoreCase));
     }
 
-    public bool CanFallback(bool wasSent, bool isRead, bool hasIdempotencyKey) =>
-        !wasSent || isRead || hasIdempotencyKey;
-
-    public TransportRouteDefinition? Fallback(IReadOnlyCollection<TransportRouteDefinition> routes, IReadOnlyCollection<string> available,
-        string attemptedTransport, bool wasSent, bool isRead, bool hasIdempotencyKey) =>
-        CanFallback(wasSent, isRead, hasIdempotencyKey)
-            ? Select([.. routes.Where(x => !string.Equals(x.Transport, attemptedTransport, StringComparison.OrdinalIgnoreCase))], available)
-            : null;
 }

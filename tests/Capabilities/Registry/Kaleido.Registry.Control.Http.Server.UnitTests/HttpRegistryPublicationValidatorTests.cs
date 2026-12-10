@@ -113,6 +113,21 @@ public sealed class HttpRegistryPublicationValidatorTests : SutFixture
     }
 
     [Fact]
+    public void HttpBindingWithGrpcDetails_IsRefused()
+    {
+        var registration = Registration();
+        var process = Assert.Single(registration.Processes);
+        registration = registration with
+        {
+            Processes = [process with { Bindings = [Http("execute", "POST", "/processes/execute") with
+            {
+                Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoProcess", Method = "Execute" },
+            }] }],
+        };
+        Assert.NotNull(CreateSut().Validate(registration, Route()));
+    }
+
+    [Fact]
     public void SafePublishedPaths_AreAccepted()
     {
         var registration = Registration();

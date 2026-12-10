@@ -14,7 +14,7 @@ public sealed class KaleidoRegistryServiceCollectionExtensionsTests : Kaleido.Un
     }
 
     [Fact]
-    public void AddLocalRegistry_RegistersOneLocalDefinitionAndValidator()
+    public void AddLocalRegistry_RegistersSeparateLocalDefinitionsRoutesAndValidator()
     {
         var services = new ServiceCollection();
         var builder = new Mock<IKaleidoBuilder>();
@@ -27,6 +27,8 @@ public sealed class KaleidoRegistryServiceCollectionExtensionsTests : Kaleido.Un
         Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1ValueEvaluator) && x.ImplementationType == typeof(RegistryV1ValueEvaluator));
         Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1ValueProjector) && x.ImplementationType == typeof(RegistryV1ValueProjector));
         Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1DefinitionSource) && x.ImplementationType == typeof(KaleidoLocalRegistry));
+        Assert.Single(services, x => x.ServiceType == typeof(IRegistryV1RouteSource) && x.ImplementationType == typeof(KaleidoLocalRegistryRoutes));
+        Assert.Single(services, x => x.ServiceType == typeof(IKaleidoLocalRegistrySnapshot) && x.ImplementationType == typeof(KaleidoLocalRegistrySnapshot));
         Assert.Single(services, x => x.ServiceType == typeof(IHostedService) && x.ImplementationType == typeof(KaleidoLocalRegistryStartup));
         Assert.DoesNotContain(services, x => x.ServiceType == typeof(IKaleidoV1LocalCapabilities));
     }

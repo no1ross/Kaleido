@@ -16,6 +16,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\Core\Kaleido\Kaleido.csproj" />
+		<ProjectReference Include="..\..\Kaleido.DirectTargets\Kaleido.DirectTargets.csproj" />
 		<ProjectReference Include="..\Kaleido.Http\Kaleido.Http.csproj" />
 	</ItemGroup>
 

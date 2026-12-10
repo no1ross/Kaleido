@@ -1,0 +1,7 @@
+#nullable enable
+Kaleido.Registry.Control.Grpc.Server.GrpcRegistryPublicationServiceCollectionExtensions
+Kaleido.Registry.Control.Grpc.Server.RegistryControlGrpcEndpointRouteBuilderExtensions
+Kaleido.Registry.Control.Grpc.Server.RegistryControlGrpcServerServiceCollectionExtensions
+static Kaleido.Registry.Control.Grpc.Server.GrpcRegistryPublicationServiceCollectionExtensions.AddGrpcRegistryPublicationValidation(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Control.Grpc.Server.RegistryControlGrpcEndpointRouteBuilderExtensions.MapKaleidoControlRegistryGrpc(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Kaleido.Registry.Control.Grpc.Server.RegistryControlGrpcServerServiceCollectionExtensions.AddCentralRegistryGrpcServer(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!

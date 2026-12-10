@@ -10,9 +10,15 @@ public sealed class KaleidoTransportSelectorTests : Kaleido.UnitTests.SutFixture
     private static KaleidoTransportSelector CreateSut() => new();
 
     [Fact]
-    public void Select_PrefersGrpcWhenTheHostImplementsBoth()
+    public void Select_RejectsAnAmbiguousClientRegistration()
     {
-        Assert.Same(Grpc, CreateSut().Select([Http, Grpc], ["http", "grpc"]));
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut().Select([Http, Grpc], ["http", "grpc"]));
+    }
+
+    [Fact]
+    public void Select_UsesTheExplicitGrpcClientWhenTheHostImplementsBoth()
+    {
+        Assert.Same(Grpc, CreateSut().Select([Http, Grpc], ["grpc"]));
     }
 
     [Fact]
@@ -28,31 +34,16 @@ public sealed class KaleidoTransportSelectorTests : Kaleido.UnitTests.SutFixture
         Assert.Null(CreateSut().Select([Grpc], ["http"]));
     }
 
-    [Theory]
-    [InlineData(false, false, false, true)]
-    [InlineData(true, true, false, true)]
-    [InlineData(true, false, true, true)]
-    [InlineData(true, false, false, false)]
-    public void Fallback_OffersHttpOnlyWhenTheAttemptCanBeSafelyRepeated(bool sent, bool read, bool keyed, bool allowed)
+    [Fact]
+    public void Select_UsesHttpWhenTheServiceHasNoGrpcRoute()
     {
-        var fallback = CreateSut().Fallback([Grpc, Http], ["grpc", "http"], "grpc", sent, read, keyed);
-
-        Assert.Equal(allowed ? Http : null, fallback);
+        Assert.Same(Http, CreateSut().Select([Http], ["http"]));
     }
 
     [Fact]
-    public void Fallback_WithoutAPublishedAlternative_ReturnsNone()
+    public void Select_DoesNotInventAnHttpRouteForGrpcOnlyServices()
     {
-        Assert.Null(CreateSut().Fallback([Grpc], ["grpc", "http"], "grpc", wasSent: false, isRead: false, hasIdempotencyKey: false));
-    }
-
-    [Theory]
-    [InlineData(false, false, false, true)]
-    [InlineData(true, true, false, true)]
-    [InlineData(true, false, true, true)]
-    [InlineData(true, false, false, false)]
-    public void CanFallback_RequiresNoSentRequest_ARead_OrAnIdempotencyKey(bool sent, bool read, bool keyed, bool allowed)
-    {
-        Assert.Equal(allowed, CreateSut().CanFallback(sent, read, keyed));
+        Assert.Same(Grpc, CreateSut().Select([Grpc], ["grpc"]));
+        Assert.Null(CreateSut().Select([Grpc], ["http"]));
     }
 }

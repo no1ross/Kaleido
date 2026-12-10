@@ -229,3 +229,5 @@ decides the rest, on `HttpContext.User`. Core carries the declarations (`Authori
 no rule of its own: it never sees roles. A `Policy` name the host does not define is treated as not
 allowed (logged once), so a host filtering another service's capabilities (the control registry, MCP)
 need not define every policy they name.
+
+The gRPC capability servers and Registry discovery use the same neutral Registry V1 access interpreter and a separate shared [`Kaleido.Grpc.Server`](../../src/Transports/Grpc/Kaleido.Grpc.Server/README.md) ASP.NET policy gate. It receives the authenticated gRPC call's `ClaimsPrincipal` explicitly, combines declared roles and named policies as HTTP does, and denies unknown policy names rather than treating them as a grant or throwing a 500. Unfiltered local Registry `Read` stays restricted to a trusted app-reader policy; a separate local gRPC `Discover` operation applies caller filtering. Central gRPC `GetRegistry` returns the full view to app readers and a caller-scoped V1 view to others. Neither discovery result grants permission to invoke the published Process or Queryable endpoint.

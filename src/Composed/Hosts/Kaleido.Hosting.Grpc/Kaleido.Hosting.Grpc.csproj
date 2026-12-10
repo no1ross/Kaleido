@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Explicit gRPC-only composition for service-local Process, Queryable and caller-filtered Registry endpoints.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<ProjectReference Include="..\Kaleido.Hosting\Kaleido.Hosting.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Grpc.Server\Kaleido.Process.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Grpc.Server\Kaleido.Queryable.Grpc.Server.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Grpc.Server\Kaleido.Registry.Grpc.Server.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Hosting.Grpc.UnitTests" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Eventing" />
+		<Using Include="Kaleido.Process" />
+		<Using Include="Kaleido.Process.Grpc.Server" />
+		<Using Include="Kaleido.Queryable" />
+		<Using Include="Kaleido.Queryable.Grpc.Server" />
+		<Using Include="Kaleido.Registry.Grpc.Server" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

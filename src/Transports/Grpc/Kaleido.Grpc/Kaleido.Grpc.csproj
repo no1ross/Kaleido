@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Shared gRPC correlation and deployment-routing metadata without capability protobuf contracts.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Grpc.Core.Api" />
+		<ProjectReference Include="..\..\..\Core\Kaleido\Kaleido.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Grpc.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
+	</ItemGroup>
+</Project>

@@ -49,8 +49,8 @@ sections.
     shared route/URL shapes. Neutral clients and registration move to `Kaleido.Client`; shared ASP.NET
     services move to `Kaleido.Server`. `Kaleido.Http.Mcp` becomes `Kaleido.Mcp`; the control registry
     becomes `Kaleido.Registry` plus `Kaleido.Registry.Http`. Update package references, namespaces,
-    DI extensions and public API baselines together. The gRPC projects are non-packable placeholders,
-    not implemented transports.
+    DI extensions and public API baselines together. At that earlier checkpoint gRPC projects were placeholders;
+    #560 below now supplies production packages under capability and transport owners.
   - This earlier preview described mandatory `AddControlRegistryClient()` before `MapKaleidoHttp()`; the explicit-participation decision in ADR 0045 supersedes it. A local Process/Queryable host maps versioned HTTP routes without a central client. `AddRegistryHttpParticipation()` opts in to central publication/hydration through the fixed Registry HTTP client; `MapKaleidoHttp()` Hosting composition and Process ASP.NET mapping remain later #585 gates.
   - The earlier `AddHttpClients()` dynamic Process/Queryable client and MCP description remains a **planned higher migration gate**. The processed shared `Kaleido.Http.Client` now owns only the gateway address, safe-read resilience and caller credential pipeline; `Kaleido.Registry.Http.Client` calls fixed Registry endpoints. Do not treat the old `Kaleido:Clients` or keyed remote factories as an available replacement before their capability-owned clients and MCP adapters migrate.
   - The registry host uses HybridCache (`Kaleido:Registry:Cache`) over its authoritative store, with
@@ -58,7 +58,7 @@ sections.
     registry snapshot-store seam and per-host fan-out are removed; a failed cache read falls back
     to the store. Registrations publish only logical versioned gateway routes, never instance
     addresses. The neutral selector has tested seams for gRPC preference and safe fallback;
-    shipped clients still use HTTP only, without cross-protocol fallback.
+    at that checkpoint clients used HTTP only; #560 below adds explicitly selected gRPC clients with no cross-protocol fallback.
 - **What a call made for a caller carries: forwarded, or exchanged by the host's own handler** (#574,
   [ADR 0038](docs/decisions/0038-the-authentication-model.md)).
   - `Kaleido:OnBehalfOfCalls` (`KaleidoClientOptions.OnBehalfOfCalls`): `Forward` (the default) sends the
@@ -385,6 +385,7 @@ sections.
 
 ### Added
 
+- **Production gRPC transport and clients** (#560, [ADR 0059](docs/decisions/0059-grpc-wire-and-dual-transport-hosting.md), [ADR 0060](docs/decisions/0060-explicit-client-transport-registration.md)): Process execution/state, Queryable source/view queries, and Registry local/central V1 discovery/control use capability-owned typed protobuf over the same neutral runtimes and stores as HTTP. `AddGrpcHosting()`/`MapKaleidoGrpc()` map a gRPC-only service or explicitly layer after HTTP composition on one TLS/ALPN host. `AddGrpcClients()` uses approved pinned direct targets or separately opted-in central hydration; an app-only Registry reader never exposes its full catalog through caller-filtered discovery. Caller credentials, bounded correlation, authorization, host-owned HTTP/2 channel pools, caller-scoped revisions and keyed Process replay are enforced across hops. Only safe gRPC reads and the same keyed Process write retry transient failures; no call probes or falls back to HTTP. The Process, Queryable and Registry `.proto` files ship in their packages; an independent Python client exercises production RPCs over TLS HTTP/2 while HTTP/1.1 reads the same Process state. A clean package-only gRPC host/client and the merged shipped-source coverage gate are part of the Release checks. Managed VIP routing and the TypeScript client remain separate work.
 - **Registry V1 data contract candidate** (#647, [ADR 0057](docs/decisions/0057-versioned-registry-contract-and-public-package-boundary.md)): `Kaleido.Contracts` publishes property-only V1 Registry models, a versioned [schema](docs/registry/v1/registry.schema.json), illustrative catalog examples and a conventional PublicAPI baseline. Its public NuGet package has zero consumer dependencies while retaining the repository's private build-only analyzers/versioning/SourceLink. Existing Registry producers, clients, authority, SQLite store and MCP still speak the old unversioned preview until the separate V1 adoption work; this package does not choose Process next steps or execute validation.
 - **The control registry** (#553, [ADR 0037](docs/decisions/0037-the-control-registry.md)):
   first introduced as `Kaleido.Http.Registry`, now split into `Kaleido.Registry` and

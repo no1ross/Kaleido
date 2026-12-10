@@ -1,3 +1,5 @@
+using Kaleido.DirectTargets;
+
 namespace Kaleido.Http.Client.Configuration;
 
 /// <summary>
@@ -49,22 +51,28 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
                 "Kaleido:Targets must be a collection of direct service versions and cannot be combined with the central Kaleido:BaseUrl.");
         }
 
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var target in options.Targets)
+        if (options.Targets.Any(target => target is null))
         {
-            if (target is null || !KaleidoServiceOptions.IsValidServiceName(target.ServiceName)
-                || !KaleidoServiceOptions.IsValidServiceVersion(target.ServiceVersion)
-                || !Uri.TryCreate(target.BaseUrl, UriKind.Absolute, out var origin)
-                || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length > 0
-                || !string.Equals(origin.AbsolutePath, "/", StringComparison.Ordinal)
-                || origin.Query.Length > 0 || origin.Fragment.Length > 0
-                || !keys.Add($"{target.ServiceName.ToLowerInvariant()}/{target.ServiceVersion}"))
+            throw InvalidTarget();
+        }
+
+        try
+        {
+            _ = new KaleidoDirectTargets(options.Targets.Select(target => new KaleidoDirectServiceTarget
             {
-                throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
-                    "Each Kaleido:Targets entry must have a unique valid service name, version and http(s) origin-only BaseUrl without credentials.");
-            }
+                ServiceName = target.ServiceName,
+                ServiceVersion = target.ServiceVersion,
+                BaseUrl = target.BaseUrl,
+            }));
+        }
+        catch (KaleidoConfigurationException exception) when (string.Equals(exception.Code, ConfigurationErrorCodes.InvalidOptions, StringComparison.Ordinal))
+        {
+            throw InvalidTarget();
         }
     }
+
+    private static KaleidoConfigurationException InvalidTarget() => new(HttpClientErrorCodes.InvalidClientOptions,
+        "Each Kaleido:Targets entry must have a unique valid service name, version and http(s) origin-only BaseUrl without credentials.");
 }
 
 /// <summary>An explicitly permitted direct-service destination without a router or central Registry.</summary>

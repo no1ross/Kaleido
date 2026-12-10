@@ -1,0 +1,3 @@
+# Kaleido.Process.Grpc.Wire
+
+This Process-owned wire assembly generates the V1 protobuf execution, state, information-request and result messages from [`process.proto`](../Kaleido.Process.Grpc/Protos/process.proto). Fixed Process fields have typed protobuf messages; only application-defined step input and result values are encoded as bounded JSON bytes. The neutral Process runtime and client contracts do not reference this project. Production Process server/client and independently generated Python clients exercise this wire over the same TLS/ALPN dual host. The capability-owned `Kaleido.Process.Grpc` package publishes the matching `proto/process.proto`; generated CLR messages remain internal to adapter packages.

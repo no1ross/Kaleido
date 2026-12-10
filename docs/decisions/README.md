@@ -74,6 +74,8 @@ Framework-shaping decisions, with the alternatives considered and why. Issues an
 | [0056](./0056-service-local-registry-and-direct-targets.md) | Service-local `/registry` and unprefixed Process/Queryable endpoints; explicit direct targets, pinned lookups and transport-owned authority validation | Accepted; supersedes affected routing/local-discovery clauses of 0040, 0053 and 0054 | #641, #643, #644 |
 | [0057](./0057-versioned-registry-contract-and-public-package-boundary.md) | Registry V1 data definitions, versioned schema and zero-consumer-dependency package boundary; live wire adoption is separate | Proposed for owner review; complements 0056 without changing its live routes | #647, #642 |
 | [0058](./0058-separate-local-registry-http-from-central-authority-listener.md) | Local V1 HTTP listener is independent of the retained central authority listener; SDK client remains unified | Accepted; refines 0053/0054 ownership | #647, #642 |
+| [0059](./0059-grpc-wire-and-dual-transport-hosting.md) | Adapter-owned protobuf envelopes and dual HTTP/gRPC hosting; outbound fallback decision superseded by 0060 | Proposed; outbound choice superseded | #560, #557, #647 |
+| [0060](./0060-explicit-client-transport-registration.md) | Explicit HTTP or gRPC client registration, no automatic cross-protocol retries; one TLS listener by default | Proposed; supersedes only 0059's outbound fallback | #560 |
 
 Earlier decisions still to be recorded (correlation model, authorization responses, error-code
 ownership, telemetry, health checks, event envelopes, case ownership and identity tagging) are

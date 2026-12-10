@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Process gRPC execute/state server with protocol-specific idempotency replay over neutral Process stores.</Description>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Grpc.AspNetCore" />
+		<ProjectReference Include="..\Kaleido.Process\Kaleido.Process.csproj" />
+		<ProjectReference Include="..\Kaleido.Process.Server\Kaleido.Process.Server.csproj" />
+		<ProjectReference Include="..\Kaleido.Process.Grpc\Kaleido.Process.Grpc.csproj" />
+		<ProjectReference Include="..\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
+		<ProjectReference Include="..\..\Registry\Kaleido.Registry\Kaleido.Registry.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Server\Kaleido.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc\Kaleido.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Grpc\Kaleido.Grpc.Server\Kaleido.Grpc.Server.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Process.Grpc" />
+		<Using Include="Kaleido.Process.Registry" />
+		<Using Include="Kaleido.Process.Server.Idempotency" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

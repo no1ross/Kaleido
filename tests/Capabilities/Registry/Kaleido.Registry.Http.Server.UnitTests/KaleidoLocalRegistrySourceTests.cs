@@ -7,12 +7,21 @@ namespace Kaleido.Registry.Http.Server.UnitTests;
 public sealed class KaleidoLocalRegistrySourceTests : SutFixture
 {
     private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 11, 26, 12, 0, 0, TimeSpan.Zero));
-    private readonly Mock<IRegistryV1DefinitionSource> definitions = new();
+    private readonly Mock<IKaleidoLocalRegistrySnapshot> snapshots = new();
+    private static readonly TransportRouteDefinition HttpRoute = new() { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
+    private static readonly TransportRouteDefinition GrpcRoute = new() { Transport = "grpc" };
 
-    private KaleidoLocalRegistrySource CreateSut(ServiceDefinition service)
+    private KaleidoLocalRegistrySource CreateSut(ServiceDefinition service, params TransportRouteDefinition[] transports)
     {
-        definitions.Setup(x => x.Service()).Returns(service);
-        return new KaleidoLocalRegistrySource(definitions.Object, time);
+        snapshots.Setup(x => x.Document()).Returns(new RegistryDocument
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Snapshot = new RegistrySnapshot { GeneratedAt = time.GetUtcNow(), Revision = "cached-revision" },
+            Services = [service],
+            Routing = [new RouteDefinition { Service = service.Id, Transports = transports }],
+            Diagnostics = new RegistryDiagnostics(),
+        });
+        return new KaleidoLocalRegistrySource(snapshots.Object);
     }
 
     [Fact]
@@ -27,7 +36,7 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
         var source = new QueryableDefinition { Id = "Members", Bindings = [query] };
         var service = Service([source]);
 
-        var local = CreateSut(service);
+        var local = CreateSut(service, HttpRoute);
         var snapshot = await local.GetAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal((RegistryContractNames.Registry, RegistryContractNames.Version),
@@ -39,7 +48,29 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
         Assert.NotNull(snapshot.Snapshot.Revision);
         Assert.Equal(time.GetUtcNow(), snapshot.Snapshot.GeneratedAt);
         Assert.Same(snapshot, await local.GetAsync(TestContext.Current.CancellationToken));
-        definitions.Verify(x => x.Service(), Times.Once);
+        snapshots.Verify(x => x.Document(), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task LocalSnapshot_IncludesInstalledGrpcAlongsideHttpWithoutAnOrigin()
+    {
+        var source = new QueryableDefinition
+        {
+            Id = "Members",
+            Bindings =
+            [
+                new BindingDefinition { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/members/query" } },
+                new BindingDefinition { Transport = "grpc", Operation = "query", Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoQueryable", Method = "Query" } },
+            ],
+        };
+
+        var snapshot = await CreateSut(Service([source]), HttpRoute, GrpcRoute).GetAsync(TestContext.Current.CancellationToken);
+
+        var routes = Assert.Single(snapshot.Routing).Transports;
+        Assert.Equal(["http", "grpc"], routes.Select(route => route.Transport));
+        Assert.Equal("/", routes[0].Http?.BasePath);
+        Assert.Null(routes[1].Http);
+        Assert.Equal(2, Assert.Single(Assert.Single(snapshot.Services).Queryables).Bindings.Count);
     }
 
     [Fact]
@@ -53,7 +84,7 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
         };
         var source = new QueryableDefinition { Id = "Members", Views = [view] };
 
-        var snapshot = await CreateSut(Service([source])).GetAsync(TestContext.Current.CancellationToken);
+        var snapshot = await CreateSut(Service([source]), HttpRoute).GetAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(Assert.Single(snapshot.Services).Queryables[0].Bindings);
         Assert.Equal("/", Assert.Single(Assert.Single(snapshot.Routing).Transports).Http?.BasePath);
@@ -402,20 +433,20 @@ public sealed class KaleidoLocalRegistrySourceTests : SutFixture
     }
 
     [Fact]
-    public async Task LocalSnapshot_RecognizesHttpBindingsOnProcessStepsAndViews_WithoutInventingOthers()
+    public async Task LocalSnapshot_UsesTheSeparateRouteSourceWithoutInferringAProtocol()
     {
         var http = new BindingDefinition { Transport = "HTTP", Operation = "execute" };
         var nonHttp = new BindingDefinition { Transport = "grpc", Operation = "execute" };
         var process = new ProcessDefinition { Id = "Workflow", Bindings = [nonHttp], Steps = [Step("Start", new AccessDefinition { Mode = "anonymous" }) with { Bindings = [http] }] };
         var view = new QueryableViewDefinition { Id = "Recent", Result = new QueryResultDefinition { Kind = "collection", ItemSchema = new ValueSchema { Type = "string" } }, Bindings = [http] };
         var service = Service([new QueryableDefinition { Id = "Members", Bindings = [nonHttp], Views = [view] }]) with { Processes = [process] };
-        var sut = CreateSut(service);
+        var sut = CreateSut(service, HttpRoute);
         var snapshot = await sut.GetAsync(TestContext.Current.CancellationToken);
         Assert.Equal("/", Assert.Single(Assert.Single(snapshot.Routing).Transports).Http?.BasePath);
         Assert.Same(process, Assert.Single(Assert.Single(snapshot.Services).Processes));
         Assert.Same(view, Assert.Single(Assert.Single(snapshot.Services).Queryables.Single().Views));
 
-        var processOnly = await CreateSut(Service() with { Processes = [process with { Steps = [], Bindings = [http] }] })
+        var processOnly = await CreateSut(Service() with { Processes = [process with { Steps = [], Bindings = [http] }] }, HttpRoute)
             .GetAsync(TestContext.Current.CancellationToken);
         Assert.Single(Assert.Single(processOnly.Routing).Transports);
         var nonHttpOnly = await CreateSut(Service([new QueryableDefinition { Id = "Members", Bindings = [nonHttp] }]))

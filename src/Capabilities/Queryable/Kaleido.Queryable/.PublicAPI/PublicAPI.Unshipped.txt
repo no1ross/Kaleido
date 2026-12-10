@@ -26,6 +26,7 @@ const Kaleido.Queryable.Observability.QueryableTelemetry.TagValidationCode = "ka
 const Kaleido.Queryable.Observability.QueryableTelemetry.TotalCountHistogramName = "kaleido.queryable.total_count" -> string!
 const Kaleido.Queryable.Observability.QueryableTelemetry.ValidationFailuresCounterName = "kaleido.queryable.validation_failures" -> string!
 const Kaleido.Queryable.Observability.QueryableTelemetry.ViewActivityName = "kaleido.queryable.view" -> string!
+const Kaleido.Queryable.QueryableErrorCodes.AccessDenied = "qry_access_denied" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.DuplicateRegistration = "qry_duplicate_registration" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.DuplicateSortField = "qry_duplicate_sort_field" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.EmptyFilterGroup = "qry_empty_filter_group" -> string!
@@ -47,9 +48,11 @@ const Kaleido.Queryable.QueryableErrorCodes.MissingFilterField = "qry_missing_fi
 const Kaleido.Queryable.QueryableErrorCodes.MissingParameter = "qry_missing_parameter" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.MissingSource = "qry_missing_source" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.PagingNotSupported = "qry_paging_not_supported" -> string!
+const Kaleido.Queryable.QueryableErrorCodes.SourceNotFound = "qry_source_not_found" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.UnsupportedMatchMode = "qry_unsupported_match_mode" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.UnsupportedOperator = "qry_unsupported_operator" -> string!
 const Kaleido.Queryable.QueryableErrorCodes.UnsupportedRuntimeType = "qry_unsupported_runtime_type" -> string!
+const Kaleido.Queryable.QueryableErrorCodes.ViewNotFound = "qry_view_not_found" -> string!
 Kaleido.Queryable.EmptyQueryViewParameters
 Kaleido.Queryable.EmptyQueryViewParameters.<Clone>$() -> Kaleido.Queryable.EmptyQueryViewParameters!
 Kaleido.Queryable.EmptyQueryViewParameters.EmptyQueryViewParameters() -> void
