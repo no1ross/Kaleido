@@ -53,6 +53,26 @@ public sealed class Consumer
     }
 
     [Fact]
+    public async Task GetService_OnConstantType_ReportsForInstanceAndExtensionCalls()
+    {
+        await RunAsync(References + @"
+public sealed class Consumer
+{
+    private readonly System.IServiceProvider provider;
+    public Consumer(System.IServiceProvider provider) => this.provider = provider;
+    public void M()
+    {
+        var first = {|#0:provider.GetService(typeof(IFoo))|};
+        var second = {|#1:provider.GetRequiredService(typeof(IFoo))|};
+        var third = {|#2:ServiceProviderServiceExtensions.GetRequiredService(provider, typeof(IFoo))|};
+    }
+}",
+            Expected.WithLocation(0).WithArguments("GetService"),
+            Expected.WithLocation(1).WithArguments("GetRequiredService"),
+            Expected.WithLocation(2).WithArguments("GetRequiredService"));
+    }
+
+    [Fact]
     public async Task GetRequiredService_OnRuntimeType_NoDiagnostic()
     {
         await RunAsync(References + @"
@@ -60,7 +80,12 @@ public sealed class Consumer
 {
     private readonly System.IServiceProvider provider;
     public Consumer(System.IServiceProvider provider) => this.provider = provider;
-    public void M(System.Type handlerType) { var x = provider.GetRequiredService(handlerType); }
+    public void M(System.Type handlerType)
+    {
+        var first = provider.GetRequiredService(handlerType);
+        var second = provider.GetService(handlerType);
+        var third = ServiceProviderServiceExtensions.GetRequiredService(provider, handlerType);
+    }
 }");
     }
 

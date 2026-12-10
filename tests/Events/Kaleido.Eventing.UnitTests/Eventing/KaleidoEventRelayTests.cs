@@ -273,19 +273,42 @@ public sealed class KaleidoEventRelayTests
     {
         var options = new KaleidoEventOptions { BatchSize = 6, MaxConcurrentPublishes = 2 };
         var store = StoreClaiming(Entry(), Entry(), Entry(), Entry(), Entry(), Entry());
+        var twoStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var running = 0;
         var maxRunning = 0;
         var publisher = Publisher(async () =>
         {
             var now = Interlocked.Increment(ref running);
             InterlockedMax(ref maxRunning, now);
-            await Task.Delay(30);
-            Interlocked.Decrement(ref running);
+            if (now == 2)
+            {
+                twoStarted.TrySetResult();
+            }
+
+            try
+            {
+                await release.Task.WaitAsync(TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref running);
+            }
         });
+        var pending = CreateSut(store.Object, publisher.Object, options).RelayBatchAsync(TestContext.Current.CancellationToken);
 
-        await CreateSut(store.Object, publisher.Object, options).RelayBatchAsync(CancellationToken.None);
+        try
+        {
+            await twoStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Equal(2, Volatile.Read(ref maxRunning));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
 
-        Assert.InRange(maxRunning, 1, 2);
+        await pending;
+        Assert.Equal(2, maxRunning);
         store.Verify(x => x.CompleteEventAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(6));
     }
 

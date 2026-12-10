@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Kaleido.Analyzers.Source.DependencyInjection;
 
@@ -87,8 +88,19 @@ public sealed class ServiceLocatorAnalyzer : DiagnosticAnalyzer
 
         // dynamic resolution is the container's dispatch seam — only flag
         // statically-closed service types that could be ctor-injected
-        var resolvedType =
-            method.TypeArguments.FirstOrDefault();
+        var resolvedType = method.TypeArguments.FirstOrDefault();
+        if (resolvedType is null &&
+            context.SemanticModel.GetOperation(invocation, context.CancellationToken) is IInvocationOperation operation)
+        {
+            var argument = operation.Arguments.FirstOrDefault(item =>
+                item.Parameter?.Type.ToDisplayString() == "System.Type")?.Value;
+            while (argument is IConversionOperation conversion)
+            {
+                argument = conversion.Operand;
+            }
+
+            resolvedType = (argument as ITypeOfOperation)?.TypeOperand;
+        }
 
         if (resolvedType is null ||
             resolvedType is ITypeParameterSymbol ||
