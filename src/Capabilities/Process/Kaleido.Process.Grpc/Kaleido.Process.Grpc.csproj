@@ -3,6 +3,7 @@
 		<Description>Process gRPC operation bindings over the neutral Process runtime.</Description>
 	</PropertyGroup>
 	<ItemGroup>
+		<PackageReference Include="Google.Protobuf" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
 		<ProjectReference Include="..\Kaleido.Process\Kaleido.Process.csproj" />
 		<ProjectReference Include="..\Kaleido.Process.Grpc.Wire\Kaleido.Process.Grpc.Wire.csproj" />
