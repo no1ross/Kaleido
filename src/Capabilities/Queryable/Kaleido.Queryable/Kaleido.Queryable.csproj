@@ -24,12 +24,10 @@
 	<ItemGroup>
 		<!-- Adapters and their tests consume Queryable's internal runtime/registry seams; no public API is added for them. -->
 		<InternalsVisibleTo Include="Kaleido.Server" />
-		<InternalsVisibleTo Include="Kaleido.Http.Server" />
+		<InternalsVisibleTo Include="Kaleido.Transport.AspNet" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Http.Client" />
 		<InternalsVisibleTo Include="Kaleido.Mcp" />
 		<InternalsVisibleTo Include="Kaleido.Registry" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Http" />
 	</ItemGroup>
 </Project>

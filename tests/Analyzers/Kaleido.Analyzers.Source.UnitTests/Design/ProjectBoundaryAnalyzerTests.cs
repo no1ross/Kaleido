@@ -13,6 +13,7 @@ public sealed class ProjectBoundaryAnalyzerTests
     [Theory]
     [InlineData("Kaleido", "System.Net.Http.HttpClient", "KAL0023")]
     [InlineData("Kaleido.Process", "System.Text.Json.JsonDocument", "KAL0023")]
+    [InlineData("Kaleido.Transport.Contracts", "System.Net.Http.HttpClient", "KAL0023")]
     public async Task FrameworkAssembly_RejectsForbiddenBclType(string assembly, string type, string diagnostic)
     {
         var prefix = type[..(type.LastIndexOf('.') + 1)];
@@ -40,14 +41,28 @@ public sealed class ProjectBoundaryAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Kaleido", "Kaleido.Http", "WireType")]
+    [InlineData("Kaleido.Transport.Client")]
+    [InlineData("Kaleido.Transport.Contracts")]
+    public async Task OutboundAndContractAssemblies_RejectAspNet(string assembly)
+    {
+        var test = Create("public class Owner { public Microsoft.AspNetCore.Http.{|#0:HttpContext|}? Value { get; set; } }",
+            new DiagnosticResult("KAL0023", DiagnosticSeverity.Error).WithLocation(0));
+        test.AssemblyName = assembly;
+        test.TestState.ReferenceSources.Add(("Microsoft.AspNetCore.Http", "namespace Microsoft.AspNetCore.Http { public class HttpContext { } }"));
+
+        await test.RunAsync();
+    }
+
+    [Theory]
+    [InlineData("Kaleido", "Kaleido.Transport.Contracts", "ContractType")]
     [InlineData("Kaleido.Process", "Kaleido.Queryable", "QueryShape")]
     [InlineData("Kaleido.Queryable", "Kaleido.Process", "StepShape")]
     [InlineData("Kaleido.Eventing", "Kaleido.Process", "StepShape")]
-    [InlineData("Kaleido.Registry", "Kaleido.Http", "WireType")]
-    [InlineData("Kaleido.Server", "Kaleido.Http", "WireType")]
-    [InlineData("Kaleido.Http.Server", "Kaleido.Process", "StepShape")]
-    [InlineData("Kaleido.Http", "Kaleido", "CoreType")]
+    [InlineData("Kaleido.Registry", "Kaleido.Transport.Contracts", "ContractType")]
+    [InlineData("Kaleido.Server", "Kaleido.Transport.Contracts", "ContractType")]
+    [InlineData("Kaleido.Transport.Contracts", "Kaleido", "CoreType")]
+    [InlineData("Kaleido.Transport.Client", "Kaleido.Process", "StepShape")]
+    [InlineData("Kaleido.Transport.AspNet", "Kaleido.Process", "StepShape")]
     public async Task Owner_RejectsHigherLevelType(string assembly, string reference, string type)
     {
         var test = Create($"namespace Example {{ public class Owner {{ public {reference}.{{|#0:{type}|}}? Value {{ get; set; }} }} }}",
@@ -61,10 +76,10 @@ public sealed class ProjectBoundaryAnalyzerTests
     [Fact]
     public async Task Alias_StillReportsTypeFromForbiddenAssembly()
     {
-        var test = Create("using Alias = Kaleido.Http.WireType; public class Owner { public {|#0:Alias|}? Value { get; set; } }",
+        var test = Create("using Alias = Kaleido.Transport.Contracts.ContractType; public class Owner { public {|#0:Alias|}? Value { get; set; } }",
             new DiagnosticResult("KAL0023", DiagnosticSeverity.Error).WithLocation(0));
         test.AssemblyName = "Kaleido";
-        test.TestState.ReferenceSources.Add(("Kaleido.Http", "namespace Kaleido.Http { public class WireType { } }"));
+        test.TestState.ReferenceSources.Add(("Kaleido.Transport.Contracts", "namespace Kaleido.Transport.Contracts { public class ContractType { } }"));
 
         await test.RunAsync();
     }
@@ -75,7 +90,9 @@ public sealed class ProjectBoundaryAnalyzerTests
     [InlineData("Kaleido.Queryable", "Kaleido.Contracts")]
     [InlineData("Kaleido.Process", "Kaleido.Eventing")]
     [InlineData("Kaleido.Queryable", "Kaleido.Registry")]
-    [InlineData("Kaleido.Http.Server", "Kaleido.Server")]
+    [InlineData("Kaleido.Transport.Client", "Kaleido.Transport.Contracts")]
+    [InlineData("Kaleido.Transport.AspNet", "Kaleido.Transport.Contracts")]
+    [InlineData("Kaleido.Transport.AspNet", "Kaleido.Server")]
     public async Task Owner_AllowsApprovedDependency(string assembly, string reference)
     {
         var test = Create($"public class Owner {{ public {reference}.Contract? Value {{ get; set; }} }}");

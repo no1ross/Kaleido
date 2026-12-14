@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Queryable;
-using Kaleido.Queryable.Http;
+using Kaleido.Queryable.Hosting;
 using Kaleido.Queryable.Query;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;

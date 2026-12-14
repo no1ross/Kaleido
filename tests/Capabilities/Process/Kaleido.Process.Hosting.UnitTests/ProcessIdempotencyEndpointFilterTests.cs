@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Kaleido.Http;
+using Kaleido.Transport.Contracts;
 using Kaleido.Observability;
 using Kaleido.Process.Exceptions;
 using Kaleido.Process.Recovery;

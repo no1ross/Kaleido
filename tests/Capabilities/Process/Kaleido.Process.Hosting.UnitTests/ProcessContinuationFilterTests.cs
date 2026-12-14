@@ -1,6 +1,6 @@
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Registry;
-using Kaleido.Http.Server.Authorization;
+using Kaleido.Transport.AspNet.Authorization;
 using Kaleido.Process.Registry;
 using Microsoft.Extensions.Logging;
 

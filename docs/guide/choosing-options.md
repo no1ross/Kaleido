@@ -63,7 +63,7 @@ See [Processes - Concurrent and repeated calls](processes.md#concurrent-and-repe
 | Nothing published without a rule | `ZeroTrust` | [AUTHORIZATION](../architecture/authorization.md) |
 | Calls to other services carry the user's token | nothing (`Kaleido:OnBehalfOfCalls = Forward`, the default) | [Callers](callers-and-correlation.md#which-token-a-service-sends) |
 | Exchange the user's token (required on an MCP host) | `Kaleido:OnBehalfOfCalls = Exchange` + `AddKaleidoClientHandler<T>()` | [Callers](callers-and-correlation.md#which-token-a-service-sends) |
-| The service's own calls carry its app token | `AddKaleidoClientHandler<T>()` (client credentials, any library) | [Client README](../../src/Transports/Http/Kaleido.Http.Client/README.md) |
+| The service's own calls carry its app token | `AddKaleidoClientHandler<T>()` (client credentials, any library) | [Client README](../../src/Transports/Kaleido.Transport.Client/README.md) |
 
 ## Redaction and observability
 

@@ -1,3 +1,5 @@
 #nullable enable
 Kaleido.Queryable.Hosting.QueryableEndpointRouteBuilderExtensions
+Kaleido.Queryable.Hosting.QueryableHttpRegistryBindingServiceCollectionExtensions
+static Kaleido.Queryable.Hosting.QueryableHttpRegistryBindingServiceCollectionExtensions.AddQueryableHttpBindings(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Queryable.Hosting.QueryableEndpointRouteBuilderExtensions.MapQueryable(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

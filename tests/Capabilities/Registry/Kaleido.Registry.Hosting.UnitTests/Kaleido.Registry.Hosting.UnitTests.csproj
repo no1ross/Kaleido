@@ -11,9 +11,9 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.Exceptions" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Server" />
-		<Using Include="Kaleido.Http.Server.Authorization" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Authorization" />
 		<Using Include="Kaleido.Observability" />
 		<Using Include="Kaleido.Registry" />
 		<Using Include="Kaleido.Registry.Hosting" />

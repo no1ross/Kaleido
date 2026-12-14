@@ -6,7 +6,7 @@ process events.
 
 The context itself (`KaleidoCorrelationContext`) is **transport-agnostic** and lives in
 `Kaleido` core. The HTTP wire names (`KaleidoCorrelationHeaders`) live in
-`Kaleido.Http`; HTTP adapters propagate this shared context without changing its shape.
+`Kaleido.Transport.Contracts`; HTTP adapters propagate this shared context without changing its shape.
 
 ## Fields and headers
 

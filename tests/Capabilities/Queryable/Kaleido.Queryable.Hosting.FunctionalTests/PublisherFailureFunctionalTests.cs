@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using Kaleido.Eventing;
-using Kaleido.Http;
-using Kaleido.Http.Server;
+using Kaleido.Transport.Contracts;
+using Kaleido.Transport.AspNet;
 using Kaleido.Provider.InMemory;
 using Kaleido.Queryable.Hosting.FunctionalTests.Contract;
 using Microsoft.AspNetCore.Builder;

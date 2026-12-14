@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Shared data-only transport contracts for Process, Queryable and Registry JSON requests, headers, errors and fixed paths.</Description>
+		<PackageTags>kaleido;transport;contracts</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<Using Include="System.Diagnostics.CodeAnalysis" />
+	</ItemGroup>
+	<ItemGroup>
+		<!-- Client and ASP.NET infrastructure and capability owners share the internal route contracts. -->
+		<InternalsVisibleTo Include="Kaleido.Transport.Client" />
+		<InternalsVisibleTo Include="Kaleido.Transport.AspNet" />
+		<InternalsVisibleTo Include="Kaleido.Process.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Client" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Client" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Registry" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.AspNet" />
+		<InternalsVisibleTo Include="Kaleido.Mcp" />
+		<!-- Tests beyond this package's own unit tests (src/Directory.Build.props). -->
+		<InternalsVisibleTo Include="Kaleido.Transport.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Transport.AspNet.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Hosting.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Hosting.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Mcp.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Mcp.FunctionalTests" />
+	</ItemGroup>
+</Project>

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Http;
-using Kaleido.Http.Server.Authorization;
+using Kaleido.Transport.Contracts;
+using Kaleido.Transport.AspNet.Authorization;
 using Kaleido.Observability;
 using Kaleido.Process.Registry;
 using Kaleido.Registry;

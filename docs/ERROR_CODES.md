@@ -13,7 +13,7 @@ Every Kaleido exception carries a machine-readable `Code`. Framework-defined cod
 | `KaleidoFrameworkException` | `Kaleido.Exceptions` | 500 Internal Server Error | `FrameworkErrorCodes` |
 | `ProcessConcurrencyException` | `Kaleido.Process.Exceptions` | 409 Conflict | `ProcessorErrorCodes.ProcessConflict` (`pro_process_conflict`) |
 | `KaleidoAuthorizationException` | `Kaleido.Exceptions` | 401 (unauthenticated) or 403 (denied), answered by the host's authentication scheme (challenge / forbid) | none: carries `Capability` and `CallerIsAuthenticated` ([`architecture/authorization.md`](./architecture/authorization.md)) |
-| `KaleidoHttpClientException` | `Kaleido.Http.Client` | — (client-side) | `HttpClientErrorCodes` |
+| `KaleidoHttpClientException` | `Kaleido.Transport.Client.Failures` | — (client-side) | `HttpClientErrorCodes` |
 | `KaleidoRegistryClientException` | `Kaleido.Registry.Client` | — (client-side) | `RegistryClientErrorCodes` |
 
 Each area owns its codes; there is no single catalog. Code string values are stable regardless of which class declares them. Every failed Kaleido endpoint answers with the same body, `KaleidoErrorResponse`: `{ "errors": [{ "code", "message" }] }`. The MCP adapter's `mcp_*` codes are returned inside tool results and are listed in the [MCP README](../src/Mcp/Mcp/README.md#when-a-call-fails).
@@ -148,7 +148,7 @@ These indicate a framework bug or broken DI wiring, not a user error.
 
 ## `KaleidoErrorCodes` - shared HTTP error-body codes
 
-Declared in the shared HTTP wire project `Kaleido.Http` alongside `KaleidoErrorResponse` (current ownership under [ADR 0041](./decisions/0041-capability-owned-project-boundaries.md); earlier placement in ADR 0039 is historical).
+Declared in the data-only `Kaleido.Transport.Contracts` project alongside `KaleidoErrorResponse` ([ADR 0063](./decisions/0063-transport-contracts-and-client-host-infrastructure.md); the earlier ADR 0041/0039 placements are historical).
 
 | Constant | Code | Meaning |
 | --- | --- | --- |

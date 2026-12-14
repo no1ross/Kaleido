@@ -338,7 +338,7 @@ error, as the runtimes treat a refused request. A failure of the adapter or the 
 
 **Retries.** The Process HTTP client retries keyed POSTs on transient failures or a `409` with
 `Retry-After` while the original call is still running; the shared
-[`Kaleido.Http.Client`](../../Transports/Http/Kaleido.Http.Client/README.md#resilience) retries safe
+[`Kaleido.Transport.Client`](../../Transports/Kaleido.Transport.Client/README.md#resilience) retries safe
 GET/HEAD reads only. When the *agent* calls a tool again (after a timeout, a lost answer, a restart),
 that is a new call; the adapter gives it the same key only when it is the same logical call (#440):
 
@@ -458,7 +458,7 @@ its package and gateway configuration move to this layout with its next framewor
   for that user (`Kaleido:OnBehalfOfCalls = Exchange`, required), and Kaleido guarantees it is never the
   agent's token and never the host's own service credential; an anonymous MCP request lists no
   tools and cannot trigger a Registry read with service credentials
-  ([`Kaleido.Http.Client`](../../Transports/Http/Kaleido.Http.Client/README.md#what-a-call-carries-the-callers-token-or-the-services-own-574), #574).
+  ([`Kaleido.Transport.Client`](../../Transports/Kaleido.Transport.Client/README.md#what-a-call-carries-the-callers-token-or-the-services-own-574), #574).
   The services authorize the user, not the adapter.
 - Questions and lookups go to the user through forms where the client supports them; the model
   never answers for the user.

@@ -59,9 +59,9 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
         var group = endpoints.MapGroup(ControlRegistryContractUrls.Registry)
             .AddEndpointFilter<KaleidoExceptionEndpointFilter>()
-            .AddEndpointFilter<Kaleido.Http.Server.Observability.KaleidoCorrelationEndpointFilter>()
+            .AddEndpointFilter<Kaleido.Transport.AspNet.Observability.KaleidoCorrelationEndpointFilter>()
             .AddEndpointFilter<KaleidoJsonEndpointFilter>()
-            .AddEndpointFilter<Kaleido.Http.Server.Observability.KaleidoCallerContextEndpointFilter>()
+            .AddEndpointFilter<Kaleido.Transport.AspNet.Observability.KaleidoCallerContextEndpointFilter>()
             .WithTags("Control registry");
 
         MapInstanceEndpoints(group);

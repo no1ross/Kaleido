@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-	<PropertyGroup>
-		<Description>Configured direct service/version targets with approved HTTP origins.</Description>
-		<PackageTags>kaleido;clients;targets</PackageTags>
-	</PropertyGroup>
-	<ItemGroup>
-		<ProjectReference Include="..\..\Core\Kaleido\Kaleido.csproj" />
-	</ItemGroup>
-</Project>

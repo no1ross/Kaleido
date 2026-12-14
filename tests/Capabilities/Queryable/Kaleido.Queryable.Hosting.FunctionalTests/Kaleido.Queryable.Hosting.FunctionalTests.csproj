@@ -5,14 +5,16 @@
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
 		<PackageReference Include="Microsoft.Bcl.Cryptography" />
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Hosting\Kaleido.Queryable.Hosting.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Client\Kaleido.Queryable.Client.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Compile Include="..\..\..\Shared\Identity\*.cs" Link="Identity\%(Filename)%(Extension)" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.Queryable" />
-		<Using Include="Kaleido.Queryable.Http" />
+		<Using Include="Kaleido.Transport.Contracts.Queryable" />
 		<Using Include="Kaleido.Queryable.Hosting" />
+		<Using Include="Kaleido.Queryable.Client" />
 		<Using Include="Kaleido.Queryable.Query" />
 		<Using Include="Kaleido.Server" />
 	</ItemGroup>

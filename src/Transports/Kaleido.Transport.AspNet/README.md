@@ -1,0 +1,11 @@
+# Kaleido.Transport.AspNet
+
+This project owns **generic ASP.NET Core endpoint mechanics**: JSON body binding, endpoint-scoped error/JSON/caller/correlation filters, authorization and correlation trust. It references neutral [`Kaleido.Server`](../Kaleido.Server/README.md) and data-only [`Kaleido.Transport.Contracts`](../Kaleido.Transport.Contracts/README.md), but no capability, Registry authority or outbound client. It neither maps a capability endpoint nor chooses a provider, an authentication scheme or a service/authority host role.
+
+## Registration
+
+`AddHttp()` on `IKaleidoBuilder` registers ASP.NET routing, `IHttpContextAccessor`, authorization, the scoped Kaleido authorizer and the exception handler. It binds `KaleidoHttpServerOptions` under `Kaleido:Http`; a second registration fails with `duplicate_registration`. `TrustCorrelationIdentity` is code-only, and authenticated principals control whether identity-bearing inbound headers are trusted by default. The host supplies its own authentication and middleware. `Kaleido.Hosting.AspNet.AddHosting()` or `Kaleido.Registry.Hosting.AddCentralRegistry()` explicitly selects one role; only that role is mapped by `MapKaleido()`.
+
+Only Kaleido route groups receive the shared filters. The exception filter wraps the correlation, JSON and caller filters so malformed requests receive structured responses without affecting unrelated host endpoints. `KaleidoJsonBody<T>` binds JSON inside this boundary; a non-JSON content type may receive ASP.NET's standard 415 before these filters run. `KaleidoJsonEndpointFilter` uses [`KaleidoJsonOptions`](../Kaleido.Transport.Contracts/README.md), and correlation sanitizes/echoes only trusted identity headers. Process-specific conflict/recovery/idempotency semantics and Queryable source/view handling remain with their capability Hosting packages.
+
+See [HTTP transport boundaries](../../../docs/architecture/transports/http.md), [authorization](../../../docs/architecture/authorization.md), [correlation](../../../docs/architecture/correlation.md), [Process hosting](../../Capabilities/Process/Kaleido.Process.Hosting/README.md) and [Queryable hosting](../../Capabilities/Queryable/Kaleido.Queryable.Hosting/README.md).

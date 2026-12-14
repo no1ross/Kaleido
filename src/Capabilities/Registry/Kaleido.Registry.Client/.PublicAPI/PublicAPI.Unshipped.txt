@@ -30,9 +30,9 @@ override Kaleido.Registry.Client.KaleidoRegistryDocument<T>.Equals(object? obj) 
 override Kaleido.Registry.Client.KaleidoRegistryDocument<T>.GetHashCode() -> int
 override Kaleido.Registry.Client.KaleidoRegistryDocument<T>.ToString() -> string!
 static Kaleido.Registry.Client.KaleidoRegistryClientServiceCollectionExtensions.AddRegistryClient(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
-static Kaleido.Registry.Client.KaleidoRegistryHttpClientServiceCollectionExtensions.AddLocalRegistryHttpClient(this Kaleido.IKaleidoBuilder! builder, Kaleido.Http.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
-static Kaleido.Registry.Client.KaleidoRegistryHttpClientServiceCollectionExtensions.AddRegistryHttpClient(this Kaleido.IKaleidoBuilder! builder, Kaleido.Http.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
-static Kaleido.Registry.Client.KaleidoRegistryHttpClientServiceCollectionExtensions.AddRegistryHttpParticipation(this Kaleido.IKaleidoBuilder! builder, Kaleido.Http.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Client.KaleidoRegistryHttpClientServiceCollectionExtensions.AddLocalRegistryHttpClient(this Kaleido.IKaleidoBuilder! builder, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Client.KaleidoRegistryHttpClientServiceCollectionExtensions.AddRegistryHttpClient(this Kaleido.IKaleidoBuilder! builder, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Client.KaleidoRegistryHttpClientServiceCollectionExtensions.AddRegistryHttpParticipation(this Kaleido.IKaleidoBuilder! builder, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
 ~Kaleido.Registry.Client.KaleidoRegistryDocument<T>.<Clone>$() -> Kaleido.Registry.Client.KaleidoRegistryDocument<T>!
 ~Kaleido.Registry.Client.KaleidoRegistryDocument<T>.Equals(Kaleido.Registry.Client.KaleidoRegistryDocument<T>? other) -> bool
 ~static Kaleido.Registry.Client.KaleidoRegistryDocument<T>.operator !=(Kaleido.Registry.Client.KaleidoRegistryDocument<T>? left, Kaleido.Registry.Client.KaleidoRegistryDocument<T>? right) -> bool

@@ -47,19 +47,19 @@ Portable Process, Queryable and Registry models and shared HTTP wire types belon
 - prefer additive changes (new optional fields) over breaking changes
 - when a contract must change, update the matching endpoint, client method, and tests together
 
-### Kaleido.Http.Server should stay thin
+### Kaleido.Transport.AspNet should stay thin
 Middleware and endpoint mapping code should adapt contracts and wire the runtime. It should not reimplement runtime planning or execution logic that belongs in `Kaleido`.
 
 ### Transport contract boundary
-A query request is never read as a core type (`QueryBody`, `QueryFilterNode`, `FilterOperator`, `SortDirection`, `LogicalOperator`): `QueryApiBody` and its sub-types in `Kaleido.Queryable.Http` are the HTTP request wire contract — string enums, `JsonElement` values. `QueryBodyResolver` (in `Kaleido.Queryable.Hosting`) converts between them before handing to the Queryable runtime. Some core shapes do travel as they are in responses and registry metadata (`InformationRequest`, `ProcessMessage`, `KaleidoCaller`, the Process state enums, `AuthorizationMetadata`, `FilterOperator`/`MatchMode` in field metadata, `QueryResult<T>`): they are supported wire contracts, changed additively only after 1.0 and pinned by snapshot tests ([ADR 0017 amendment](../docs/decisions/0017-transport-contract-placement.md#amendment-2026-10-26-448-shared-core-shapes-and-the-behavior-abstractions-holds)).
+A query request is never read as a core type (`QueryBody`, `QueryFilterNode`, `FilterOperator`, `SortDirection`, `LogicalOperator`): `QueryApiBody` and its sub-types in `Kaleido.Transport.Contracts.Queryable` are the HTTP request wire contract — string enums, `JsonElement` values. `QueryBodyResolver` (in `Kaleido.Queryable.Hosting`) converts between them before handing to the Queryable runtime. Some core shapes do travel as they are in responses and registry metadata (`InformationRequest`, `ProcessMessage`, `KaleidoCaller`, the Process state enums, `AuthorizationMetadata`, `FilterOperator`/`MatchMode` in field metadata, `QueryResult<T>`): they are supported wire contracts, changed additively only after 1.0 and pinned by snapshot tests ([ADR 0017 amendment](../docs/decisions/0017-transport-contract-placement.md#amendment-2026-10-26-448-shared-core-shapes-and-the-behavior-abstractions-holds)).
 
 Process never parses transport input. The transport reads each step into its type (`ProcessExecutionService` uses `KaleidoJsonOptions` and returns 400 for invalid input); the runtime receives typed steps only. `Kaleido.Process` must not depend on `System.Text.Json`; KAL0023 enforces this in source builds (#591). The event outbox uses JSON for its own redacted storage format (ADR 0013, #344).
 
 `KaleidoJsonEndpointFilter` is applied to all Kaleido route groups — it wraps `IValueHttpResult` responses in `Results.Json(..., KaleidoJsonOptions.Options)` so enums serialize as strings. Do not call `ConfigureHttpJsonOptions` — it affects all endpoints in the host app, not just Kaleido's.
 
-`KaleidoJsonOptions.Options` (in `Kaleido.Http`) is the single shared `JsonSerializerOptions` for all Kaleido HTTP serialization. Every `ReadFromJsonAsync`/`JsonContent.Create` call in Kaleido code must pass it explicitly.
+`KaleidoJsonOptions.Options` (in `Kaleido.Transport.Contracts`) is the single shared `JsonSerializerOptions` for all Kaleido HTTP serialization. Every `ReadFromJsonAsync`/`JsonContent.Create` call in Kaleido code must pass it explicitly.
 
-When a delegated query source (`IDelegatedQuerySource`) receives a `QueryBody` and needs to forward it over HTTP, use `query.ToApiBody()` from `Kaleido.Queryable.Http`; clients depend on the wire project, not `Kaleido.Http.Server` (which carries ASP.NET Core dependencies).
+When a delegated query source (`IDelegatedQuerySource`) receives a `QueryBody` and needs to forward it over HTTP, use `query.ToApiBody()` from `Kaleido.Queryable.Client`; it creates a `Kaleido.Transport.Contracts.Queryable` DTO without giving clients a `Kaleido.Transport.AspNet` dependency.
 
 ---
 
@@ -70,14 +70,14 @@ When a delegated query source (`IDelegatedQuerySource`) receives a `QueryBody` a
 
 ## What not to change casually
 
-The processed foundation/Process/Queryable/Eventing invariants are in their child AGENTS files above. Shared HTTP JSON/header/error behavior belongs to `Kaleido.Http` without ASP.NET or capability/Registry references. The retired Platform models are not a compatibility layer; coordinate published Process/Queryable/Registry changes with their owning server and client adapters.
+The processed foundation/Process/Queryable/Eventing invariants are in their child AGENTS files above. Shared HTTP JSON/header/error contracts belong to `Kaleido.Transport.Contracts` without ASP.NET, client pipeline or capability/Registry runtime references. The retired Platform models are not a compatibility layer; coordinate published Process/Queryable/Registry changes with their owning server and client adapters.
 
 ---
 
 ## Common pitfalls
-- Moving runtime logic into `Kaleido.Http.Server` (endpoint mapping and middleware only)
-- Changing a published capability or HTTP contract without updating both its server endpoint and client
-- Adding gRPC as a dependency of `Kaleido.Http.Server` — any future protocol needs its own adapter and wire types, not an HTTP dependency
+- Moving runtime logic into `Kaleido.Transport.AspNet` (generic filters and middleware only)
+- Changing a published capability or transport contract without updating both its host endpoint and client
+- Adding gRPC as a dependency of `Kaleido.Transport.AspNet` — a future protocol needs a separately reviewed adapter
 
 ---
 

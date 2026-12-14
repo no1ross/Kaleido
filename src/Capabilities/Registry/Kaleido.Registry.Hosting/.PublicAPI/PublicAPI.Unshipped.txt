@@ -5,7 +5,7 @@ Kaleido.Registry.Hosting.IKaleidoRegistryService
 Kaleido.Registry.Hosting.IKaleidoRegistryService.GetForCallerAsync(bool refresh, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Contracts.Registry.V1.RegistryDocument!>!
 Kaleido.Registry.Hosting.KaleidoLocalRegistryEndpointRouteBuilderExtensions
 Kaleido.Registry.Hosting.LocalRegistryHostingServiceCollectionExtensions
-static Kaleido.Registry.Hosting.CentralRegistryHostingServiceCollectionExtensions.AddCentralRegistry(this Kaleido.IKaleidoBuilder! builder, Kaleido.Registry.Server.KaleidoRegistryOptions? registryOptions = null, Kaleido.Server.KaleidoServerOptions? serverOptions = null, Kaleido.Http.Server.KaleidoHttpServerOptions? httpOptions = null) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Registry.Hosting.CentralRegistryHostingServiceCollectionExtensions.AddCentralRegistry(this Kaleido.IKaleidoBuilder! builder, Kaleido.Registry.Server.KaleidoRegistryOptions? registryOptions = null, Kaleido.Server.KaleidoServerOptions? serverOptions = null, Kaleido.Transport.AspNet.KaleidoHttpServerOptions? httpOptions = null) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Registry.Hosting.CentralRegistryHostingServiceCollectionExtensions.AddRegistryHttpServer(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Registry.Hosting.ControlRegistryEndpointRouteBuilderExtensions.MapKaleidoControlRegistry(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
 static Kaleido.Registry.Hosting.KaleidoLocalRegistryEndpointRouteBuilderExtensions.MapKaleidoLocalRegistry(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

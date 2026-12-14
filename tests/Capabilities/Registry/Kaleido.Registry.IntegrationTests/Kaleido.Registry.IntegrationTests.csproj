@@ -16,13 +16,13 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.Eventing" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Server" />
-		<Using Include="Kaleido.Http.Client.Calls" />
-		<Using Include="Kaleido.Http.Client.Configuration" />
-		<Using Include="Kaleido.Http.Client.Registration" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Registration" />
 		<Using Include="Kaleido.Queryable" />
-		<Using Include="Kaleido.Queryable.Http" />
+		<Using Include="Kaleido.Transport.Contracts.Queryable" />
 		<Using Include="Kaleido.Queryable.Hosting" />
 		<Using Include="Kaleido.Queryable.Client" />
 		<Using Include="Kaleido.Queryable.Query" />

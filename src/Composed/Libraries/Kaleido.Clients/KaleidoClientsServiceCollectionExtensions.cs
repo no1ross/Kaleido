@@ -1,4 +1,4 @@
-using Kaleido.Http.Client.Configuration;
+using Kaleido.Transport.Client.Configuration;
 using Kaleido.Process.Client;
 using Kaleido.Queryable.Client;
 using Kaleido.Registry.Client;

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using Kaleido.Eventing;
-using Kaleido.Http.Server;
+using Kaleido.Transport.AspNet;
 using Kaleido.Queryable.Hosting.FunctionalTests.Contract;
 using Kaleido.Storage;
 using Microsoft.AspNetCore.Builder;

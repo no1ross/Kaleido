@@ -26,8 +26,8 @@
         <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process\Kaleido.Process.csproj" />
         <ProjectReference Include="..\..\..\src\Capabilities\Queryable\Kaleido.Queryable\Kaleido.Queryable.csproj" />
         <ProjectReference Include="..\..\..\src\Transports\Kaleido.Server\Kaleido.Server.csproj" />
-        <ProjectReference Include="..\..\..\src\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
-        <ProjectReference Include="..\..\..\src\Transports\Http\Kaleido.Http.Client\Kaleido.Http.Client.csproj" />
+        <ProjectReference Include="..\..\..\src\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
+        <ProjectReference Include="..\..\..\src\Transports\Kaleido.Transport.Client\Kaleido.Transport.Client.csproj" />
         <ProjectReference Include="..\..\..\src\Composed\Hosts\Kaleido.Hosting.AspNet\Kaleido.Hosting.AspNet.csproj" />
         <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Client\Kaleido.Process.Client.csproj" />
         <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Hosting\Kaleido.Process.Hosting.csproj" />

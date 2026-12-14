@@ -166,8 +166,8 @@ public sealed record KaleidoServiceOptions : IKaleidoOptions
         && char.IsAsciiLetterOrDigit(value[0])
         && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
 
-    // The service-name rule, shared with the transports: a client's route prefix must equal a service
-    // name, so Kaleido.Http.Client validates RoutePrefix with it (#434).
+    // The service-name rule is shared with the transport client's approved direct-target validator
+    // and the optional external route-prefix helper (#434).
     internal static bool IsValidServiceName(string? value) =>
         !string.IsNullOrEmpty(value)
         && IsLowercaseLetterOrDigit(value[0])

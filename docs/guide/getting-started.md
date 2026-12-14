@@ -198,7 +198,7 @@ sequenceDiagram
   `/registry/availability` endpoint; that belongs to a separate central authority.
 
 The routes, the body shapes and the error answers are in the
-[`Kaleido.Http.Server` README](../../src/Capabilities/Process/Kaleido.Process.Hosting/README.md).
+[`Kaleido.Process.Hosting` README](../../src/Capabilities/Process/Kaleido.Process.Hosting/README.md).
 
 ### Call a known second service without central discovery
 

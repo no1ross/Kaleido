@@ -53,7 +53,7 @@ handlers' and sources' job: [Queries - Who may query, and which rows](queries.md
 When a service calls another Kaleido service (a handler or delegated source using a Kaleido client,
 the MCP adapter calling for a user), a call made **for a caller** and the service's **own** calls
 (direct local `/registry` reads with a trusted app-only credential, or central refresh/heartbeat and health probes when opted in) carry different tokens (#574,
-[client README](../../src/Transports/Http/Kaleido.Http.Client/README.md)). A call made for a caller is set by
+[client README](../../src/Transports/Kaleido.Transport.Client/README.md)). A call made for a caller is set by
 `Kaleido:OnBehalfOfCalls`, a setting, not a token:
 
 | `Kaleido:OnBehalfOfCalls` | A call made for a caller carries | The service's own calls carry |

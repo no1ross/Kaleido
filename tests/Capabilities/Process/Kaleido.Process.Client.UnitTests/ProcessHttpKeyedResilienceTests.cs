@@ -1,4 +1,4 @@
-using Kaleido.Http.Client.Resilience;
+using Kaleido.Transport.Client.Resilience;
 using Microsoft.Extensions.Time.Testing;
 using Polly;
 

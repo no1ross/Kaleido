@@ -1,4 +1,4 @@
-using Kaleido.Http;
+using Kaleido.Transport.Contracts;
 using Kaleido.Process.Exceptions;
 using Kaleido.Process.Recovery;
 using Microsoft.AspNetCore.Http;

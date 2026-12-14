@@ -1,0 +1,205 @@
+#nullable enable
+const Kaleido.Transport.Contracts.HttpHeaderSanitizerExtensions.MaxLength = 256 -> int
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.CallingProcessor = "X-Kaleido-Calling-Processor" -> string!
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.CallingStep = "X-Kaleido-Calling-Step" -> string!
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.Origin = "X-Kaleido-Origin" -> string!
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.OriginTool = "X-Kaleido-Origin-Tool" -> string!
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.ProcessId = "X-Kaleido-Process-Id" -> string!
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.RequestId = "X-Kaleido-Request-Id" -> string!
+const Kaleido.Transport.Contracts.KaleidoErrorCodes.ArgumentError = "argument_error" -> string!
+const Kaleido.Transport.Contracts.KaleidoErrorCodes.FrameworkError = "framework_error" -> string!
+const Kaleido.Transport.Contracts.KaleidoTargetHeaders.ServiceName = "X-Kaleido-Target-Service" -> string!
+const Kaleido.Transport.Contracts.KaleidoTargetHeaders.ServiceVersion = "X-Kaleido-Target-Version" -> string!
+Kaleido.Transport.Contracts.HttpHeaderSanitizerExtensions
+Kaleido.Transport.Contracts.KaleidoCorrelationHeaders
+Kaleido.Transport.Contracts.KaleidoError
+Kaleido.Transport.Contracts.KaleidoError.<Clone>$() -> Kaleido.Transport.Contracts.KaleidoError!
+Kaleido.Transport.Contracts.KaleidoError.Code.get -> string!
+Kaleido.Transport.Contracts.KaleidoError.Code.init -> void
+Kaleido.Transport.Contracts.KaleidoError.Deconstruct(out string! Code, out string! Message, out string? Field) -> void
+Kaleido.Transport.Contracts.KaleidoError.Equals(Kaleido.Transport.Contracts.KaleidoError? other) -> bool
+Kaleido.Transport.Contracts.KaleidoError.Field.get -> string?
+Kaleido.Transport.Contracts.KaleidoError.Field.init -> void
+Kaleido.Transport.Contracts.KaleidoError.KaleidoError(string! Code, string! Message, string? Field = null) -> void
+Kaleido.Transport.Contracts.KaleidoError.Message.get -> string!
+Kaleido.Transport.Contracts.KaleidoError.Message.init -> void
+Kaleido.Transport.Contracts.KaleidoErrorCodes
+Kaleido.Transport.Contracts.KaleidoErrorResponse
+Kaleido.Transport.Contracts.KaleidoErrorResponse.<Clone>$() -> Kaleido.Transport.Contracts.KaleidoErrorResponse!
+Kaleido.Transport.Contracts.KaleidoErrorResponse.Deconstruct(out System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.KaleidoError!>! Errors) -> void
+Kaleido.Transport.Contracts.KaleidoErrorResponse.Equals(Kaleido.Transport.Contracts.KaleidoErrorResponse? other) -> bool
+Kaleido.Transport.Contracts.KaleidoErrorResponse.Errors.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.KaleidoError!>!
+Kaleido.Transport.Contracts.KaleidoErrorResponse.Errors.init -> void
+Kaleido.Transport.Contracts.KaleidoErrorResponse.KaleidoErrorResponse(System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.KaleidoError!>! Errors) -> void
+Kaleido.Transport.Contracts.KaleidoHttpRoutePrefix
+Kaleido.Transport.Contracts.KaleidoJsonOptions
+Kaleido.Transport.Contracts.KaleidoTargetHeaders
+override Kaleido.Transport.Contracts.KaleidoError.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.KaleidoError.GetHashCode() -> int
+override Kaleido.Transport.Contracts.KaleidoError.ToString() -> string!
+override Kaleido.Transport.Contracts.KaleidoErrorResponse.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.KaleidoErrorResponse.GetHashCode() -> int
+override Kaleido.Transport.Contracts.KaleidoErrorResponse.ToString() -> string!
+static Kaleido.Transport.Contracts.HttpHeaderSanitizerExtensions.Sanitize(this string? value) -> string?
+static Kaleido.Transport.Contracts.KaleidoError.operator !=(Kaleido.Transport.Contracts.KaleidoError? left, Kaleido.Transport.Contracts.KaleidoError? right) -> bool
+static Kaleido.Transport.Contracts.KaleidoError.operator ==(Kaleido.Transport.Contracts.KaleidoError? left, Kaleido.Transport.Contracts.KaleidoError? right) -> bool
+static Kaleido.Transport.Contracts.KaleidoErrorResponse.operator !=(Kaleido.Transport.Contracts.KaleidoErrorResponse? left, Kaleido.Transport.Contracts.KaleidoErrorResponse? right) -> bool
+static Kaleido.Transport.Contracts.KaleidoErrorResponse.operator ==(Kaleido.Transport.Contracts.KaleidoErrorResponse? left, Kaleido.Transport.Contracts.KaleidoErrorResponse? right) -> bool
+static Kaleido.Transport.Contracts.KaleidoHttpRoutePrefix.Service(string! serviceName, string! serviceVersion) -> string!
+static readonly Kaleido.Transport.Contracts.KaleidoJsonOptions.Options -> System.Text.Json.JsonSerializerOptions!
+const Kaleido.Transport.Contracts.Process.KaleidoIdempotencyHeaders.IdempotencyKey = "Idempotency-Key" -> string!
+const Kaleido.Transport.Contracts.Process.KaleidoIdempotencyHeaders.Replayed = "Idempotent-Replayed" -> string!
+Kaleido.Transport.Contracts.Process.ExecuteProcessRequest
+Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.<Clone>$() -> Kaleido.Transport.Contracts.Process.ExecuteProcessRequest!
+Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.Equals(Kaleido.Transport.Contracts.Process.ExecuteProcessRequest? other) -> bool
+Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.ExecuteProcessRequest() -> void
+Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.Steps.get -> System.Collections.Generic.IReadOnlyCollection<Kaleido.Transport.Contracts.Process.ProcessStepRequest!>!
+Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.Steps.init -> void
+Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>
+Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.<Clone>$() -> Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>!
+Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.Equals(Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>? other) -> bool
+Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.ExecuteStepRequest() -> void
+Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.ProcessStep.get -> TProcessStep
+Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.ProcessStep.init -> void
+Kaleido.Transport.Contracts.Process.KaleidoIdempotencyHeaders
+Kaleido.Transport.Contracts.Process.ProcessStepRequest
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.<Clone>$() -> Kaleido.Transport.Contracts.Process.ProcessStepRequest!
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.Equals(Kaleido.Transport.Contracts.Process.ProcessStepRequest? other) -> bool
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.ProcessStepRequest() -> void
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.Request.get -> System.Text.Json.JsonElement
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.Request.init -> void
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.StepName.get -> string!
+Kaleido.Transport.Contracts.Process.ProcessStepRequest.StepName.init -> void
+override Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.ToString() -> string!
+override Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.ToString() -> string!
+override Kaleido.Transport.Contracts.Process.ProcessStepRequest.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Process.ProcessStepRequest.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Process.ProcessStepRequest.ToString() -> string!
+static Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.operator !=(Kaleido.Transport.Contracts.Process.ExecuteProcessRequest? left, Kaleido.Transport.Contracts.Process.ExecuteProcessRequest? right) -> bool
+static Kaleido.Transport.Contracts.Process.ExecuteProcessRequest.operator ==(Kaleido.Transport.Contracts.Process.ExecuteProcessRequest? left, Kaleido.Transport.Contracts.Process.ExecuteProcessRequest? right) -> bool
+static Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.operator !=(Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>? left, Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>? right) -> bool
+static Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>.operator ==(Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>? left, Kaleido.Transport.Contracts.Process.ExecuteStepRequest<TProcessStep>? right) -> bool
+static Kaleido.Transport.Contracts.Process.ProcessStepRequest.operator !=(Kaleido.Transport.Contracts.Process.ProcessStepRequest? left, Kaleido.Transport.Contracts.Process.ProcessStepRequest? right) -> bool
+static Kaleido.Transport.Contracts.Process.ProcessStepRequest.operator ==(Kaleido.Transport.Contracts.Process.ProcessStepRequest? left, Kaleido.Transport.Contracts.Process.ProcessStepRequest? right) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryableContractUrls
+Kaleido.Transport.Contracts.Queryable.QueryApiBody
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.Filter.get -> Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode?
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.Filter.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.Page.get -> Kaleido.Transport.Contracts.Queryable.QueryApiPage?
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.Page.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.QueryApiBody() -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.QueryApiBody(Kaleido.Transport.Contracts.Queryable.QueryApiBody! original) -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.SearchText.get -> string?
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.SearchText.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.Sort.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.Queryable.QueryApiSort!>?
+Kaleido.Transport.Contracts.Queryable.QueryApiBody.Sort.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition!
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition? other) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Field.get -> string!
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Field.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Operator.get -> string!
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Operator.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.QueryApiFilterCondition() -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Values.get -> System.Collections.Generic.IReadOnlyList<System.Text.Json.JsonElement>?
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Values.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup!
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup? other) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.Filters.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode!>?
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.Filters.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.Operator.get -> string!
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.Operator.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.QueryApiFilterGroup() -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode!
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.Condition.get -> Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition?
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.Condition.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode? other) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.Group.get -> Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup?
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.Group.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.QueryApiFilterNode() -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiPage
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiPage!
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiPage? other) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.Offset.get -> int?
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.Offset.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.QueryApiPage() -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.Size.get -> int?
+Kaleido.Transport.Contracts.Queryable.QueryApiPage.Size.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiRequest!
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest.Deconstruct(out Kaleido.Transport.Contracts.Queryable.QueryApiBody? Query) -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiRequest? other) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest.Query.get -> Kaleido.Transport.Contracts.Queryable.QueryApiBody?
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest.Query.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest.QueryApiRequest(Kaleido.Transport.Contracts.Queryable.QueryApiBody? Query = null) -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Deconstruct(out TParameters? Parameters, out Kaleido.Transport.Contracts.Queryable.QueryApiBody? Query) -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Parameters.get -> TParameters?
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Parameters.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Query.get -> Kaleido.Transport.Contracts.Queryable.QueryApiBody?
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Query.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.QueryApiRequest(TParameters? Parameters = null, Kaleido.Transport.Contracts.Queryable.QueryApiBody? Query = null) -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiSort
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiSort!
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Direction.get -> string!
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Direction.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiSort? other) -> bool
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Field.get -> string!
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Field.init -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.QueryApiSort() -> void
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Sequence.get -> int?
+Kaleido.Transport.Contracts.Queryable.QueryApiSort.Sequence.init -> void
+override Kaleido.Transport.Contracts.Queryable.QueryApiBody.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiBody.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiBody.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiPage.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiPage.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiPage.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiRequest.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiRequest.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiRequest.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.ToString() -> string!
+override Kaleido.Transport.Contracts.Queryable.QueryApiSort.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.Queryable.QueryApiSort.GetHashCode() -> int
+override Kaleido.Transport.Contracts.Queryable.QueryApiSort.ToString() -> string!
+static Kaleido.Transport.Contracts.Queryable.QueryableContractUrls.QuerySourceQuery(string! sourceName) -> string!
+static Kaleido.Transport.Contracts.Queryable.QueryableContractUrls.QueryViewQuery(string! sourceName, string! viewName) -> string!
+static Kaleido.Transport.Contracts.Queryable.QueryApiBody.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiBody? left, Kaleido.Transport.Contracts.Queryable.QueryApiBody? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiBody.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiBody? left, Kaleido.Transport.Contracts.Queryable.QueryApiBody? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition? left, Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition? left, Kaleido.Transport.Contracts.Queryable.QueryApiFilterCondition? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup? left, Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup? left, Kaleido.Transport.Contracts.Queryable.QueryApiFilterGroup? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode? left, Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode? left, Kaleido.Transport.Contracts.Queryable.QueryApiFilterNode? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiPage.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiPage? left, Kaleido.Transport.Contracts.Queryable.QueryApiPage? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiPage.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiPage? left, Kaleido.Transport.Contracts.Queryable.QueryApiPage? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiRequest.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiRequest? left, Kaleido.Transport.Contracts.Queryable.QueryApiRequest? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiRequest.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiRequest? left, Kaleido.Transport.Contracts.Queryable.QueryApiRequest? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiSort.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiSort? left, Kaleido.Transport.Contracts.Queryable.QueryApiSort? right) -> bool
+static Kaleido.Transport.Contracts.Queryable.QueryApiSort.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiSort? left, Kaleido.Transport.Contracts.Queryable.QueryApiSort? right) -> bool
+virtual Kaleido.Transport.Contracts.Queryable.QueryApiBody.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiBody!
+virtual Kaleido.Transport.Contracts.Queryable.QueryApiBody.EqualityContract.get -> System.Type!
+virtual Kaleido.Transport.Contracts.Queryable.QueryApiBody.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiBody? other) -> bool
+virtual Kaleido.Transport.Contracts.Queryable.QueryApiBody.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.<Clone>$() -> Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>!
+~Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.Equals(Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>? other) -> bool
+~static Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.operator !=(Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>? left, Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>? right) -> bool
+~static Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>.operator ==(Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>? left, Kaleido.Transport.Contracts.Queryable.QueryApiRequest<TParameters>? right) -> bool

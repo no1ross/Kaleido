@@ -1,0 +1,13 @@
+# Kaleido.Transport.Client
+
+This ASP.NET-free project owns shared **outbound HTTP client infrastructure** below Registry, Process and Queryable clients. `KaleidoClientOptions` binds approved `(ServiceName, ServiceVersion, BaseUrl origin)` direct targets or one central gateway (not both), plus caller-credential and resilience settings. `KaleidoDirectTargets` validates unique exact service/version origins: no URL credentials, path, query or fragment. The Registry client alone hydrates and verifies each target's local catalog before startup completes; an unavailable or unsafe target never licenses a fallback origin. The shared request pipeline uses data-only [`Kaleido.Transport.Contracts`](../Kaleido.Transport.Contracts/README.md), not a capability runtime, Registry authority or ASP.NET server.
+
+## Resilience
+
+The named `IHttpClientFactory` pipeline bounds total and per-attempt timeouts, retries transient GET/HEAD failures and uses a circuit breaker. It never retries an ordinary POST. Only [`Kaleido.Process.Client`](../../Capabilities/Process/Kaleido.Process.Client/README.md) owns Process-specific keyed POST retries for transient failures or in-progress `409` with `Retry-After`. A changed destination must not silently receive credentials: automatic redirects are disabled for all named Kaleido clients.
+
+## What a call carries: the caller's token, or the service's own (#574)
+
+A per-request stamper forwards sanitized request identity and origin tags from the scoped Core correlation context, never inbound per-hop tags. When called inside a step, it stamps the current service/step on the outbound hop. A front door may use the internal `IKaleidoProcessForwarding.ForwardProcess(processId)` async-flow scope for a Process execution request; state GETs preserve ambient correlation. An enrolled named client accepts a host-owned credential handler through `AddKaleidoClientHandler<THandler>()`; the innermost guard enforces the final policy without logging Authorization, query strings or idempotency keys. **ServiceOwn** calls (Registry publication/hydration) use app-only credentials; **OnBehalfOfCaller** calls carry a caller token under explicit `Forward` or host-provided `Exchange`. Anonymous caller calls carry no authorization. Neither this pipeline nor the catalog grants invocation rights: the destination still authorizes the caller.
+
+`Kaleido.Registry.Client` owns fixed Registry calls, [`Kaleido.Queryable.Client`](../../Capabilities/Queryable/Kaleido.Queryable.Client/README.md) and Process.Client select verified published operation bindings. `Kaleido.Clients.AddClients()` composes those owners without implicit central participation. See [ADR 0063](../../../docs/decisions/0063-transport-contracts-and-client-host-infrastructure.md).

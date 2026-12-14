@@ -5,17 +5,17 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
-		<ProjectReference Include="..\Kaleido.Queryable.Http\Kaleido.Queryable.Http.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
 		<ProjectReference Include="..\Kaleido.Queryable.Json\Kaleido.Queryable.Json.csproj" />
-		<ProjectReference Include="..\..\..\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.Exceptions" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Server" />
-		<Using Include="Kaleido.Http.Server.Authorization" />
-		<Using Include="Kaleido.Http.Server.Observability" />
-		<Using Include="Kaleido.Queryable.Http" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Authorization" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
+		<Using Include="Kaleido.Transport.Contracts.Queryable" />
 		<Using Include="Kaleido.Queryable.Metadata" />
 		<Using Include="Kaleido.Queryable.Query" />
 		<Using Include="Kaleido.Server" />

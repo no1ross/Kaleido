@@ -9,6 +9,7 @@ Kaleido.Process.Hosting.KaleidoProcessHttpOptions.IdempotencyRetention.init -> v
 Kaleido.Process.Hosting.KaleidoProcessHttpOptions.IdempotencyUnknownOutcomeRetention.get -> System.TimeSpan
 Kaleido.Process.Hosting.KaleidoProcessHttpOptions.IdempotencyUnknownOutcomeRetention.init -> void
 Kaleido.Process.Hosting.KaleidoProcessHttpOptions.KaleidoProcessHttpOptions() -> void
+Kaleido.Process.Hosting.ProcessHttpRegistryBindingServiceCollectionExtensions
 Kaleido.Process.Hosting.ProcessHttpServerServiceCollectionExtensions
 Kaleido.Process.Hosting.ProcessorEndpointRouteBuilderExtensions
 override Kaleido.Process.Hosting.KaleidoProcessHttpOptions.Equals(object? obj) -> bool
@@ -16,5 +17,6 @@ override Kaleido.Process.Hosting.KaleidoProcessHttpOptions.GetHashCode() -> int
 override Kaleido.Process.Hosting.KaleidoProcessHttpOptions.ToString() -> string!
 static Kaleido.Process.Hosting.KaleidoProcessHttpOptions.operator !=(Kaleido.Process.Hosting.KaleidoProcessHttpOptions? left, Kaleido.Process.Hosting.KaleidoProcessHttpOptions? right) -> bool
 static Kaleido.Process.Hosting.KaleidoProcessHttpOptions.operator ==(Kaleido.Process.Hosting.KaleidoProcessHttpOptions? left, Kaleido.Process.Hosting.KaleidoProcessHttpOptions? right) -> bool
+static Kaleido.Process.Hosting.ProcessHttpRegistryBindingServiceCollectionExtensions.AddProcessHttpBindings(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Process.Hosting.ProcessHttpServerServiceCollectionExtensions.AddProcessHttpServer(this Kaleido.IKaleidoBuilder! builder, Kaleido.Process.Hosting.KaleidoProcessHttpOptions? options = null) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Process.Hosting.ProcessorEndpointRouteBuilderExtensions.MapProcessor(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

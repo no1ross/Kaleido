@@ -9,18 +9,18 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Kaleido.Registry\Kaleido.Registry.csproj" />
 		<ProjectReference Include="..\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
-		<ProjectReference Include="..\Kaleido.Registry.Http\Kaleido.Registry.Http.csproj" />
-		<ProjectReference Include="..\..\..\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.Exceptions" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Server" />
-		<Using Include="Kaleido.Http.Server.Authorization" />
-		<Using Include="Kaleido.Http.Server.Observability" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Authorization" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
 		<Using Include="Kaleido.Observability" />
 		<Using Include="Kaleido.Registry" />
-		<Using Include="Kaleido.Registry.Http" />
+		<Using Include="Kaleido.Transport.Contracts.Registry" />
 		<Using Include="Kaleido.Registry.Server" />
 		<Using Include="Kaleido.Server" />
 	</ItemGroup>

@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Json;
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Http.Client.Transport;
+using Kaleido.Transport.Client.Failures;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;

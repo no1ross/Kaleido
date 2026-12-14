@@ -1,5 +1,5 @@
-using Kaleido.Http.Client.Calls;
-using Kaleido.Http.Client.Registration;
+using Kaleido.Transport.Client.Calls;
+using Kaleido.Transport.Client.Registration;
 using Kaleido.Process.Client;
 using Kaleido.Queryable.Client;
 using Kaleido.Registry.Client;

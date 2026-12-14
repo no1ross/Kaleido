@@ -6,11 +6,11 @@
 	<ItemGroup>
 		<Using Include="System.Net" />
 		<Using Include="System.Net.Http.Json" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Client.Calls" />
-		<Using Include="Kaleido.Http.Client.Configuration" />
-		<Using Include="Kaleido.Http.Client.Pipeline" />
-		<Using Include="Kaleido.Http.Client.Transport" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Pipeline" />
+		<Using Include="Kaleido.Transport.Client.Failures" />
 		<Using Include="Kaleido.Observability" />
 		<Using Include="Kaleido.Queryable.Client" />
 		<Using Include="Kaleido.Queryable.Query" />

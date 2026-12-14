@@ -1,9 +1,9 @@
 using Kaleido.Clients;
 using Kaleido.Guide.Examples.Callers;
-using Kaleido.Http.Client.Calls;
-using Kaleido.Http.Client.Registration;
+using Kaleido.Transport.Client.Calls;
+using Kaleido.Transport.Client.Registration;
 using Kaleido.Hosting.AspNet;
-using Kaleido.Http.Server;
+using Kaleido.Transport.AspNet;
 using Kaleido.Mcp;
 using Kaleido.Provider.InMemory;
 using Kaleido.Registry.Client;

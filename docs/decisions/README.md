@@ -77,7 +77,8 @@ Framework-shaping decisions, with the alternatives considered and why. Issues an
 | [0059](./0059-grpc-wire-and-dual-transport-hosting.md) | Historical gRPC wire and dual transport hosting | Superseded by [0062](./0062-http-only-registry-and-aspnet-composition.md) | #560, #557, #647, #659 |
 | [0060](./0060-explicit-client-transport-registration.md) | Historical HTTP/gRPC client choice | Superseded by [0062](./0062-http-only-registry-and-aspnet-composition.md); no cross-protocol retry retained | #560, #659 |
 | [0061](./0061-mixed-direct-client-transport-selection.md) | Historical per-target protocol choice with startup Registry hydration | Transport selection superseded by [0062](./0062-http-only-registry-and-aspnet-composition.md); pinned verified startup cache retained | #658, #659 |
-| [0062](./0062-http-only-registry-and-aspnet-composition.md) | HTTP-only Registry V1 bindings and explicit ASP.NET/service versus authority host roles; consolidated client and hosting packages | Accepted | #659, #658, #560, #585 |
+| [0062](./0062-http-only-registry-and-aspnet-composition.md) | HTTP-only Registry V1 bindings and explicit ASP.NET/service versus authority host roles | Accepted; retained `.Http` package layout superseded by [0063](./0063-transport-contracts-and-client-host-infrastructure.md) | #659, #658, #560, #585, #661 |
+| [0063](./0063-transport-contracts-and-client-host-infrastructure.md) | One shared data-only transport contract with separate outbound and ASP.NET infrastructure | Accepted | #661, #659, #585 |
 
 Earlier decisions still to be recorded (correlation model, authorization responses, error-code
 ownership, telemetry, health checks, event envelopes, case ownership and identity tagging) are

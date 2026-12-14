@@ -13,7 +13,7 @@ namespace Kaleido.Analyzers;
 /// capability part is the type name without its <c>Step</c>, <c>QueryContextSource</c>,
 /// <c>QueryViewSource</c>, <c>ViewSource</c> or <c>Source</c> suffix; MCP limits tool names to 64
 /// characters, so the capability part may use at most <see cref="MaxCapabilityLength"/> (the service
-/// name has 15, KAL2017). Must stay in step with <c>ToolNameBuilder</c> in Kaleido.Http.Mcp.
+/// name has 15, KAL2017). Must stay in step with <c>ToolNameBuilder</c> in Kaleido.Mcp.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ToolNameLengthAnalyzer : DiagnosticAnalyzer

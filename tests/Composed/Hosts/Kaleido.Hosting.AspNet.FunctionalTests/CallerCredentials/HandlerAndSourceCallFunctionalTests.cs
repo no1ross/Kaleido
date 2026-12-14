@@ -2,11 +2,11 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Net;
 using System.Net.Http.Json;
-using Kaleido.Http.Client.Calls;
-using Kaleido.Http.Client.Configuration;
-using Kaleido.Http.Client.Registration;
+using Kaleido.Transport.Client.Calls;
+using Kaleido.Transport.Client.Configuration;
+using Kaleido.Transport.Client.Registration;
 using Kaleido.Process.Client;
-using Kaleido.Queryable.Http;
+
 using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;

@@ -37,12 +37,12 @@ $failures = [System.Collections.Generic.List[string]]::new()
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "kaleido-package-gate-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 
-$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.DirectTargets", "Kaleido.Http", "Kaleido.Http.Server", "Kaleido.Http.Client",
-    "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Http", "Kaleido.Process.Hosting",
-    "Kaleido.Queryable", "Kaleido.Queryable.Json", "Kaleido.Queryable.Client", "Kaleido.Queryable.Http", "Kaleido.Queryable.Hosting",
-    "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Http", "Kaleido.Registry.Hosting",
+$expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.Transport.Contracts", "Kaleido.Transport.Client", "Kaleido.Transport.AspNet",
+    "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Hosting",
+    "Kaleido.Queryable", "Kaleido.Queryable.Json", "Kaleido.Queryable.Client", "Kaleido.Queryable.Hosting",
+    "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Hosting",
     "Kaleido.Hosting", "Kaleido.Hosting.AspNet", "Kaleido.Clients", "Kaleido.Mcp", "Kaleido.Observability.OpenTelemetry", "Kaleido.Provider", "Kaleido.Provider.InMemory", "Kaleido.Provider.SQLite"
-$version = [regex]::Match((Get-ChildItem $feed -Filter "Kaleido.Http.*.nupkg" | Where-Object Name -match '^Kaleido\.Http\.\d' | Select-Object -First 1).Name, '^Kaleido\.Http\.(.+)\.nupkg$').Groups[1].Value
+$version = [regex]::Match((Get-ChildItem $feed -Filter "Kaleido.Transport.Contracts.*.nupkg" | Where-Object Name -match '^Kaleido\.Transport\.Contracts\.\d' | Select-Object -First 1).Name, '^Kaleido\.Transport\.Contracts\.(.+)\.nupkg$').Groups[1].Value
 
 function Invoke-Gate([string] $packages) {
     $output = & $shell -NoProfile -ExecutionPolicy Bypass -File $gate -Packages $packages 2>&1 | Out-String
@@ -97,21 +97,21 @@ try {
 
     # A duplicate: the same package twice under two file names.
     $broken = New-Feed "duplicate"
-    Copy-Item (Join-Path $broken "Kaleido.Http.$version.nupkg") (Join-Path $broken "Kaleido.Http.copy.$version.nupkg")
-    Assert-Fails "a duplicate package" $broken "Package Kaleido.Http appears 2 times"
+    Copy-Item (Join-Path $broken "Kaleido.Transport.Contracts.$version.nupkg") (Join-Path $broken "Kaleido.Transport.Contracts.copy.$version.nupkg")
+    Assert-Fails "a duplicate package" $broken "Package Kaleido.Transport.Contracts appears 2 times"
 
     # Mixed versions: one package repacked at another version.
     $broken = New-Feed "mixed"
-    $other = Join-Path $broken "Kaleido.Http.Client.9.9.9.nupkg"
-    Move-Item (Join-Path $broken "Kaleido.Http.Client.$version.nupkg") $other
+    $other = Join-Path $broken "Kaleido.Transport.Client.9.9.9.nupkg"
+    Move-Item (Join-Path $broken "Kaleido.Transport.Client.$version.nupkg") $other
     Edit-Package $other { param($zip) Set-NuspecText $zip "<version>$version</version>" "<version>9.9.9</version>" }
     Assert-Fails "mixed versions" $broken "The packages have more than one version"
 
     # An unexpected id.
     $broken = New-Feed "unexpected"
     $unexpected = Join-Path $broken "Kaleido.Unexpected.$version.nupkg"
-    Copy-Item (Join-Path $broken "Kaleido.Http.$version.nupkg") $unexpected
-    Edit-Package $unexpected { param($zip) Set-NuspecText $zip "<id>Kaleido.Http</id>" "<id>Kaleido.Unexpected</id>" }
+    Copy-Item (Join-Path $broken "Kaleido.Transport.Contracts.$version.nupkg") $unexpected
+    Edit-Package $unexpected { param($zip) Set-NuspecText $zip "<id>Kaleido.Transport.Contracts</id>" "<id>Kaleido.Unexpected</id>" }
     Assert-Fails "an unexpected package" $broken "Unexpected package Kaleido.Unexpected"
 
     $broken = New-Feed "contracts-dependency"
@@ -123,17 +123,17 @@ try {
 
     # Empty symbols: the PDB removed from a symbols package.
     $broken = New-Feed "empty-symbols"
-    Edit-Package (Join-Path $broken "Kaleido.Http.$version.snupkg") { param($zip) @($zip.Entries | Where-Object { $_.FullName -like '*.pdb' }) | ForEach-Object { $_.Delete() } }
-    Assert-Fails "a symbols package without its PDB" $broken "has no lib/net10.0/Kaleido.Http.pdb"
+    Edit-Package (Join-Path $broken "Kaleido.Transport.Contracts.$version.snupkg") { param($zip) @($zip.Entries | Where-Object { $_.FullName -like '*.pdb' }) | ForEach-Object { $_.Delete() } }
+    Assert-Fails "a symbols package without its PDB" $broken "has no lib/net10.0/Kaleido.Transport.Contracts.pdb"
 
     # A repository-only analyzer injected into a library package.
     $broken = New-Feed "leaked-analyzer"
-    Edit-Package (Join-Path $broken "Kaleido.Http.$version.nupkg") {
+    Edit-Package (Join-Path $broken "Kaleido.Transport.Contracts.$version.nupkg") {
         param($zip)
         $writer = [System.IO.BinaryWriter]::new($zip.CreateEntry("analyzers/dotnet/cs/Kaleido.Analyzers.Source.dll").Open())
         $writer.Write([byte[]](0x4D, 0x5A)); $writer.Dispose()
     }
-    Assert-Fails "a repository-only analyzer asset" $broken "Repository-only analyzer asset reaches consumers: Kaleido.Http analyzers/dotnet/cs/Kaleido.Analyzers.Source.dll"
+    Assert-Fails "a repository-only analyzer asset" $broken "Repository-only analyzer asset reaches consumers: Kaleido.Transport.Contracts analyzers/dotnet/cs/Kaleido.Analyzers.Source.dll"
 }
 finally {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

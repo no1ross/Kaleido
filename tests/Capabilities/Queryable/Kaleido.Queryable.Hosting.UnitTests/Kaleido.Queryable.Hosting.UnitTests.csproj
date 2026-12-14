@@ -5,11 +5,11 @@
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Hosting\Kaleido.Queryable.Hosting.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Server" />
-		<Using Include="Kaleido.Http.Server.Middleware" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Middleware" />
 		<Using Include="Kaleido.Queryable" />
-		<Using Include="Kaleido.Queryable.Http" />
+		<Using Include="Kaleido.Transport.Contracts.Queryable" />
 		<Using Include="Kaleido.Queryable.Hosting" />
 		<Using Include="Kaleido.Queryable.Metadata" />
 		<Using Include="Kaleido.Queryable.Query" />

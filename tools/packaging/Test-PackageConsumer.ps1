@@ -58,24 +58,20 @@ $libraries = @(
     "Kaleido.Contracts",
     "Kaleido.Eventing",
     "Kaleido.Server",
-    "Kaleido.DirectTargets",
-    "Kaleido.Http",
-    "Kaleido.Http.Server",
-    "Kaleido.Http.Client",
+    "Kaleido.Transport.Contracts",
+    "Kaleido.Transport.Client",
+    "Kaleido.Transport.AspNet",
     "Kaleido.Process",
     "Kaleido.Process.Server",
     "Kaleido.Process.Client",
-    "Kaleido.Process.Http",
     "Kaleido.Process.Hosting",
     "Kaleido.Queryable",
     "Kaleido.Queryable.Json",
     "Kaleido.Queryable.Client",
-    "Kaleido.Queryable.Http",
     "Kaleido.Queryable.Hosting",
     "Kaleido.Registry",
     "Kaleido.Registry.Server",
     "Kaleido.Registry.Client",
-    "Kaleido.Registry.Http",
     "Kaleido.Registry.Hosting",
     "Kaleido.Hosting",
     "Kaleido.Hosting.AspNet",
@@ -282,15 +278,15 @@ using Kaleido;
 using Kaleido.Clients;
 using Kaleido.Eventing;
 using Kaleido.Hosting.AspNet;
-using Kaleido.Http;
-using Kaleido.Http.Client.Registration;
-using Kaleido.Http.Server;
+using Kaleido.Transport.Contracts;
+using Kaleido.Transport.Client.Registration;
+using Kaleido.Transport.AspNet;
 using Kaleido.Mcp;
 using Kaleido.Observability.OpenTelemetry;
 using Kaleido.Process;
 using Kaleido.Process.Client;
 using Kaleido.Process.Execution;
-using Kaleido.Process.Http;
+using Kaleido.Transport.Contracts.Process;
 using Kaleido.Process.Hosting;
 using Kaleido.Provider.SQLite;
 using Kaleido.Queryable.Client;

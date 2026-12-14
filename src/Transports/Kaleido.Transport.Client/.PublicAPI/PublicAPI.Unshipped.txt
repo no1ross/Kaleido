@@ -1,0 +1,93 @@
+#nullable enable
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.CallerTokenNotExchanged = "httpclient_caller_token_not_exchanged" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.Conflict = "httpclient_conflict" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.EmptyResponse = "httpclient_empty_response" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.InvalidClientOptions = "httpclient_invalid_options" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.MissingBaseUrl = "httpclient_missing_base_url" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.RequestFailed = "httpclient_request_failed" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.UnknownClient = "httpclient_unknown_client" -> string!
+const Kaleido.Transport.Client.Failures.HttpClientErrorCodes.ValidationFailed = "httpclient_validation_failed" -> string!
+Kaleido.Transport.Client.Calls.KaleidoCallContext
+Kaleido.Transport.Client.Calls.KaleidoCallContext.Caller.get -> System.Security.Claims.ClaimsPrincipal?
+Kaleido.Transport.Client.Calls.KaleidoCallContext.CallerAuthorization.get -> string?
+Kaleido.Transport.Client.Calls.KaleidoCallContext.Purpose.get -> Kaleido.Transport.Client.Calls.KaleidoCallPurpose
+Kaleido.Transport.Client.Calls.KaleidoCallPurpose
+Kaleido.Transport.Client.Calls.KaleidoCallPurpose.OnBehalfOfCaller = 0 -> Kaleido.Transport.Client.Calls.KaleidoCallPurpose
+Kaleido.Transport.Client.Calls.KaleidoCallPurpose.ServiceOwn = 1 -> Kaleido.Transport.Client.Calls.KaleidoCallPurpose
+Kaleido.Transport.Client.Calls.KaleidoOnBehalfOfCalls
+Kaleido.Transport.Client.Calls.KaleidoOnBehalfOfCalls.Exchange = 1 -> Kaleido.Transport.Client.Calls.KaleidoOnBehalfOfCalls
+Kaleido.Transport.Client.Calls.KaleidoOnBehalfOfCalls.Forward = 0 -> Kaleido.Transport.Client.Calls.KaleidoOnBehalfOfCalls
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.OnBehalfOfCalls.get -> Kaleido.Transport.Client.Calls.KaleidoOnBehalfOfCalls
+Kaleido.Transport.Client.Registration.KaleidoHttpClientPipelineServiceCollectionExtensions
+Kaleido.Transport.Client.Failures.HttpClientErrorCodes
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.<Clone>$() -> Kaleido.Transport.Client.Configuration.KaleidoClientOptions!
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.BaseUrl.get -> string?
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.BaseUrl.init -> void
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.Equals(Kaleido.Transport.Client.Configuration.KaleidoClientOptions? other) -> bool
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.KaleidoClientOptions() -> void
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.OnBehalfOfCalls.init -> void
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.Resilience.get -> Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions!
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.Resilience.init -> void
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.Targets.get -> System.Collections.Generic.IReadOnlyCollection<Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions!>!
+Kaleido.Transport.Client.Configuration.KaleidoClientOptions.Targets.init -> void
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.<Clone>$() -> Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions!
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.BaseUrl.get -> string!
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.BaseUrl.init -> void
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.Equals(Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions? other) -> bool
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.KaleidoDirectTargetOptions() -> void
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.ServiceName.get -> string!
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.ServiceName.init -> void
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.ServiceVersion.get -> string!
+Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.ServiceVersion.init -> void
+Kaleido.Transport.Client.Failures.KaleidoHttpClientException
+Kaleido.Transport.Client.Failures.KaleidoHttpClientException.Code.get -> string!
+Kaleido.Transport.Client.Failures.KaleidoHttpClientException.Errors.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.KaleidoError!>!
+Kaleido.Transport.Client.Failures.KaleidoHttpClientException.KaleidoHttpClientException(string! code, string! message, System.Net.HttpStatusCode statusCode, System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.KaleidoError!>? errors = null, System.Exception? innerException = null) -> void
+Kaleido.Transport.Client.Failures.KaleidoHttpClientException.StatusCode.get -> System.Net.HttpStatusCode
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.Enabled.get -> bool
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.Enabled.init -> void
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.Equals(Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions? other) -> bool
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.KaleidoResilienceOptions() -> void
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.TotalTimeout.get -> System.TimeSpan
+Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.TotalTimeout.init -> void
+override Kaleido.Transport.Client.Configuration.KaleidoClientOptions.Equals(object? obj) -> bool
+override Kaleido.Transport.Client.Configuration.KaleidoClientOptions.GetHashCode() -> int
+override Kaleido.Transport.Client.Configuration.KaleidoClientOptions.ToString() -> string!
+override Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.Equals(object? obj) -> bool
+override Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.GetHashCode() -> int
+override Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.ToString() -> string!
+override Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.<Clone>$() -> Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions!
+override Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.Equals(object? obj) -> bool
+override Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.GetHashCode() -> int
+override Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.ToString() -> string!
+override sealed Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.Equals(Kaleido.KaleidoResilienceSettings? other) -> bool
+static Kaleido.Transport.Client.Calls.KaleidoCallContext.Of(System.Net.Http.HttpRequestMessage! request) -> Kaleido.Transport.Client.Calls.KaleidoCallContext!
+static Kaleido.Transport.Client.Registration.KaleidoHttpClientPipelineServiceCollectionExtensions.AddKaleidoClientHandler<THandler>(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Transport.Client.Registration.KaleidoHttpClientPipelineServiceCollectionExtensions.AddKaleidoHttpClientPipeline(this Kaleido.IKaleidoBuilder! builder, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Transport.Client.Configuration.KaleidoClientOptions.operator !=(Kaleido.Transport.Client.Configuration.KaleidoClientOptions? left, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? right) -> bool
+static Kaleido.Transport.Client.Configuration.KaleidoClientOptions.operator ==(Kaleido.Transport.Client.Configuration.KaleidoClientOptions? left, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? right) -> bool
+static Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.operator !=(Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions? left, Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions? right) -> bool
+static Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions.operator ==(Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions? left, Kaleido.Transport.Client.Configuration.KaleidoDirectTargetOptions? right) -> bool
+static Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.operator !=(Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions? left, Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions? right) -> bool
+static Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions.operator ==(Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions? left, Kaleido.Transport.Client.Resilience.KaleidoResilienceOptions? right) -> bool
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.<Clone>$() -> Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget!
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.BaseUrl.get -> string!
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.BaseUrl.init -> void
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.Equals(Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget? other) -> bool
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.KaleidoDirectServiceTarget() -> void
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.ServiceName.get -> string!
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.ServiceName.init -> void
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.ServiceVersion.get -> string!
+Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.ServiceVersion.init -> void
+Kaleido.Transport.Client.Targets.KaleidoDirectTargets
+Kaleido.Transport.Client.Targets.KaleidoDirectTargets.Find(string! serviceName, string? serviceVersion) -> Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget?
+Kaleido.Transport.Client.Targets.KaleidoDirectTargets.KaleidoDirectTargets(System.Collections.Generic.IEnumerable<Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget!>! targets) -> void
+override Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.Equals(object? obj) -> bool
+override Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.GetHashCode() -> int
+override Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.ToString() -> string!
+static Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.operator !=(Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget? left, Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget? right) -> bool
+static Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget.operator ==(Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget? left, Kaleido.Transport.Client.Targets.KaleidoDirectServiceTarget? right) -> bool

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
-using Kaleido.Http;
-using Kaleido.Http.Server;
+using Kaleido.Transport.Contracts;
+using Kaleido.Transport.AspNet;
 using Kaleido.Eventing;
 using Kaleido.Registry;
 using Kaleido.Storage;

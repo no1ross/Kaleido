@@ -27,13 +27,11 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="Kaleido.Server" />
-		<InternalsVisibleTo Include="Kaleido.Http.Server" />
+		<InternalsVisibleTo Include="Kaleido.Transport.AspNet" />
 		<!-- Process HTTP routes and their fixtures inspect the internal step catalog for typed binding and authorization. -->
 		<InternalsVisibleTo Include="Kaleido.Process.Hosting" />
 		<InternalsVisibleTo Include="Kaleido.Process.Hosting.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Http.Client" />
 		<InternalsVisibleTo Include="Kaleido.Mcp" />
 		<InternalsVisibleTo Include="Kaleido.Registry" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Http" />
 	</ItemGroup>
 </Project>

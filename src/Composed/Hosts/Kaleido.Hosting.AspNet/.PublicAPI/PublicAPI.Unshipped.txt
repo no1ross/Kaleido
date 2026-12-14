@@ -7,7 +7,7 @@ Kaleido.Hosting.AspNet.KaleidoHostingOptions.<Clone>$() -> Kaleido.Hosting.AspNe
 Kaleido.Hosting.AspNet.KaleidoHostingOptions.Events.get -> Kaleido.Eventing.KaleidoEventOptions?
 Kaleido.Hosting.AspNet.KaleidoHostingOptions.Events.init -> void
 Kaleido.Hosting.AspNet.KaleidoHostingOptions.Equals(Kaleido.Hosting.AspNet.KaleidoHostingOptions? other) -> bool
-Kaleido.Hosting.AspNet.KaleidoHostingOptions.Http.get -> Kaleido.Http.Server.KaleidoHttpServerOptions?
+Kaleido.Hosting.AspNet.KaleidoHostingOptions.Http.get -> Kaleido.Transport.AspNet.KaleidoHttpServerOptions?
 Kaleido.Hosting.AspNet.KaleidoHostingOptions.Http.init -> void
 Kaleido.Hosting.AspNet.KaleidoHostingOptions.KaleidoHostingOptions() -> void
 Kaleido.Hosting.AspNet.KaleidoHostingOptions.LocalReaderPolicy.get -> string?

@@ -1,6 +1,4 @@
 using Kaleido.Eventing;
-using Kaleido.Process.Http;
-using Kaleido.Queryable.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Hosting.AspNet;

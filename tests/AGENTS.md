@@ -10,18 +10,16 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Eventing.FunctionalTests` | Real hosts composing event redaction, outbox and relay with capabilities |
 | `Kaleido.Process.UnitTests` | `src/Capabilities/Process/Kaleido.Process` steps, runtime and state stores |
 | `Kaleido.Process.Server.UnitTests` | `src/Capabilities/Process/Kaleido.Process.Server` neutral idempotency admission/replay |
-| `Kaleido.Process.Http.UnitTests` | `src/Capabilities/Process/Kaleido.Process.Http` wire inputs, routes and bindings |
 | `Kaleido.Process.Client.UnitTests` / `.FunctionalTests` | Neutral Process client contracts, verified published HTTP routes, keyed retries and real named-client calls |
 | `Kaleido.Process.Hosting.UnitTests` / `.FunctionalTests` | Process ASP.NET endpoint mapping, replay, authorization and local execute/state flows |
 | `Kaleido.Queryable.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable` runtime and declarations |
 | `Kaleido.Queryable.FunctionalTests` | Real EF Core SQLite query translation and provider-native executor |
 | `Kaleido.Queryable.Client.UnitTests` / `.FunctionalTests` | Neutral outbound Queryable contracts, published HTTP paths, startup Registry hydration and TestServer calls |
-| `Kaleido.Queryable.Http.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable.Http` request wire conversion and service-local query routes |
 | `Kaleido.Queryable.Hosting.UnitTests` / `.FunctionalTests` | Inbound JSON conversion and local Queryable ASP.NET source/view endpoints without central Registry |
 | `Kaleido.Server.UnitTests` | `src/Transports/Kaleido.Server` neutral authorization options and registration |
-| `Kaleido.Http.UnitTests` | `src/Transports/Http/Kaleido.Http` shared JSON/header/error wire and route prefix |
-| `Kaleido.Http.Server.UnitTests` | `src/Transports/Http/Kaleido.Http.Server` generic ASP.NET infrastructure |
-| `Kaleido.Http.Client.UnitTests` | `src/Transports/Http/Kaleido.Http.Client` shared outbound pipeline and credential guard |
+| `Kaleido.Transport.Contracts.UnitTests` | Data-only Process/Queryable/Registry JSON request, header, error and fixed-route contracts |
+| `Kaleido.Transport.AspNet.UnitTests` | Generic ASP.NET filters, authorization, JSON and correlation |
+| `Kaleido.Transport.Client.UnitTests` | Shared outbound pipeline, direct targets, credentials and safe-read resilience |
 | `Kaleido.Hosting.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting` neutral registration and provider-presence checks |
 | `Kaleido.Clients.UnitTests` | `src/Composed/Libraries/Kaleido.Clients` explicit HTTP client bundle registration |
 | `Kaleido.Hosting.AspNet.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting.AspNet` explicit fluent mapping and host conventions |
@@ -30,7 +28,6 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Registry.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry` local V1 composer, authoring projection, semantic validator and DI startup |
 | `Kaleido.Registry.Server.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Server` authority, store, leases, status and cache |
 | `Kaleido.Registry.Client.UnitTests` / `.FunctionalTests` | `src/Capabilities/Registry/Kaleido.Registry.Client` participation, hydration and fixed-endpoint HTTP calls |
-| `Kaleido.Registry.Http.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Http` fixed URL contract |
 | `Kaleido.Registry.Hosting.UnitTests` / `.FunctionalTests` | Local V1 `/registry` listener and direct peer TestServer; V1 authority listener, publication safety, caller filtering and store-backed HTTP reads |
 | `Kaleido.Registry.IntegrationTests` | Composed Queryable publisher, hydrated outbound client, authority and inbound JWT caller exchange |
 | `Kaleido.Mcp.UnitTests` | `src/Mcp/Mcp` catalogs, schemas, tool invoker and naming |
