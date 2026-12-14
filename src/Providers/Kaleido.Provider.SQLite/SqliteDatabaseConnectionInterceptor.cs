@@ -91,7 +91,7 @@ internal sealed class SqliteDatabaseConnectionInterceptor : DbConnectionIntercep
         }
     }
 
-    private static void RequireWal(object? journalMode)
+    internal static void RequireWal(object? journalMode)
     {
         if (journalMode is not string mode || !string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
         {

@@ -1,3 +1,4 @@
+using Kaleido.Exceptions;
 using Microsoft.Data.Sqlite;
 
 namespace Kaleido.Provider.SQLite.UnitTests;
@@ -14,6 +15,20 @@ public sealed class SqliteDatabaseConnectionInterceptorTests : Kaleido.UnitTests
         Assert.Equal(10, sut.CommandTimeout);
         Assert.Equal(10, new SqliteConnectionStringBuilder(sut.ConnectionString).DefaultTimeout);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("memory")]
+    [InlineData("delete")]
+    public void AFileThatCannotEnterWalMode_FailsClosed(string? mode)
+    {
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => SqliteDatabaseConnectionInterceptor.RequireWal(mode));
+
+        Assert.Equal(SqliteErrorCodes.InvalidConnectionString, exception.Code);
+    }
+
+    [Fact]
+    public void AFileInWalMode_IsAccepted() => SqliteDatabaseConnectionInterceptor.RequireWal("wal");
 
     [Fact]
     public void NamedSharedMemory_DisablesPoolingAndKeepsAnExplicitTimeout()
