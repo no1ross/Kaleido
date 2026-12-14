@@ -1,6 +1,6 @@
 # Kaleido contributor guide
 
-This is the contributor guide for Kaleido's #585 migration (see [Project boundaries](#project-boundaries)). Read the [architecture map](./docs/architecture/README.md), then the README and scoped AGENTS.md of the project you are changing. The coding conventions are in [`docs/CONVENTIONS.md`](./docs/CONVENTIONS.md); this file stays under 16,000 bytes so agent tooling loads it whole (#455, checked in CI).
+For #585, read the [architecture map](./docs/architecture/README.md), then the changed project's README and scoped AGENTS.md. Follow [`docs/CONVENTIONS.md`](./docs/CONVENTIONS.md) and keep this file under 16,000 bytes (#455).
 
 ## Build and test commands
 
@@ -50,18 +50,18 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [`Kaleido`](./src/Core/Kaleido/README.md) | foundation: identity, shared metadata, correlation and options binding | Eventing/outbox, capability runtimes, provider choice, transport |
 | [`Kaleido.Contracts`](./src/Core/Kaleido.Contracts/README.md) | dependency-free public Registry V1 data definitions | Registry producer, validation engine, transport adapter, runtime state |
 | [`Kaleido.Eventing`](./src/Events/Kaleido.Eventing/README.md) | generic event envelope, redaction, writer, outbox store/relay and health | Process/Queryable event payloads or a transport; placement temporary (#592) |
-| [Process](./src/Capabilities/Process/Kaleido.Process/README.md), [HTTP](./src/Capabilities/Process/Kaleido.Process.Http/README.md) | local runtime/Registry projection; HTTP bindings | Queryable, Registry authority/client |
-| [Queryable](./src/Capabilities/Queryable/Kaleido.Queryable/README.md), [Client](./src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md), [HTTP](./src/Capabilities/Queryable/Kaleido.Queryable.Http/README.md) | local runtime, neutral remote contract; HTTP requests/bindings | Process, Registry authority/client |
+| [Process](./src/Capabilities/Process/Kaleido.Process/README.md), [Hosting](./src/Capabilities/Process/Kaleido.Process.Hosting/README.md), [Client](./src/Capabilities/Process/Kaleido.Process.Client/README.md) | neutral runtime; HTTP endpoint bindings and outbound calls | Queryable, Registry authority |
+| [Queryable](./src/Capabilities/Queryable/Kaleido.Queryable/README.md), [Hosting](./src/Capabilities/Queryable/Kaleido.Queryable.Hosting/README.md), [Client](./src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md) | neutral runtime; HTTP source/view bindings and outbound calls | Process, Registry authority |
 | [`Kaleido.Server`](./src/Transports/Kaleido.Server/README.md) | neutral authorization mode/default | ASP.NET, Registry client, runtime logic |
-| [`Kaleido.Http`](./src/Transports/Http/Kaleido.Http/README.md) | shared HTTP JSON, headers, routing selectors and optional external route helper | ASP.NET, capability/Registry URLs |
-| [`Kaleido.Http.Server`](./src/Transports/Http/Kaleido.Http.Server/README.md) | shared ASP.NET filters, correlation and caller handling | Registry wiring, capability execution |
-| [Hosting](./src/Composed/Hosts/Kaleido.Hosting/README.md), [HTTP](./src/Composed/Hosts/Kaleido.Hosting.Http/README.md) | capability/HTTP composition | implicit stores or Registry authority |
-| [Clients](./src/Composed/Libraries/Kaleido.Clients/README.md), [HTTP](./src/Composed/Libraries/Kaleido.Clients.Http/README.md) | neutral contracts; HTTP client bundle | host authority or runtime |
-| [`Kaleido.Http.Client`](./src/Transports/Http/Kaleido.Http.Client/README.md) | named direct/gateway `IHttpClientFactory` pipeline, caller credential guard, safe reads | Registry URLs, dynamic capability routing, Process idempotency |
+| [`Kaleido.Transport.Contracts`](./src/Transports/Kaleido.Transport.Contracts/README.md) | data-only shared JSON requests, headers, errors and fixed routes | ASP.NET, client pipeline, capability runtime |
+| [`Kaleido.Transport.AspNet`](./src/Transports/Kaleido.Transport.AspNet/README.md) | generic ASP.NET filters and caller handling | Registry wiring, capability execution |
+| [Hosting](./src/Composed/Hosts/Kaleido.Hosting/README.md), [ASP.NET](./src/Composed/Hosts/Kaleido.Hosting.AspNet/README.md) | neutral capability composition; explicit HTTP service host | implicit stores, Registry authority or client registration |
+| [`Kaleido.Clients`](./src/Composed/Libraries/Kaleido.Clients/README.md) | neutral outbound contracts and explicit HTTP `AddClients()` bundle | host authority or runtime |
+| [`Kaleido.Transport.Client`](./src/Transports/Kaleido.Transport.Client/README.md) | direct targets, outbound pipeline, credential guard and safe reads | Registry URLs, capability routing, Process idempotency |
 | [`Kaleido.Mcp`](./src/Mcp/Mcp/README.md) | caller-filtered MCP tools, forms, schemas and invocation | transport or client internals |
-| [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | Local V1 composition and validation | public data DTOs, authority, HTTP/gRPC |
-| [Registry.Server](./src/Capabilities/Registry/Kaleido.Registry.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Client/README.md) | authority state; explicit participation | transport, capability runtime |
-| [Registry HTTP](./src/Capabilities/Registry/Kaleido.Registry.Http/README.md), [local](./src/Capabilities/Registry/Kaleido.Registry.Http.Server/README.md), [control](./src/Capabilities/Registry/Kaleido.Registry.Control.Http.Server/README.md), [client](./src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) | URLs; local V1 read; retained control HTTP; clients | persistence |
+| [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | local V1 composition and validation | public data DTOs, authority, ASP.NET |
+| [Registry.Server](./src/Capabilities/Registry/Kaleido.Registry.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Client/README.md) | neutral authority state; explicit participation and HTTP calls | capability runtime or ASP.NET |
+| [Registry.Hosting](./src/Capabilities/Registry/Kaleido.Registry.Hosting/README.md) | service-local read and separate authority ASP.NET role | persistence, outbound clients |
 | [`Kaleido.Observability.OpenTelemetry`](./src/Observability/Observability.OpenTelemetry/README.md) | OpenTelemetry wiring | instrumentation emitted by core |
 | [`Kaleido.Provider.SQLite`](./src/Providers/Kaleido.Provider.SQLite/README.md) | reference Process/Eventing/Registry stores on SQLite | multi-node production guarantees |
 
@@ -70,11 +70,11 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 - **Kaleido never makes business decisions** ([ADR 0001](./docs/decisions/0001-process-engine-not-decision-maker.md)). It applies declared structural rules and records outcomes; case access, questions, decisions and wording belong to implementers. Capabilities are mechanisms, never content.
 - Keep concerns in the correct project.
 - `Kaleido` (core) should remain free of transport-specific behavior.
-- `Kaleido.Http.Server` should adapt and publish; it should not reimplement runtime logic.
+- `Kaleido.Transport.AspNet` should adapt and publish; it should not reimplement runtime logic.
 - The old `Kaleido.Platform` and mixed `Kaleido.Client` contracts have been retired; do not reintroduce their project dependencies or URL-bearing Process response shapes.
 - Keep transport layers thin.
 - Prefer explicit registration and discoverability over hidden behavior.
-- In #585 each processed owner updates its README, focused architecture and scoped AGENTS before commit; `docs/architecture/` is the sole architecture home. Use scoped `.editorconfig` only for area-specific differences and prefer source analyzers for dependencies (#591). Do not add placeholder transports merely to populate folders; gRPC will be designed with its own owners when implemented.
+- In #585 each processed owner updates its README, focused architecture and scoped AGENTS before commit; `docs/architecture/` is the sole architecture home. Use scoped `.editorconfig` only for area-specific differences and prefer source analyzers for dependencies (#591). Do not add placeholder transports merely to populate folders; the removed gRPC implementation is not a compatibility layer.
 - When you change contracts or metadata semantics, review the downstream docs and tests for the affected area.
 - Define response semantics before choosing a serialization format: keep distinct message streams separate and represent an empty collection consistently across transports. Options control which messages adapters populate, not JSON-specific field presence.
 

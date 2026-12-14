@@ -21,8 +21,8 @@ Configure the export and the resource under `Kaleido:OpenTelemetry` (configurati
   "Kaleido": {
     "ServiceName": "intake",
     "OpenTelemetry": {
-      "Endpoint": "http://localhost:4317",
-      "Protocol": "grpc",
+      "Endpoint": "http://localhost:4318",
+      "Protocol": "http/protobuf",
       "ServiceVersion": "1.0.0",
       "ResourceAttributes": "deployment.environment=Development"
     }
@@ -32,18 +32,18 @@ Configure the export and the resource under `Kaleido:OpenTelemetry` (configurati
 
 | Setting | Effect | Default |
 |---|---|---|
-| `Endpoint` | OTLP collector base address; with `http/protobuf` each signal's `/v1/traces`, `/v1/metrics`, `/v1/logs` is appended | SDK default, `http://localhost:4317` |
-| `Protocol` | `grpc` or `http/protobuf` (anything else fails startup with `otel_invalid_options`) | gRPC |
+| `Endpoint` | OTLP collector base address; each signal's `/v1/traces`, `/v1/metrics`, `/v1/logs` is appended | `http://localhost:4318` |
+| `Protocol` | Only `http/protobuf`; gRPC and other values fail startup with `otel_invalid_options` | HTTP/protobuf |
 | `Headers` | `key=value,...` sent with every export (for example a backend's API key) | none |
 | `ServiceVersion` | `service.version` | none |
 | `ResourceAttributes` | further resource attributes, `key=value,...` | none |
 
 The resource's `service.name` is the Kaleido `ServiceName` and `service.instance.id` its `InstanceId`; there is no second service name to keep in step.
 
-**The standard OpenTelemetry keys win:** `OTEL_EXPORTER_OTLP_ENDPOINT` (or a signal's `OTEL_EXPORTER_OTLP_{SIGNAL}_ENDPOINT`), `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`, as environment variables or configuration keys. A deployment (a container, compose) overrides `appsettings.json` with them without a code change:
+**The standard OpenTelemetry keys win:** `OTEL_EXPORTER_OTLP_ENDPOINT` (or a signal's `OTEL_EXPORTER_OTLP_{SIGNAL}_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`, as environment variables or configuration keys. Standard global and signal-specific `OTEL_EXPORTER_OTLP_*_PROTOCOL` keys must select `http/protobuf` or startup fails; they cannot select gRPC even if another source selects HTTP. A deployment (a container, compose) overrides `appsettings.json` with them without a code change:
 
 ```
-OTEL_EXPORTER_OTLP_ENDPOINT=http://your-backend:4317
+OTEL_EXPORTER_OTLP_ENDPOINT=http://your-backend:4318
 ```
 
 ## What `AddOpenTelemetry()` wires
@@ -58,7 +58,7 @@ Kaleido histogram instruments are registered with tuned explicit bucket boundari
 
 ### Adding instrumentation
 
-`AddOpenTelemetry(options, configureTracing, configureMetrics)` also takes hooks for extra sources (EF Core, SQL Client, gRPC ...). They run after the built-in instrumentations and before the OTLP exporter, and are not called when traces (or metrics) are switched off:
+`AddOpenTelemetry(options, configureTracing, configureMetrics)` also takes hooks for extra sources (EF Core, SQL Client ...). They run after the built-in instrumentations and before the HTTP/protobuf OTLP exporter, and are not called when traces (or metrics) are switched off:
 
 ```csharp
 builder.Services.AddKaleido(builder.Configuration, new() { /* ... */ })

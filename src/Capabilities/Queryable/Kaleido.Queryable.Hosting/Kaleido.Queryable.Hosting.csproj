@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>ASP.NET Core Queryable source and view endpoint mapping for Kaleido services.</Description>
+		<PackageTags>kaleido;queryable;http;aspnetcore;endpoints</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<ProjectReference Include="..\Kaleido.Queryable.Json\Kaleido.Queryable.Json.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Authorization" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
+		<Using Include="Kaleido.Transport.Contracts.Queryable" />
+		<Using Include="Kaleido.Queryable.Metadata" />
+		<Using Include="Kaleido.Queryable.Query" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Kaleido.Hosting.AspNet" />
+	</ItemGroup>
+</Project>

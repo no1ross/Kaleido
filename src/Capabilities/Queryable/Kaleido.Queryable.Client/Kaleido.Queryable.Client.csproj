@@ -1,12 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<Description>Transport-neutral outbound Queryable client and service/version factory contracts.</Description>
-		<PackageTags>kaleido;queryable;client;contracts</PackageTags>
+		<Description>Outbound Queryable client contracts and HTTP implementation with published Registry binding resolution.</Description>
+		<PackageTags>kaleido;queryable;client;http</PackageTags>
 	</PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Kaleido.Queryable\Kaleido.Queryable.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<ProjectReference Include="..\..\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Client\Kaleido.Transport.Client.csproj" />
+		<PackageReference Include="Microsoft.Extensions.Http" />
 	</ItemGroup>
 	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Pipeline" />
+		<Using Include="Kaleido.Transport.Client.Registration" />
+		<Using Include="Kaleido.Transport.Client.Failures" />
+		<Using Include="Kaleido.Observability" />
+		<Using Include="Kaleido.Transport.Contracts.Queryable" />
 		<Using Include="Kaleido.Queryable.Query" />
+		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Registry.Client" />
 	</ItemGroup>
 </Project>

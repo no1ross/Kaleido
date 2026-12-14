@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Process ASP.NET execution, state and HTTP idempotency adapter over neutral Process contracts.</Description>
+		<PackageTags>kaleido;process;http;server</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<ProjectReference Include="..\Kaleido.Process.Server\Kaleido.Process.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="System.Diagnostics.CodeAnalysis" />
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Authorization" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
+		<Using Include="Kaleido.Observability" />
+		<Using Include="Kaleido.Process" />
+		<Using Include="Kaleido.Process.Context" />
+		<Using Include="Kaleido.Process.Exceptions" />
+		<Using Include="Kaleido.Process.Recovery" />
+		<Using Include="Kaleido.Transport.Contracts.Process" />
+		<Using Include="Kaleido.Process.Registry" />
+		<Using Include="Kaleido.Process.Server.Idempotency" />
+		<Using Include="Kaleido.Process.Storage" />
+		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

@@ -105,11 +105,11 @@ public class MissingThingTests
     [Fact]
     public async Task AFamilyFolder_WithShortProjectNames_IsMirrored()
     {
-        var test = MetadataTest(Widget, "/repo/tests/Http/Http.Server.UnitTests/Things/WidgetTests.cs", WidgetTests,
-            "/repo/src/Http/Http.Server/Things/Widget.cs");
-        test.AssemblyName = "Kaleido.Http.Server.UnitTests";
+        var test = MetadataTest(Widget, "/repo/tests/Transports/Transport.AspNet.UnitTests/Things/WidgetTests.cs", WidgetTests,
+            "/repo/src/Transports/Transport.AspNet/Things/Widget.cs");
+        test.AssemblyName = "Kaleido.Transport.AspNet.UnitTests";
         test.TestState.ReferenceSources.Clear();
-        test.TestState.ReferenceSources.Add(("Kaleido.Http.Server", Widget));
+        test.TestState.ReferenceSources.Add(("Kaleido.Transport.AspNet", Widget));
 
         await test.RunAsync();
     }

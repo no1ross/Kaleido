@@ -39,7 +39,7 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
             var owner = start.Compilation.AssemblyName;
             if (owner is not ("Kaleido" or "Kaleido.Process" or "Kaleido.Queryable" or
                 "Kaleido.Eventing" or "Kaleido.Registry" or "Kaleido.Server" or
-                "Kaleido.Http" or "Kaleido.Http.Server"))
+                "Kaleido.Transport.Contracts" or "Kaleido.Transport.Client" or "Kaleido.Transport.AspNet"))
             {
                 return;
             }
@@ -86,9 +86,7 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        if (owner == "Kaleido" && (InNamespace(ns, "Microsoft.AspNetCore") ||
-            InNamespace(ns, "System.Net.Http") || InNamespace(ns, "Microsoft.EntityFrameworkCore") ||
-            InNamespace(ns, "Microsoft.Data.Sqlite") || InNamespace(ns, "System.Data.SQLite")))
+        if (IsForbiddenInfrastructure(owner, ns))
         {
             return true;
         }
@@ -98,7 +96,7 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
             return true;
         }
 
-        if (owner == "Kaleido.Http" && dependency == "Kaleido")
+        if (owner == "Kaleido.Transport.Contracts" && dependency == "Kaleido")
         {
             return true;
         }
@@ -115,10 +113,27 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
             "Kaleido.Registry" => dependency is not ("Kaleido" or "Kaleido.Contracts"),
             "Kaleido.Process" or "Kaleido.Queryable" =>
                 dependency is not ("Kaleido" or "Kaleido.Contracts" or "Kaleido.Eventing" or "Kaleido.Registry"),
-            "Kaleido.Http" => true,
-            "Kaleido.Http.Server" => dependency is not ("Kaleido" or "Kaleido.Server" or "Kaleido.Http"),
+            "Kaleido.Transport.Contracts" => true,
+            "Kaleido.Transport.Client" => dependency is not ("Kaleido" or "Kaleido.Transport.Contracts"),
+            "Kaleido.Transport.AspNet" => dependency is not ("Kaleido" or "Kaleido.Server" or "Kaleido.Transport.Contracts"),
             _ => false
         };
+    }
+
+    private static bool IsForbiddenInfrastructure(string owner, string ns)
+    {
+        if (InNamespace(ns, "Microsoft.AspNetCore"))
+        {
+            return owner is "Kaleido" or "Kaleido.Transport.Contracts" or "Kaleido.Transport.Client";
+        }
+
+        if (owner is not ("Kaleido" or "Kaleido.Transport.Contracts"))
+        {
+            return false;
+        }
+
+        return InNamespace(ns, "System.Net.Http") || InNamespace(ns, "Microsoft.EntityFrameworkCore")
+            || InNamespace(ns, "Microsoft.Data.Sqlite") || InNamespace(ns, "System.Data.SQLite");
     }
 
     private static bool InNamespace(string ns, string prefix) =>

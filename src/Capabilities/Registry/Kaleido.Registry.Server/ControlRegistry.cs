@@ -36,25 +36,13 @@ internal sealed class ControlRegistry(
             return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, "Unsupported Registry contract or missing service.");
         }
 
-        // Check caller-controlled identity and collections before asking an installed validator for a default.
+        // Check caller-controlled identity and collections before asking the installed validator.
         if (InvalidIdentity(registration) is { } invalidIdentity)
         {
             return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, invalidIdentity);
         }
 
-        if (registration.Routing is null)
-        {
-            return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, "A registration's routing must be a collection.");
-        }
-
-        var routes = registration.Routing is { Count: > 0 } declared
-            ? declared
-            : [new RouteDefinition
-            {
-                Service = registration.Service,
-                Transports = [.. _validators.Select(validator => validator.DefaultRoute(registration)).OfType<TransportRouteDefinition>()],
-            }];
-        if (Invalid(registration, routes) is { } problem)
+        if (Invalid(registration) is { } problem)
         {
             return RegistryAnswer.Failed(RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration, problem);
         }
@@ -68,7 +56,7 @@ internal sealed class ControlRegistry(
 
         // One record per service version and build: the capabilities are stamped with the version and
         // stored once; every instance of that build adds only its own row.
-        var capabilities = Publication(registration, routes, now);
+        var capabilities = Publication(registration, now);
         await store.AddRegistrationAsync(
             new RegistryRegistrationRecord { ServiceName = registration.Service.Name, ServiceVersion = registration.Service.Version, BuildVersion = registration.BuildVersion, RegisteredUtc = now },
             capabilities,
@@ -84,7 +72,7 @@ internal sealed class ControlRegistry(
         return RegistryAnswer.Leased(Lease(registration.InstanceId, now));
     }
 
-    private static RegistryDocument Publication(RegistryRegistration registration, IReadOnlyList<RouteDefinition> routes, DateTimeOffset now) =>
+    private static RegistryDocument Publication(RegistryRegistration registration, DateTimeOffset now) =>
         new()
         {
             Contract = registration.Contract,
@@ -97,10 +85,6 @@ internal sealed class ControlRegistry(
                 Processes = registration.Processes,
                 Queryables = registration.Queryables,
             }],
-            Routing = [.. routes.Select(route => route with
-            {
-                Transports = [.. route.Transports.Select(transport => transport with { Transport = transport.Transport.ToLowerInvariant() })],
-            })],
         };
 
     public async Task<RegistryAnswer> HeartbeatAsync(Guid instanceId, RegistryHeartbeat heartbeat, RegistryCaller registrant, CancellationToken cancellationToken)
@@ -139,7 +123,7 @@ internal sealed class ControlRegistry(
     private static bool ValidContract(RegistryContractDescriptor? contract) =>
         contract is { Name: RegistryContractNames.Registry, Version: RegistryContractNames.Version };
 
-    private string? Invalid(RegistryRegistration registration, IReadOnlyList<RouteDefinition> routes)
+    private string? Invalid(RegistryRegistration registration)
     {
         var lookups = registration.Processes.SelectMany(process => process.Steps ?? [])
             .Where(step => step is not null)
@@ -154,7 +138,12 @@ internal sealed class ControlRegistry(
             return "Each published lookup must name a valid target service and version.";
         }
 
-        return InvalidTransports(registration, routes);
+        if (_validators.Length != 1)
+        {
+            return "A registration requires exactly one installed HTTP publication validator.";
+        }
+
+        return _validators[0].Validate(registration);
     }
 
     private static string? InvalidIdentity(RegistryRegistration registration)
@@ -186,56 +175,6 @@ internal sealed class ControlRegistry(
         }
 
         return null;
-    }
-
-    private string? InvalidTransports(RegistryRegistration registration, IReadOnlyList<RouteDefinition> routes)
-    {
-        if (registration.Routing?.Any(route => route is null) != false || routes.Count != 1)
-        {
-            return "A registration must publish one route for its service version.";
-        }
-
-        var route = routes[0];
-        if (route.Service is null || !string.Equals(route.Service.Name, registration.Service.Name, StringComparison.Ordinal)
-            || !string.Equals(route.Service.Version, registration.Service.Version, StringComparison.Ordinal)
-            || route.Transports is null)
-        {
-            return "A route must identify the exact registered service version and have transports.";
-        }
-
-        if (route.Transports.Count == 0 && (registration.Processes.Count > 0 || registration.Queryables.Count > 0))
-        {
-            return "A capability registration must declare a supported transport.";
-        }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var transport in route.Transports)
-        {
-            if (transport is null || string.IsNullOrWhiteSpace(transport.Transport) || !seen.Add(transport.Transport))
-            {
-                return "Each transport must have a unique nonempty name.";
-            }
-
-            var matching = _validators.Where(validator => string.Equals(validator.Transport, transport.Transport, StringComparison.OrdinalIgnoreCase))
-                .Take(2).ToArray();
-            if (matching.Length != 1)
-            {
-                return $"The registry has no unique installed validator for transport '{transport.Transport}'.";
-            }
-
-            if (matching[0].Validate(registration, transport) is { } problem)
-            {
-                return problem;
-            }
-        }
-
-        var bindings = registration.Processes.SelectMany(process => (process.Bindings ?? [])
-                .Concat((process.Steps ?? []).Where(step => step is not null).SelectMany(step => step.Bindings ?? [])))
-            .Concat(registration.Queryables.SelectMany(queryable => (queryable.Bindings ?? [])
-                .Concat((queryable.Views ?? []).Where(view => view is not null).SelectMany(view => view.Bindings ?? []))));
-        return bindings.Any(binding => binding is null || !seen.Contains(binding.Transport))
-            ? "Every capability binding must name a declared and validated transport route."
-            : null;
     }
 
     private static RegistryAnswer Refused(RegistryInstanceChange change, Guid instanceId) =>

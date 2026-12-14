@@ -120,7 +120,7 @@ public static class KaleidoMcpServiceCollectionExtensions
     // Generic HTTP, the hydrated Registry and both capability clients must be registered before MCP.
     private static void RequirePrerequisites(IServiceCollection services)
     {
-        if (!services.Any(x => x.ServiceType == typeof(Kaleido.Http.Server.KaleidoHttpServerOptions)))
+        if (!services.Any(x => x.ServiceType == typeof(Kaleido.Transport.AspNet.KaleidoHttpServerOptions)))
         {
             throw new KaleidoConfigurationException(
                 McpErrorCodes.MissingHttp,

@@ -18,6 +18,6 @@
 	</ItemGroup>
 	<ItemGroup>
 	  <ProjectReference Include="..\..\..\src\Providers\Kaleido.Provider.SQLite\Kaleido.Provider.SQLite.csproj" />
-	  <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Http.Server\Kaleido.Process.Http.Server.csproj" />
+	  <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Hosting\Kaleido.Process.Hosting.csproj" />
 	</ItemGroup>
 </Project>

@@ -133,7 +133,7 @@ past the capability lists; recorded attempts remain visible to callers admitted 
   calls the published Queryable path with the caller's credential; the destination enforces
   access. An app-only unfiltered catalog read is not permission to execute the lookup. **Hosts that check each other's lookups must share policy names:** a policy is
   evaluated by its name on the host that checks.
-- **State step summaries:** HTTP `GET /processes/{processId}` and gRPC `GetState` omit a never-run
+- **State step summaries:** HTTP `GET /processes/{processId}` omits a never-run
   `steps[]` entry if its step is not published for this service version, this caller cannot run it,
   or any step named by its `availableUntil` relationship completed. A permitted step may therefore
   disappear after its window closes even when authorization is unchanged. An entry with a recorded
@@ -237,4 +237,4 @@ no rule of its own: it never sees roles. A `Policy` name the host does not defin
 allowed (logged once), so a host filtering another service's capabilities (the control registry, MCP)
 need not define every policy they name.
 
-The gRPC capability servers and Registry discovery use the same neutral Registry V1 access interpreter and a separate shared [`Kaleido.Grpc.Server`](../../src/Transports/Grpc/Kaleido.Grpc.Server/README.md) ASP.NET policy gate. It receives the authenticated gRPC call's `ClaimsPrincipal` explicitly, combines declared roles and named policies as HTTP does, and denies unknown policy names rather than treating them as a grant or throwing a 500. Unfiltered local Registry `Read` stays restricted to a trusted app-reader policy; a separate local gRPC `Discover` operation applies caller filtering. Central gRPC `GetRegistry` returns the full view to app readers and a caller-scoped V1 view to others. Neither discovery result grants permission to invoke the published Process or Queryable endpoint.
+The service-local HTTP Registry read requires a trusted app-reader policy for an unfiltered document; caller-visible discovery filters the V1 document by declared roles and named policies. The central HTTP Registry likewise returns an unfiltered view only to app readers and a caller-filtered view to others. Neither discovery result grants permission to invoke the published Process or Queryable endpoint.

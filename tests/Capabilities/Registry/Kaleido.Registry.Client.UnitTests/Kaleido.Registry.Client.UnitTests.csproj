@@ -3,6 +3,7 @@
 		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
 		<PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
@@ -13,7 +14,17 @@
 		<Using Include="Kaleido.Exceptions" />
 		<Using Include="Kaleido.Registry" />
 		<Using Include="Kaleido.Registry.Client" />
+		<Using Include="System.Net" />
+		<Using Include="System.Net.Http.Json" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Registration" />
+		<Using Include="Kaleido.Transport.Client.Failures" />
+		<Using Include="Kaleido.Observability" />
+		<Using Include="Kaleido.Transport.Contracts.Registry" />
 		<Using Include="Kaleido.UnitTests" />
+		<Using Include="Moq.Protected" />
 		<Using Include="Microsoft.Extensions.Time.Testing" />
 		<Using Include="Moq" />
 	</ItemGroup>

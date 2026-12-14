@@ -272,16 +272,14 @@ public sealed class CentralRegistrySourceTests : Kaleido.UnitTests.SutFixture, I
     public async Task AFailedAvailabilityRead_LogsItsStatusOrTransportFailure(string? status)
     {
         answers["availability"] = _ => Failed(status);
-        var logger = new Mock<ILogger<CentralRegistrySource>>();
-        logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
-        var sut = CreateSut(logger.Object);
+        var logger = new RecordingLogger<CentralRegistrySource>();
+        var sut = CreateSut(logger);
         await sut.SyncAsync(force: true, Cancel);
 
-        var log = Assert.Single(logger.Invocations, x => x.Method.Name == nameof(ILogger.Log));
-        Assert.Equal(LogLevel.Warning, log.Arguments[0]);
-        var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(log.Arguments[2]);
-        Assert.Contains(fields, field => field.Key == "{OriginalFormat}");
-        Assert.Contains(status ?? "availability", log.Arguments[2].ToString(), StringComparison.Ordinal);
+        var log = Assert.Single(logger.Records);
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.True(log.HasTemplate);
+        Assert.Contains(status ?? "availability", log.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -373,20 +371,18 @@ public sealed class CentralRegistrySourceTests : Kaleido.UnitTests.SutFixture, I
     }
 
     [Fact]
-    public async Task ComposedRegistry_PreservesCapabilityMetadataRoutesAndDiagnostics()
+    public async Task ComposedRegistry_PreservesCapabilityMetadataBindingsAndDiagnostics()
     {
         var missing = new MissingServiceDefinition
         {
             Service = new MissingServiceReference { Name = "absent" },
             Reason = "expected",
         };
-        var route = new RouteDefinition { Service = CodeSets };
-        var process = new ProcessDefinition { Id = "lookup" };
+        var process = new ProcessDefinition { Id = "lookup", Bindings = [new BindingDefinition { Operation = "execute", Method = "POST", Path = "/processes/lookup/execute" }] };
         var queryable = new QueryableDefinition { Id = "search" };
         answers["capabilities"] = _ => Ok(Capabilities with
         {
             Services = [Capabilities.Services[0] with { Processes = [process], Queryables = [queryable] }],
-            Routing = [route],
             Diagnostics = new RegistryDiagnostics { MissingServices = [missing] },
             Snapshot = Capabilities.Snapshot with { Partial = true },
         }, "caps-1");
@@ -396,7 +392,7 @@ public sealed class CentralRegistrySourceTests : Kaleido.UnitTests.SutFixture, I
         var registry = await sut.GetAsync(Cancel);
         Assert.Same(process, Assert.Single(Assert.Single(registry.Services).Processes));
         Assert.Same(queryable, Assert.Single(Assert.Single(registry.Services).Queryables));
-        Assert.Same(route, Assert.Single(registry.Routing));
+        Assert.Same(process.Bindings[0], Assert.Single(Assert.Single(Assert.Single(registry.Services).Processes).Bindings));
         Assert.Same(missing, Assert.Single(registry.Diagnostics.MissingServices));
         Assert.True(registry.Snapshot.Partial);
     }

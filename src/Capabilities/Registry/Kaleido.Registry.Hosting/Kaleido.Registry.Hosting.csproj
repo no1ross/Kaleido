@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>The service-local and central Registry ASP.NET Core HTTP listeners.</Description>
+		<PackageTags>kaleido;registry;discovery;aspnetcore;http</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Kaleido.Registry\Kaleido.Registry.csproj" />
+		<ProjectReference Include="..\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.AspNet.Authorization" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
+		<Using Include="Kaleido.Observability" />
+		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Transport.Contracts.Registry" />
+		<Using Include="Kaleido.Registry.Server" />
+		<Using Include="Kaleido.Server" />
+	</ItemGroup>
+</Project>

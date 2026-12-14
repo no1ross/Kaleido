@@ -5,6 +5,9 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Kaleido.Registry\Kaleido.Registry.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Client\Kaleido.Transport.Client.csproj" />
+		<PackageReference Include="Microsoft.Extensions.Http" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
 		<PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
 		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
@@ -15,24 +18,20 @@
 		<Using Include="Kaleido" />
 		<Using Include="Kaleido.Exceptions" />
 		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Registration" />
+		<Using Include="Kaleido.Transport.Client.Pipeline" />
+		<Using Include="Kaleido.Transport.Client.Failures" />
+		<Using Include="Kaleido.Observability" />
+		<Using Include="Kaleido.Transport.Contracts.Registry" />
 	</ItemGroup>
 	<ItemGroup>
 		<!-- Process HTTP client and fixtures resolve only the participant's already-hydrated target view. -->
-		<InternalsVisibleTo Include="Kaleido.Process.Http.Client" />
-		<InternalsVisibleTo Include="Kaleido.Process.Http.Client.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Client" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Client.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Grpc.Client.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
-		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.FunctionalTests" />
-		<InternalsVisibleTo Include="Kaleido.Clients.Grpc" />
-		<InternalsVisibleTo Include="Kaleido.Clients.Grpc.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Http.Client" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Http.Client.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client.FunctionalTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Client" />
+		<InternalsVisibleTo Include="Kaleido.Process.Client.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Client" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Client.UnitTests" />
 	</ItemGroup>
 </Project>

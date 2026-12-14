@@ -42,13 +42,7 @@ internal sealed class RegistryCallerView
             }
         }
 
-        var filtered = full with
-        {
-            Services = visible,
-            Routing = [.. full.Routing.Where(route => visible.Exists(service =>
-                string.Equals(route.Service.Name, service.Id.Name, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(route.Service.Version, service.Id.Version, StringComparison.Ordinal)))],
-        };
+        var filtered = full with { Services = visible };
         return filtered with { Snapshot = filtered.Snapshot with { Revision = Revision(filtered, caller) } };
     }
 

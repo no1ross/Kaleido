@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Registry.Control.Http.Server;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -59,9 +58,8 @@ public sealed class QueryableCallerRoutingIntegrationTests
                 {
                     Id = "ProtectedCatalogSource",
                     Access = new AccessDefinition { Mode = "restricted", Requirements = [new AccessRequirement { Type = "role", Match = "any", Values = ["radiology"] }] },
-                    Bindings = [new BindingDefinition { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/protectedcatalogsource/query" } }],
+                    Bindings = [new BindingDefinition { Operation = "query", Method = "POST", Path = "/queryable/protectedcatalogsource/query" }],
                 }],
-                Routing = [new RouteDefinition { Service = new ServiceReference { Name = "catalog", Version = "1" }, Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }] }],
             }, options: KaleidoJsonOptions.Options),
         };
         request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("catalog-app", ["registrant", "Kaleido.Registrant.catalog"]));

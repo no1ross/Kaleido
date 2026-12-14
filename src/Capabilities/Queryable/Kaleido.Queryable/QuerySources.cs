@@ -111,7 +111,7 @@ public interface IQuerySourceAsync<TQueryContext> : ILocalQuerySource<TQueryCont
 /// <para>
 /// The public name is the type name (<c>Type.Name</c>); the source is queried at
 /// <c>/queryable/{source}/query</c> at this service's origin. To forward a query over HTTP, convert it with
-/// <c>ToApiBody()</c> from <c>Kaleido.Queryable.Http</c>.
+/// <c>ToApiBody()</c> from <c>Kaleido.Queryable.Client</c>.
 /// </para>
 /// </remarks>
 public interface IDelegatedQuerySource<TQueryContext, TResult, TParameters>

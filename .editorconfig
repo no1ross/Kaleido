@@ -310,7 +310,7 @@ dotnet_naming_rule.camel_case_for_private_internal_fields.severity = warning
 dotnet_naming_rule.interfaces_should_be_i_pascal.severity = warning
 dotnet_naming_rule.parameters_should_be_camel_case.severity = warning
 
-[src/{Platform,Server,Client,Http/Http,Transports/Http/Kaleido.Http.Server}/{*.cs,**/*.cs}]
+[src/{Platform,Server,Client,Http/Http,Transports/Kaleido.Transport.AspNet}/{*.cs,**/*.cs}]
 dotnet_diagnostic.MA0182.severity = none
 
 ; Core internal seams used through InternalsVisibleTo by the extracted capability assemblies
@@ -321,15 +321,20 @@ dotnet_diagnostic.MA0182.severity = none
 [src/Capabilities/Registry/Kaleido.Registry/IKaleidoRegistrySource.cs]
 dotnet_diagnostic.MA0182.severity = none
 
+; Host-only mixed direct client services are registered by their HTTP/gRPC composition friends;
+; MA0182 cannot see their cross-assembly DI use
+[src/Composed/Libraries/Kaleido.Clients.Hosting/{MixedClientRegistration.cs,MixedDirectRegistryTargetResolver.cs,ConfiguredProcessorClientFactory.cs,ConfiguredQueryableClientFactory.cs}]
+dotnet_diagnostic.MA0182.severity = none
+
 ; Shared HTTP failure mapping is consumed by the capability clients through InternalsVisibleTo
-[src/Transports/Http/Kaleido.Http.Client/Transport/KaleidoClientFailureExtensions.cs]
+[src/Transports/Kaleido.Transport.Client/Failures/KaleidoClientFailureExtensions.cs]
 dotnet_diagnostic.MA0182.severity = none
 
-[src/Transports/Http/Kaleido.Http.Client/Pipeline/KaleidoHttpCorrelationStamper.cs]
+[src/Transports/Kaleido.Transport.Client/Pipeline/KaleidoHttpCorrelationStamper.cs]
 dotnet_diagnostic.MA0182.severity = none
 
-; The Registry's known HTTP routes are internal and used only by its listener and client friend assemblies
-[src/Capabilities/Registry/Kaleido.Registry.Http/ControlRegistryContractUrls.cs]
+; Process and Registry route templates are internal and used only by their host and client friend assemblies
+[src/Transports/Kaleido.Transport.Contracts/{Process/ProcessContractUrls.cs,Registry/ControlRegistryContractUrls.cs}]
 dotnet_diagnostic.MA0182.severity = none
 
 ; The gRPC Registry V1 mapper is internal and used by its server and client friend assemblies

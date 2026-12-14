@@ -6,7 +6,7 @@ namespace Kaleido.Observability;
 /// <remarks>
 /// <para>
 /// Registered as a scoped singleton by <c>AddKaleido()</c>. The context is
-/// populated for each request to a Kaleido endpoint by the transport (in <c>Kaleido.Http</c>, the
+/// populated for each request to a Kaleido endpoint by the transport (in <c>Kaleido.Transport.AspNet</c>, the
 /// correlation endpoint filter), which reads inbound <c>X-Kaleido-*</c> headers and calls
 /// <c>IKaleidoCorrelationContextInitializer.Initialize</c> on the same underlying
 /// instance.
@@ -41,7 +41,7 @@ public interface IKaleidoCorrelationContextAccessor
 /// </summary>
 /// <remarks>
 /// Implemented by the same scoped instance as <see cref="IKaleidoCorrelationContextAccessor"/>.
-/// The transport (e.g. the correlation endpoint filter in <c>Kaleido.Http</c>)
+/// The transport (e.g. the correlation endpoint filter in <c>Kaleido.Transport.AspNet</c>)
 /// resolves this interface to stamp the context once per request. Consumers should
 /// inject <see cref="IKaleidoCorrelationContextAccessor"/> for read access only.
 /// </remarks>

@@ -116,10 +116,10 @@ public sealed class ToolCatalogBuilderTests
     };
 
     private static IReadOnlyList<BindingDefinition> QueryBinding(string path) =>
-        [new BindingDefinition { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = path } }];
+        [new BindingDefinition { Operation = "query", Method = "POST", Path = path }];
 
     private static IReadOnlyList<BindingDefinition> ExecuteBinding(string path) =>
-        [new BindingDefinition { Transport = "http", Operation = "execute", Http = new HttpBindingDefinition { Method = "POST", Path = path } }];
+        [new BindingDefinition { Operation = "execute", Method = "POST", Path = path }];
 
     private static QueryableDefinition Patients(string? queryUrl = "/clinic/queryable/patients/query") => new()
     {
@@ -254,7 +254,7 @@ public sealed class ToolCatalogBuilderTests
         Assert.Equal(["1", "2"], tools.Select(x => x.ServiceVersion));
         Assert.Equal(2, tools.Select(x => x.Definition.Name).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(["/clinic/1/processes/steps/startvisitstep", "/clinic/2/processes/steps/startvisitstep"],
-            tools.Select(x => catalog.FindStepMetadata(x.Service, x.CapabilityName, x.ServiceVersion)?.Bindings.Single().Http?.Path));
+            tools.Select(x => catalog.FindStepMetadata(x.Service, x.CapabilityName, x.ServiceVersion)?.Bindings.Single().Path));
         Assert.Equal(["clinic"], catalog.ProcessServices);
     }
 
@@ -310,19 +310,17 @@ public sealed class ToolCatalogBuilderTests
     }
 
     [Theory]
-    [InlineData("http", "query", null)]
-    [InlineData("grpc", "query", "POST")]
-    [InlineData("http", "execute", "POST")]
-    [InlineData("http", "query", "GET")]
-    public void Build_SourceWithoutAPostQueryHttpBinding_IsNotCallable(string transport, string operation, string? method)
+    [InlineData("execute", "POST")]
+    [InlineData("query", "GET")]
+    public void Build_SourceWithoutAPostQueryHttpBinding_IsNotCallable(string operation, string method)
     {
         var source = Patients() with
         {
             Bindings = [new BindingDefinition
             {
-                Transport = transport,
                 Operation = operation,
-                Http = method is null ? null : new HttpBindingDefinition { Method = method, Path = "/clinic/queryable/patients/query" },
+                Method = method,
+                Path = "/clinic/queryable/patients/query",
             }],
             Views = [],
         };

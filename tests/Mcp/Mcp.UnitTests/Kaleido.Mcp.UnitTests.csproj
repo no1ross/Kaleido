@@ -12,11 +12,11 @@
 		<Using Include="System.Net" />
 		<Using Include="System.Text.Json" />
 		<Using Include="System.Text.Json.Nodes" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Client.Calls" />
-		<Using Include="Kaleido.Http.Client.Configuration" />
-		<Using Include="Kaleido.Http.Client.Transport" />
-		<Using Include="Kaleido.Http.Server.Observability" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Failures" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
 		<Using Include="Kaleido.Process" />
 		<Using Include="Kaleido.Process.Client" />
 		<Using Include="Kaleido.Process.Execution" />

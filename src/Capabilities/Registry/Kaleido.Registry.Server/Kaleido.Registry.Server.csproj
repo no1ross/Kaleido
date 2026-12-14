@@ -22,9 +22,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<!-- The HTTP listener maps the authority's internal registration, read and caller seams. -->
-		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Control.Grpc.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Hosting.UnitTests" />
 	</ItemGroup>
 </Project>

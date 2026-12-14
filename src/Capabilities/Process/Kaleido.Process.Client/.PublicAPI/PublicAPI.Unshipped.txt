@@ -7,3 +7,5 @@ Kaleido.Process.Client.IKaleidoProcessorClient.GetProcessStateAsync(System.Guid 
 Kaleido.Process.Client.IKaleidoProcessorClientFactory
 Kaleido.Process.Client.IKaleidoProcessorClientFactory.GetClient(string! serviceName) -> Kaleido.Process.Client.IKaleidoProcessorClient!
 Kaleido.Process.Client.IKaleidoProcessorClientFactory.GetClient(string! serviceName, string! serviceVersion) -> Kaleido.Process.Client.IKaleidoProcessorClient!
+Kaleido.Process.Client.ProcessHttpClientServiceCollectionExtensions
+static Kaleido.Process.Client.ProcessHttpClientServiceCollectionExtensions.AddProcessHttpClient(this Kaleido.IKaleidoBuilder! builder, Kaleido.Transport.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!

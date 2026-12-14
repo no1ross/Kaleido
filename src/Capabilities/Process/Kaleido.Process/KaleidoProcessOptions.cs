@@ -22,6 +22,9 @@ public sealed record KaleidoProcessOptions : IKaleidoOptions
     /// </summary>
     public bool IsEntryProcessor { get; init; }
 
+    /// <summary>Includes framework diagnostics in externally adapted Process results; neutral runtime results remain unfiltered. Defaults to false.</summary>
+    public bool IncludeFrameworkMessages { get; init; }
+
     /// <summary>
     /// An optional Process-specific authorization default for steps without an attribute. When
     /// <see langword="null"/>, Hosting passes the service default; standalone Process registration

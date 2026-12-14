@@ -58,15 +58,15 @@ public sealed class KaleidoLocalRegistryTests : Kaleido.UnitTests.SutFixture
         var queryableBinding = new Mock<IQueryableV1BindingContributor>();
         var execute = new BindingDefinition
         {
-            Transport = "http",
             Operation = "execute",
-            Http = new HttpBindingDefinition { Method = "POST", Path = "/processes" },
+            Method = "POST",
+            Path = "/processes",
         };
         var query = new BindingDefinition
         {
-            Transport = "http",
             Operation = "query",
-            Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/members/query" },
+            Method = "POST",
+            Path = "/queryable/members/query",
         };
         processBinding.Setup(x => x.Bind(process)).Returns(process with { Bindings = [execute] });
         queryableBinding.Setup(x => x.Bind(queryable)).Returns(queryable with { Bindings = [query] });

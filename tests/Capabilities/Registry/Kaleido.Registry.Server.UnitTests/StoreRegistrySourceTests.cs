@@ -44,18 +44,26 @@ public sealed class StoreRegistrySourceTests : SutFixture
     {
         var build = $"1.0.0-preview.{capabilities.Count + 1}";
         var normalized = published with { Services = [.. published.Services.Select(x => x with { Id = new ServiceReference { Name = service, Version = version } })] };
-        var explicitPublication = addHttpRoute && normalized.Routing.Count == 0
-            ? normalized with { Routing = [Route(service, version)] }
-            : normalized;
-        var (record, model) = Registration(service, version, explicitPublication, registered, build);
+        var bound = addHttpRoute ? normalized with
+        {
+            Services = [.. normalized.Services.Select(entry => entry with
+            {
+                Processes = [.. entry.Processes.Select(process => process with
+                {
+                    Bindings = process.Bindings.Count == 0 ? [Http("execute", "/processes/execute")] : process.Bindings,
+                })],
+                Queryables = [.. entry.Queryables.Select(queryable => queryable with
+                {
+                    Bindings = queryable.Bindings.Count == 0 ? [Http("query", "/queryable/query")] : queryable.Bindings,
+                })],
+            })],
+        } : normalized;
+        var (record, model) = Registration(service, version, bound, registered, build);
         capabilities[(service, version, build)] = model;
         return record;
     }
 
-    private static RouteDefinition Route(string service, string version, params TransportRouteDefinition[] transports) =>
-        new() { Service = new ServiceReference { Name = service, Version = version }, Transports = transports.Length == 0 ? [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }] : transports };
-
-    private static readonly TransportRouteDefinition Grpc = new() { Transport = "grpc" };
+    private static BindingDefinition Http(string operation, string path) => new() { Operation = operation, Method = "POST", Path = path };
 
     private sealed record View(RegistryDocument Registry, RegistryStatusDocument Status)
     {
@@ -87,7 +95,7 @@ public sealed class StoreRegistrySourceTests : SutFixture
         var view = await ViewAsync([registration], [instance], current: ("radiology", "2026-11"));
         Assert.Equal(["OrderScanStep"], Assert.Single(view.Processes).Steps.Select(x => x.Id));
         Assert.Equal("ScanSource", Assert.Single(view.Queryables).Id);
-        Assert.Equal("/", Assert.Single(Assert.Single(view.Registry.Routing).Transports).Http?.BasePath);
+        Assert.Equal("/processes/execute", Assert.Single(Assert.Single(view.Processes).Bindings).Path);
         var status = Assert.Single(view.Services);
         Assert.Equal(new ServiceReference { Name = "radiology", Version = "2026-11" }, status.Service);
         Assert.True(status.IsCurrent);
@@ -258,12 +266,11 @@ public sealed class StoreRegistrySourceTests : SutFixture
     }
 
     [Fact]
-    public async Task AStoredPublicationWithoutTransport_IsNotAvailableAndDoesNotInventHttp()
+    public async Task AStoredPublicationWithoutBindings_IsNotAvailableAndDoesNotInventHttp()
     {
         var registration = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []), addHttpRoute: false);
         var view = await ViewAsync([registration], [Instance(registration, Now)]);
-        Assert.Empty(Assert.Single(view.Registry.Routing).Transports);
-        Assert.Empty(Assert.Single(Assert.Single(view.Services).Routing).Transports);
+        Assert.Empty(Assert.Single(view.Processes).Bindings);
         Assert.Equal(RegistryAvailabilityNames.Unavailable, Assert.Single(view.Services).Availability.Status);
     }
 
@@ -354,40 +361,43 @@ public sealed class StoreRegistrySourceTests : SutFixture
     }
 
     [Fact]
-    public async Task RollingDeployment_AdvertisesOnlyTransportBindingsEveryLiveRevisionSupports()
+    public async Task RollingDeployment_AdvertisesOnlyHttpBindingsEveryLiveRevisionSupports()
     {
         var sut = CreateSut();
-        var older = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with { Routing = [Route("radiology", "1")] }, Start);
-        var newer = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with { Routing = [Route("radiology", "1") with { Transports = [Route("radiology", "1").Transports[0], Grpc] }] }, Start.AddMinutes(1));
+        var older = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep") with { Bindings = [Http("execute", "/processes/execute")] }], []), Start);
+        var newer = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep") with { Bindings = [Http("execute", "/processes/execute"), Http("state", "/processes/state")] }], []), Start.AddMinutes(1));
         contents = new() { Registrations = [newer, older], Instances = [Instance(older, Now), Instance(newer, Now)] };
         var during = await sut.GetAvailabilityAsync(Cancel);
+        var duringBindings = Assert.Single(Assert.Single((await sut.GetCapabilitiesAsync(Cancel)).Services).Processes).Bindings;
         time.Advance(Defaults.Cache.ViewTtl);
         contents = contents with { Instances = [Instance(newer, time.GetUtcNow())] };
         var completed = await sut.GetAvailabilityAsync(Cancel);
-        Assert.Equal(["http"], Assert.Single(Assert.Single(during.Services).Routing).Transports.Select(x => x.Transport));
-        Assert.Equal(["http", "grpc"], Assert.Single(Assert.Single(completed.Services).Routing).Transports.Select(x => x.Transport));
+        Assert.Equal(["execute"], duringBindings.Select(x => x.Operation));
+        Assert.Equal(["execute", "state"], Assert.Single(Assert.Single((await sut.GetCapabilitiesAsync(Cancel)).Services).Processes).Bindings.Select(x => x.Operation));
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(during.Services).Availability.Status);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(completed.Services).Availability.Status);
         Assert.NotEqual(during.Snapshot.Revision, completed.Snapshot.Revision);
     }
 
     [Fact]
-    public async Task ATransportRouteChange_AppearsInTheAvailabilityStatusAndRegistry()
+    public async Task AnHttpBindingChange_AppearsInTheAvailabilityStatusAndRegistry()
     {
         var sut = CreateSut();
-        var first = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with { Routing = [Route("radiology", "1")] });
+        var first = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep") with { Bindings = [Http("execute", "/processes/execute")] }], []));
         contents = new() { Registrations = [first], Instances = [Instance(first, Now)] };
         var before = await sut.GetAvailabilityAsync(Cancel);
         var beforeStatus = await sut.GetStatusAsync(Cancel);
         time.Advance(Defaults.Cache.ViewTtl);
-        var next = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []) with { Routing = [Route("radiology", "1") with { Transports = [Route("radiology", "1").Transports[0], Grpc] }] });
+        var next = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep") with { Bindings = [Http("execute", "/processes/execute"), Http("state", "/processes/state")] }], []));
         contents = contents with { Registrations = [next], Instances = [Instance(next, time.GetUtcNow())] };
         var after = await sut.GetAvailabilityAsync(Cancel);
         var afterStatus = await sut.GetStatusAsync(Cancel);
         var registry = await sut.GetAsync(Cancel);
-        Assert.Equal(["http"], Assert.Single(Assert.Single(before.Services).Routing).Transports.Select(x => x.Transport));
-        Assert.Equal(["http"], Assert.Single(Assert.Single(beforeStatus.Services).Routing).Transports.Select(x => x.Transport));
-        Assert.Equal(["http", "grpc"], Assert.Single(Assert.Single(after.Services).Routing).Transports.Select(x => x.Transport));
-        Assert.Equal(["http", "grpc"], Assert.Single(Assert.Single(afterStatus.Services).Routing).Transports.Select(x => x.Transport));
-        Assert.Equal(["http", "grpc"], Assert.Single(registry.Routing).Transports.Select(x => x.Transport));
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(before.Services).Availability.Status);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(beforeStatus.Services).Availability.Status);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(after.Services).Availability.Status);
+        Assert.Equal(RegistryAvailabilityNames.Available, Assert.Single(afterStatus.Services).Availability.Status);
+        Assert.Equal(["execute", "state"], Assert.Single(Assert.Single(registry.Services).Processes).Bindings.Select(x => x.Operation));
         Assert.NotEqual(before.CapabilitiesRevision, after.CapabilitiesRevision);
         Assert.NotEqual(before.Snapshot.Revision, after.Snapshot.Revision);
         Assert.NotEqual(beforeStatus.Snapshot.Revision, afterStatus.Snapshot.Revision);

@@ -31,7 +31,6 @@ internal sealed partial class ControlRegistryRegistrar(
     IServiceScopeFactory scopeFactory,
     KaleidoServiceOptions serviceOptions,
     IRegistryV1DefinitionSource definitions,
-    IEnumerable<TransportRouteDefinition> transports,
     ICentralRegistrySource registry,
     IEnumerable<HealthCheckService> health,
     TimeProvider time,
@@ -41,7 +40,6 @@ internal sealed partial class ControlRegistryRegistrar(
     internal static readonly TimeSpan DeregisterTimeout = TimeSpan.FromSeconds(5);
 
     private readonly ServiceDefinition _local = definitions.Service();
-    private readonly IReadOnlyList<TransportRouteDefinition> _transports = [.. transports];
     private static readonly RegistryContractDescriptor V1 = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
     private string _buildVersion = string.Empty;
     private volatile bool _registered;
@@ -133,7 +131,6 @@ internal sealed partial class ControlRegistryRegistrar(
             InstanceId = serviceOptions.InstanceId,
             Processes = _local.Processes,
             Queryables = _local.Queryables,
-            Routing = _transports.Count == 0 ? [] : [new RouteDefinition { Service = _local.Id, Transports = _transports }],
         };
 
         var (lease, statusCode, completed) = await CallAsync(

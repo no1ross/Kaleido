@@ -4,9 +4,5 @@ namespace Kaleido.Registry.Server;
 
 internal interface IRegistryTransportPublicationValidator
 {
-    string Transport { get; }
-
-    TransportRouteDefinition? DefaultRoute(RegistryRegistration registration);
-
-    string? Validate(RegistryRegistration registration, TransportRouteDefinition route);
+    string? Validate(RegistryRegistration registration);
 }

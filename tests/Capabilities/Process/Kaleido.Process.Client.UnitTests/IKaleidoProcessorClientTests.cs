@@ -3,12 +3,13 @@ namespace Kaleido.Process.Client.UnitTests;
 public sealed class IKaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture
 {
     [Fact]
-    public void ContractAssembly_ReferencesOnlyTheNeutralProcessOwner()
+    public void ClientAssembly_ReferencesNoServerOrAspNetOwner()
     {
         var references = typeof(IKaleidoProcessorClient).Assembly.GetReferencedAssemblies().Select(x => x.Name).ToArray();
 
         Assert.Contains("Kaleido.Process", references);
-        Assert.DoesNotContain(references, name => name is "Kaleido.Platform" or "Kaleido.Http" or "Kaleido.Process.Http" or "Kaleido.Registry.Client");
+        Assert.Contains("Kaleido.Transport.Contracts", references);
+        Assert.DoesNotContain(references, name => name is "Kaleido.Platform" or "Kaleido.Http.Server" or "Kaleido.Transport.AspNet" or "Kaleido.Process.Hosting" or "Kaleido.Registry.Server");
     }
 
     [Fact]
@@ -31,6 +32,6 @@ public sealed class IKaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture
             && step.GetParameters()[1].ParameterType == typeof(object));
         Assert.DoesNotContain(methods.SelectMany(x => x.GetParameters()), parameter =>
             parameter.ParameterType.FullName?.Contains("JsonElement", StringComparison.Ordinal) == true
-            || parameter.ParameterType.Namespace?.StartsWith("Kaleido.Http", StringComparison.Ordinal) == true);
+            || parameter.ParameterType.Namespace?.StartsWith("Kaleido.Transport.Contracts", StringComparison.Ordinal) == true);
     }
 }

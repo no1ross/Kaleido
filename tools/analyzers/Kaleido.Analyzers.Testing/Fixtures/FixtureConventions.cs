@@ -105,7 +105,7 @@ internal static class FixtureConventions
 
     /// <summary>
     /// The source assembly a unit-test assembly is named after
-    /// (Kaleido.Http.UnitTests → Kaleido.Http); null for any other assembly.
+    /// (Kaleido.Transport.Contracts.UnitTests → Kaleido.Transport.Contracts); null for any other assembly.
     /// </summary>
     private static string? SourceAssemblyName(Compilation compilation) =>
         IsUnitTestAssembly(compilation)

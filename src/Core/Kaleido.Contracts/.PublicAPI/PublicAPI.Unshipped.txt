@@ -56,14 +56,12 @@ Kaleido.Contracts.Registry.V1.BindingDefinition
 Kaleido.Contracts.Registry.V1.BindingDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.BindingDefinition!
 Kaleido.Contracts.Registry.V1.BindingDefinition.BindingDefinition() -> void
 Kaleido.Contracts.Registry.V1.BindingDefinition.Equals(Kaleido.Contracts.Registry.V1.BindingDefinition? other) -> bool
-Kaleido.Contracts.Registry.V1.BindingDefinition.Grpc.get -> Kaleido.Contracts.Registry.V1.GrpcBindingDefinition?
-Kaleido.Contracts.Registry.V1.BindingDefinition.Grpc.init -> void
-Kaleido.Contracts.Registry.V1.BindingDefinition.Http.get -> Kaleido.Contracts.Registry.V1.HttpBindingDefinition?
-Kaleido.Contracts.Registry.V1.BindingDefinition.Http.init -> void
+Kaleido.Contracts.Registry.V1.BindingDefinition.Method.get -> string!
+Kaleido.Contracts.Registry.V1.BindingDefinition.Method.init -> void
 Kaleido.Contracts.Registry.V1.BindingDefinition.Operation.get -> string!
 Kaleido.Contracts.Registry.V1.BindingDefinition.Operation.init -> void
-Kaleido.Contracts.Registry.V1.BindingDefinition.Transport.get -> string!
-Kaleido.Contracts.Registry.V1.BindingDefinition.Transport.init -> void
+Kaleido.Contracts.Registry.V1.BindingDefinition.Path.get -> string!
+Kaleido.Contracts.Registry.V1.BindingDefinition.Path.init -> void
 Kaleido.Contracts.Registry.V1.ClassificationDefinition
 Kaleido.Contracts.Registry.V1.ClassificationDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.ClassificationDefinition!
 Kaleido.Contracts.Registry.V1.ClassificationDefinition.ClassificationDefinition() -> void
@@ -88,28 +86,6 @@ Kaleido.Contracts.Registry.V1.FilterCapability.Equals(Kaleido.Contracts.Registry
 Kaleido.Contracts.Registry.V1.FilterCapability.FilterCapability() -> void
 Kaleido.Contracts.Registry.V1.FilterCapability.Operators.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kaleido.Contracts.Registry.V1.FilterCapability.Operators.init -> void
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.GrpcBindingDefinition!
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Equals(Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? other) -> bool
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.GrpcBindingDefinition() -> void
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Method.get -> string!
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Method.init -> void
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Service.get -> string!
-Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Service.init -> void
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.HttpBindingDefinition!
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Equals(Kaleido.Contracts.Registry.V1.HttpBindingDefinition? other) -> bool
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.HttpBindingDefinition() -> void
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Method.get -> string!
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Method.init -> void
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Path.get -> string!
-Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Path.init -> void
-Kaleido.Contracts.Registry.V1.HttpRouteDefinition
-Kaleido.Contracts.Registry.V1.HttpRouteDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.HttpRouteDefinition!
-Kaleido.Contracts.Registry.V1.HttpRouteDefinition.BasePath.get -> string!
-Kaleido.Contracts.Registry.V1.HttpRouteDefinition.BasePath.init -> void
-Kaleido.Contracts.Registry.V1.HttpRouteDefinition.Equals(Kaleido.Contracts.Registry.V1.HttpRouteDefinition? other) -> bool
-Kaleido.Contracts.Registry.V1.HttpRouteDefinition.HttpRouteDefinition() -> void
 Kaleido.Contracts.Registry.V1.LookupSourceDefinition
 Kaleido.Contracts.Registry.V1.LookupSourceDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.LookupSourceDefinition!
 Kaleido.Contracts.Registry.V1.LookupSourceDefinition.DisplayFields.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -282,8 +258,6 @@ Kaleido.Contracts.Registry.V1.RegistryDocument.Diagnostics.get -> Kaleido.Contra
 Kaleido.Contracts.Registry.V1.RegistryDocument.Diagnostics.init -> void
 Kaleido.Contracts.Registry.V1.RegistryDocument.Equals(Kaleido.Contracts.Registry.V1.RegistryDocument? other) -> bool
 Kaleido.Contracts.Registry.V1.RegistryDocument.RegistryDocument() -> void
-Kaleido.Contracts.Registry.V1.RegistryDocument.Routing.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.RouteDefinition!>!
-Kaleido.Contracts.Registry.V1.RegistryDocument.Routing.init -> void
 Kaleido.Contracts.Registry.V1.RegistryDocument.Services.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.ServiceDefinition!>!
 Kaleido.Contracts.Registry.V1.RegistryDocument.Services.init -> void
 Kaleido.Contracts.Registry.V1.RegistryDocument.Snapshot.get -> Kaleido.Contracts.Registry.V1.RegistrySnapshot!
@@ -350,8 +324,6 @@ Kaleido.Contracts.Registry.V1.RegistryRegistration.Processes.init -> void
 Kaleido.Contracts.Registry.V1.RegistryRegistration.Queryables.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.QueryableDefinition!>!
 Kaleido.Contracts.Registry.V1.RegistryRegistration.Queryables.init -> void
 Kaleido.Contracts.Registry.V1.RegistryRegistration.RegistryRegistration() -> void
-Kaleido.Contracts.Registry.V1.RegistryRegistration.Routing.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.RouteDefinition!>!
-Kaleido.Contracts.Registry.V1.RegistryRegistration.Routing.init -> void
 Kaleido.Contracts.Registry.V1.RegistryRegistration.Service.get -> Kaleido.Contracts.Registry.V1.ServiceReference!
 Kaleido.Contracts.Registry.V1.RegistryRegistration.Service.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceAvailability
@@ -362,8 +334,6 @@ Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.Equals(Kaleido.Contrac
 Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.IsCurrent.get -> bool
 Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.IsCurrent.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.RegistryServiceAvailability() -> void
-Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.Routing.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.RouteDefinition!>!
-Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.Routing.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.Service.get -> Kaleido.Contracts.Registry.V1.ServiceReference!
 Kaleido.Contracts.Registry.V1.RegistryServiceAvailability.Service.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus
@@ -378,8 +348,6 @@ Kaleido.Contracts.Registry.V1.RegistryServiceStatus.IsCurrent.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus.ReadyInstances.get -> int
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus.ReadyInstances.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus.RegistryServiceStatus() -> void
-Kaleido.Contracts.Registry.V1.RegistryServiceStatus.Routing.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.RouteDefinition!>!
-Kaleido.Contracts.Registry.V1.RegistryServiceStatus.Routing.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus.Service.get -> Kaleido.Contracts.Registry.V1.ServiceReference!
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus.Service.init -> void
 Kaleido.Contracts.Registry.V1.RegistryServiceStatus.UnknownInstances.get -> int
@@ -404,14 +372,6 @@ Kaleido.Contracts.Registry.V1.RegistryStatusDocument.Services.get -> System.Coll
 Kaleido.Contracts.Registry.V1.RegistryStatusDocument.Services.init -> void
 Kaleido.Contracts.Registry.V1.RegistryStatusDocument.Snapshot.get -> Kaleido.Contracts.Registry.V1.RegistrySnapshot!
 Kaleido.Contracts.Registry.V1.RegistryStatusDocument.Snapshot.init -> void
-Kaleido.Contracts.Registry.V1.RouteDefinition
-Kaleido.Contracts.Registry.V1.RouteDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.RouteDefinition!
-Kaleido.Contracts.Registry.V1.RouteDefinition.Equals(Kaleido.Contracts.Registry.V1.RouteDefinition? other) -> bool
-Kaleido.Contracts.Registry.V1.RouteDefinition.RouteDefinition() -> void
-Kaleido.Contracts.Registry.V1.RouteDefinition.Service.get -> Kaleido.Contracts.Registry.V1.ServiceReference!
-Kaleido.Contracts.Registry.V1.RouteDefinition.Service.init -> void
-Kaleido.Contracts.Registry.V1.RouteDefinition.Transports.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Contracts.Registry.V1.TransportRouteDefinition!>!
-Kaleido.Contracts.Registry.V1.RouteDefinition.Transports.init -> void
 Kaleido.Contracts.Registry.V1.SearchCapability
 Kaleido.Contracts.Registry.V1.SearchCapability.<Clone>$() -> Kaleido.Contracts.Registry.V1.SearchCapability!
 Kaleido.Contracts.Registry.V1.SearchCapability.Equals(Kaleido.Contracts.Registry.V1.SearchCapability? other) -> bool
@@ -501,14 +461,6 @@ Kaleido.Contracts.Registry.V1.StepDefinition.Result.get -> Kaleido.Contracts.Reg
 Kaleido.Contracts.Registry.V1.StepDefinition.Result.init -> void
 Kaleido.Contracts.Registry.V1.StepDefinition.StepDefinition() -> void
 Kaleido.Contracts.Registry.V1.StepPurposeNames
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.TransportRouteDefinition!
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.Equals(Kaleido.Contracts.Registry.V1.TransportRouteDefinition? other) -> bool
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.Http.get -> Kaleido.Contracts.Registry.V1.HttpRouteDefinition?
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.Http.init -> void
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.Transport.get -> string!
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.Transport.init -> void
-Kaleido.Contracts.Registry.V1.TransportRouteDefinition.TransportRouteDefinition() -> void
 Kaleido.Contracts.Registry.V1.ValueDefinition
 Kaleido.Contracts.Registry.V1.ValueDefinition.<Clone>$() -> Kaleido.Contracts.Registry.V1.ValueDefinition!
 Kaleido.Contracts.Registry.V1.ValueDefinition.Capabilities.get -> Kaleido.Contracts.Registry.V1.FieldCapabilities?
@@ -603,15 +555,6 @@ override Kaleido.Contracts.Registry.V1.FieldCapabilities.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.FilterCapability.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.FilterCapability.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.FilterCapability.ToString() -> string!
-override Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.Equals(object? obj) -> bool
-override Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.GetHashCode() -> int
-override Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.ToString() -> string!
-override Kaleido.Contracts.Registry.V1.HttpBindingDefinition.Equals(object? obj) -> bool
-override Kaleido.Contracts.Registry.V1.HttpBindingDefinition.GetHashCode() -> int
-override Kaleido.Contracts.Registry.V1.HttpBindingDefinition.ToString() -> string!
-override Kaleido.Contracts.Registry.V1.HttpRouteDefinition.Equals(object? obj) -> bool
-override Kaleido.Contracts.Registry.V1.HttpRouteDefinition.GetHashCode() -> int
-override Kaleido.Contracts.Registry.V1.HttpRouteDefinition.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.LookupSourceDefinition.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.LookupSourceDefinition.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.LookupSourceDefinition.ToString() -> string!
@@ -684,9 +627,6 @@ override Kaleido.Contracts.Registry.V1.RegistrySnapshot.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.RegistryStatusDocument.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.RegistryStatusDocument.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.RegistryStatusDocument.ToString() -> string!
-override Kaleido.Contracts.Registry.V1.RouteDefinition.Equals(object? obj) -> bool
-override Kaleido.Contracts.Registry.V1.RouteDefinition.GetHashCode() -> int
-override Kaleido.Contracts.Registry.V1.RouteDefinition.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.SearchCapability.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.SearchCapability.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.SearchCapability.ToString() -> string!
@@ -711,9 +651,6 @@ override Kaleido.Contracts.Registry.V1.StepBehaviorDefinition.ToString() -> stri
 override Kaleido.Contracts.Registry.V1.StepDefinition.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.StepDefinition.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.StepDefinition.ToString() -> string!
-override Kaleido.Contracts.Registry.V1.TransportRouteDefinition.Equals(object? obj) -> bool
-override Kaleido.Contracts.Registry.V1.TransportRouteDefinition.GetHashCode() -> int
-override Kaleido.Contracts.Registry.V1.TransportRouteDefinition.ToString() -> string!
 override Kaleido.Contracts.Registry.V1.ValueDefinition.Equals(object? obj) -> bool
 override Kaleido.Contracts.Registry.V1.ValueDefinition.GetHashCode() -> int
 override Kaleido.Contracts.Registry.V1.ValueDefinition.ToString() -> string!
@@ -739,12 +676,6 @@ static Kaleido.Contracts.Registry.V1.FieldCapabilities.operator !=(Kaleido.Contr
 static Kaleido.Contracts.Registry.V1.FieldCapabilities.operator ==(Kaleido.Contracts.Registry.V1.FieldCapabilities? left, Kaleido.Contracts.Registry.V1.FieldCapabilities? right) -> bool
 static Kaleido.Contracts.Registry.V1.FilterCapability.operator !=(Kaleido.Contracts.Registry.V1.FilterCapability? left, Kaleido.Contracts.Registry.V1.FilterCapability? right) -> bool
 static Kaleido.Contracts.Registry.V1.FilterCapability.operator ==(Kaleido.Contracts.Registry.V1.FilterCapability? left, Kaleido.Contracts.Registry.V1.FilterCapability? right) -> bool
-static Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.operator !=(Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? left, Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.GrpcBindingDefinition.operator ==(Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? left, Kaleido.Contracts.Registry.V1.GrpcBindingDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.HttpBindingDefinition.operator !=(Kaleido.Contracts.Registry.V1.HttpBindingDefinition? left, Kaleido.Contracts.Registry.V1.HttpBindingDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.HttpBindingDefinition.operator ==(Kaleido.Contracts.Registry.V1.HttpBindingDefinition? left, Kaleido.Contracts.Registry.V1.HttpBindingDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.HttpRouteDefinition.operator !=(Kaleido.Contracts.Registry.V1.HttpRouteDefinition? left, Kaleido.Contracts.Registry.V1.HttpRouteDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.HttpRouteDefinition.operator ==(Kaleido.Contracts.Registry.V1.HttpRouteDefinition? left, Kaleido.Contracts.Registry.V1.HttpRouteDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.LookupSourceDefinition.operator !=(Kaleido.Contracts.Registry.V1.LookupSourceDefinition? left, Kaleido.Contracts.Registry.V1.LookupSourceDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.LookupSourceDefinition.operator ==(Kaleido.Contracts.Registry.V1.LookupSourceDefinition? left, Kaleido.Contracts.Registry.V1.LookupSourceDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.MissingServiceDefinition.operator !=(Kaleido.Contracts.Registry.V1.MissingServiceDefinition? left, Kaleido.Contracts.Registry.V1.MissingServiceDefinition? right) -> bool
@@ -793,8 +724,6 @@ static Kaleido.Contracts.Registry.V1.RegistrySnapshot.operator !=(Kaleido.Contra
 static Kaleido.Contracts.Registry.V1.RegistrySnapshot.operator ==(Kaleido.Contracts.Registry.V1.RegistrySnapshot? left, Kaleido.Contracts.Registry.V1.RegistrySnapshot? right) -> bool
 static Kaleido.Contracts.Registry.V1.RegistryStatusDocument.operator !=(Kaleido.Contracts.Registry.V1.RegistryStatusDocument? left, Kaleido.Contracts.Registry.V1.RegistryStatusDocument? right) -> bool
 static Kaleido.Contracts.Registry.V1.RegistryStatusDocument.operator ==(Kaleido.Contracts.Registry.V1.RegistryStatusDocument? left, Kaleido.Contracts.Registry.V1.RegistryStatusDocument? right) -> bool
-static Kaleido.Contracts.Registry.V1.RouteDefinition.operator !=(Kaleido.Contracts.Registry.V1.RouteDefinition? left, Kaleido.Contracts.Registry.V1.RouteDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.RouteDefinition.operator ==(Kaleido.Contracts.Registry.V1.RouteDefinition? left, Kaleido.Contracts.Registry.V1.RouteDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.SearchCapability.operator !=(Kaleido.Contracts.Registry.V1.SearchCapability? left, Kaleido.Contracts.Registry.V1.SearchCapability? right) -> bool
 static Kaleido.Contracts.Registry.V1.SearchCapability.operator ==(Kaleido.Contracts.Registry.V1.SearchCapability? left, Kaleido.Contracts.Registry.V1.SearchCapability? right) -> bool
 static Kaleido.Contracts.Registry.V1.ServiceDefinition.operator !=(Kaleido.Contracts.Registry.V1.ServiceDefinition? left, Kaleido.Contracts.Registry.V1.ServiceDefinition? right) -> bool
@@ -811,8 +740,6 @@ static Kaleido.Contracts.Registry.V1.StepBehaviorDefinition.operator !=(Kaleido.
 static Kaleido.Contracts.Registry.V1.StepBehaviorDefinition.operator ==(Kaleido.Contracts.Registry.V1.StepBehaviorDefinition? left, Kaleido.Contracts.Registry.V1.StepBehaviorDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.StepDefinition.operator !=(Kaleido.Contracts.Registry.V1.StepDefinition? left, Kaleido.Contracts.Registry.V1.StepDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.StepDefinition.operator ==(Kaleido.Contracts.Registry.V1.StepDefinition? left, Kaleido.Contracts.Registry.V1.StepDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.TransportRouteDefinition.operator !=(Kaleido.Contracts.Registry.V1.TransportRouteDefinition? left, Kaleido.Contracts.Registry.V1.TransportRouteDefinition? right) -> bool
-static Kaleido.Contracts.Registry.V1.TransportRouteDefinition.operator ==(Kaleido.Contracts.Registry.V1.TransportRouteDefinition? left, Kaleido.Contracts.Registry.V1.TransportRouteDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.ValueDefinition.operator !=(Kaleido.Contracts.Registry.V1.ValueDefinition? left, Kaleido.Contracts.Registry.V1.ValueDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.ValueDefinition.operator ==(Kaleido.Contracts.Registry.V1.ValueDefinition? left, Kaleido.Contracts.Registry.V1.ValueDefinition? right) -> bool
 static Kaleido.Contracts.Registry.V1.ValueSchema.operator !=(Kaleido.Contracts.Registry.V1.ValueSchema? left, Kaleido.Contracts.Registry.V1.ValueSchema? right) -> bool

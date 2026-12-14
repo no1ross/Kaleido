@@ -1,0 +1,15 @@
+#nullable enable
+Kaleido.Transport.AspNet.KaleidoHttpServerOptions
+Kaleido.Transport.AspNet.KaleidoHttpServerOptions.<Clone>$() -> Kaleido.Transport.AspNet.KaleidoHttpServerOptions!
+Kaleido.Transport.AspNet.KaleidoHttpServerOptions.Equals(Kaleido.Transport.AspNet.KaleidoHttpServerOptions? other) -> bool
+Kaleido.Transport.AspNet.KaleidoHttpServerOptions.KaleidoHttpServerOptions() -> void
+Kaleido.Transport.AspNet.KaleidoHttpServerOptions.TrustCorrelationIdentity.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, bool>?
+Kaleido.Transport.AspNet.KaleidoHttpServerOptions.TrustCorrelationIdentity.init -> void
+Kaleido.Transport.AspNet.KaleidoHttpServerServiceCollectionExtensions
+const Kaleido.Transport.AspNet.KaleidoHttpServerOptions.SectionName = "Kaleido:Http" -> string!
+override Kaleido.Transport.AspNet.KaleidoHttpServerOptions.Equals(object? obj) -> bool
+override Kaleido.Transport.AspNet.KaleidoHttpServerOptions.GetHashCode() -> int
+override Kaleido.Transport.AspNet.KaleidoHttpServerOptions.ToString() -> string!
+static Kaleido.Transport.AspNet.KaleidoHttpServerOptions.operator !=(Kaleido.Transport.AspNet.KaleidoHttpServerOptions? left, Kaleido.Transport.AspNet.KaleidoHttpServerOptions? right) -> bool
+static Kaleido.Transport.AspNet.KaleidoHttpServerOptions.operator ==(Kaleido.Transport.AspNet.KaleidoHttpServerOptions? left, Kaleido.Transport.AspNet.KaleidoHttpServerOptions? right) -> bool
+static Kaleido.Transport.AspNet.KaleidoHttpServerServiceCollectionExtensions.AddHttp(this Kaleido.IKaleidoBuilder! builder, Kaleido.Transport.AspNet.KaleidoHttpServerOptions? options = null) -> Kaleido.IKaleidoBuilder!

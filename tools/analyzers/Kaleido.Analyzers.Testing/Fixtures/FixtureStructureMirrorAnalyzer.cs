@@ -11,7 +11,7 @@ namespace Kaleido.Analyzers.Testing.Fixtures;
 /// KAL1003 — the fixture's file location mirrors the SUT's location:
 /// src/{...}/{Project}/{path}/Sut.cs — tests/{...}/{TestProject}/{path}/SutTests.cs.
 /// A project's folder is named after its assembly, with or without the assembly's first segment
-/// (src/Http/Http.Server for Kaleido.Http.Server, tests/Http/Http.Server.UnitTests for its tests), and may
+/// (src/Transports/Transport.AspNet for Kaleido.Transport.AspNet, tests/Transports/Transport.AspNet.UnitTests for its tests), and may
 /// sit in a family folder (#581).
 /// Scoped to unit-test assemblies (*.UnitTests, FixtureConventions.IsUnitTestAssembly). A SUT in a referenced
 /// assembly (every src/ project, for a unit-test project) has no syntax in the

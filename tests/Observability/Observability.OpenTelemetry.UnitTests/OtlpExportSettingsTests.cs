@@ -6,6 +6,7 @@ using OpenTelemetry.Resources;
 
 namespace Kaleido.Observability.OpenTelemetry.UnitTests;
 
+[Collection(TelemetryProbe.Collection)]
 public sealed class OtlpExportSettingsTests : SutFixture
 {
     private static readonly Uri Collector = new("http://collector.test:4318");
@@ -23,12 +24,12 @@ public sealed class OtlpExportSettingsTests : SutFixture
     }
 
     [Fact]
-    public void ApplyTo_WithAGrpcEndpoint_UsesItAsIs()
+    public void Validate_RejectsGrpcEvenWhenAnHttpEndpointIsConfigured()
     {
-        var exporter = Applied(new KaleidoOpenTelemetryOptions { Endpoint = Collector, Protocol = "grpc" }, OtlpSignal.Traces);
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+            new KaleidoOpenTelemetryOptions { Endpoint = Collector, Protocol = "grpc" }.Validate());
 
-        Assert.Equal(OtlpExportProtocol.Grpc, exporter.Protocol);
-        Assert.Equal(Collector, exporter.Endpoint);
+        Assert.Equal(OpenTelemetryErrorCodes.InvalidOptions, error.Code);
     }
 
     [Theory]
@@ -48,7 +49,7 @@ public sealed class OtlpExportSettingsTests : SutFixture
     [InlineData("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")]
     public void ApplyTo_LeavesTheEndpoint_WhenAStandardKeySetsIt(string key)
     {
-        var untouched = new OtlpExporterOptions().Endpoint;
+        var untouched = new OtlpExporterOptions { Protocol = OtlpExportProtocol.HttpProtobuf }.Endpoint;
 
         var exporter = Applied(
             new KaleidoOpenTelemetryOptions { Endpoint = Collector },
@@ -59,16 +60,16 @@ public sealed class OtlpExportSettingsTests : SutFixture
     }
 
     [Fact]
-    public void ApplyTo_LeavesTheProtocolAndHeaders_WhenStandardKeysSetThem()
+    public void ApplyTo_UsesHttpProtobufAndLeavesHeaders_WhenStandardKeysSetThem()
     {
         var defaults = new OtlpExporterOptions();
 
         var exporter = Applied(
             new KaleidoOpenTelemetryOptions { Protocol = "http/protobuf", Headers = "api-key=configured" },
             OtlpSignal.Metrics,
-            Configuration(("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc"), ("OTEL_EXPORTER_OTLP_HEADERS", "api-key=environment")));
+            Configuration(("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf"), ("OTEL_EXPORTER_OTLP_HEADERS", "api-key=environment")));
 
-        Assert.Equal(defaults.Protocol, exporter.Protocol);
+        Assert.Equal(OtlpExportProtocol.HttpProtobuf, exporter.Protocol);
         Assert.Equal(defaults.Headers, exporter.Headers);
     }
 
@@ -81,19 +82,20 @@ public sealed class OtlpExportSettingsTests : SutFixture
     }
 
     [Fact]
-    public void ApplyTo_WithNothingConfigured_ChangesNothing()
+    public void ApplyTo_WithNothingConfigured_UsesTheHttpCollectorAndSignalPath()
     {
         var defaults = new OtlpExporterOptions();
 
         var exporter = Applied(new KaleidoOpenTelemetryOptions(), OtlpSignal.Traces);
 
-        Assert.Equal(defaults.Endpoint, exporter.Endpoint);
-        Assert.Equal(defaults.Protocol, exporter.Protocol);
+        Assert.Equal(new Uri("http://localhost:4318/v1/traces"), exporter.Endpoint);
+        Assert.Equal(OtlpExportProtocol.HttpProtobuf, exporter.Protocol);
         Assert.Equal(defaults.Headers, exporter.Headers);
     }
 
     [Theory]
     [InlineData("Protocol", "http/json")]
+    [InlineData("Protocol", "grpc")]
     [InlineData("Headers", "no-equals-sign")]
     [InlineData("ResourceAttributes", "=value-without-key")]
     public void Validate_RejectsSettingsTheExporterCannotUse(string setting, string value)
@@ -105,7 +107,7 @@ public sealed class OtlpExportSettingsTests : SutFixture
             _ => new KaleidoOpenTelemetryOptions { ResourceAttributes = value },
         };
 
-        var exception = Assert.Throws<KaleidoConfigurationException>(options.Validate);
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => options.Validate());
 
         Assert.Equal(OpenTelemetryErrorCodes.InvalidOptions, exception.Code);
         Assert.Contains(setting, exception.Message, StringComparison.Ordinal);
@@ -122,6 +124,37 @@ public sealed class OtlpExportSettingsTests : SutFixture
         };
 
         options.Validate();
+    }
+
+    [Theory]
+    [InlineData("OTEL_EXPORTER_OTLP_PROTOCOL")]
+    [InlineData("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")]
+    [InlineData("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")]
+    [InlineData("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")]
+    public void ApplyTo_RejectsGrpcFromAnyStandardProtocolOverride(string key)
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+            Applied(new KaleidoOpenTelemetryOptions(), OtlpSignal.Traces, Configuration((key, "gRpC"))));
+
+        Assert.Equal(OpenTelemetryErrorCodes.InvalidOptions, error.Code);
+    }
+
+    [Fact]
+    public void Validate_RejectsGrpcEnvironmentEvenWhenConfigurationSelectsHttp()
+    {
+        const string key = "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL";
+        var previous = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key, "grpc");
+            var error = Assert.Throws<KaleidoConfigurationException>(() =>
+                new KaleidoOpenTelemetryOptions().Validate(Configuration((key, "http/protobuf"))));
+            Assert.Equal(OpenTelemetryErrorCodes.InvalidOptions, error.Code);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, previous);
+        }
     }
 
     [Fact]

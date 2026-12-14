@@ -1,8 +1,8 @@
-using Kaleido.Http.Client.Calls;
-using Kaleido.Http.Client.Registration;
-using Kaleido.Process.Http.Client;
-using Kaleido.Queryable.Http.Client;
-using Kaleido.Registry.Http.Client;
+using Kaleido.Transport.Client.Calls;
+using Kaleido.Transport.Client.Registration;
+using Kaleido.Process.Client;
+using Kaleido.Queryable.Client;
+using Kaleido.Registry.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

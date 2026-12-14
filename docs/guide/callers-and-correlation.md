@@ -53,7 +53,7 @@ handlers' and sources' job: [Queries - Who may query, and which rows](queries.md
 When a service calls another Kaleido service (a handler or delegated source using a Kaleido client,
 the MCP adapter calling for a user), a call made **for a caller** and the service's **own** calls
 (direct local `/registry` reads with a trusted app-only credential, or central refresh/heartbeat and health probes when opted in) carry different tokens (#574,
-[client README](../../src/Transports/Http/Kaleido.Http.Client/README.md)). A call made for a caller is set by
+[client README](../../src/Transports/Kaleido.Transport.Client/README.md)). A call made for a caller is set by
 `Kaleido:OnBehalfOfCalls`, a setting, not a token:
 
 | `Kaleido:OnBehalfOfCalls` | A call made for a caller carries | The service's own calls carry |
@@ -87,7 +87,7 @@ public sealed class TokenExchangeHandler(ITokenExchange exchange) : DelegatingHa
 }
 ```
 
-This snippet opts into central Registry over one configured gateway BaseUrl. For direct mode, instead configure `Kaleido:Targets` with each service/version/BaseUrl origin and use `AddHttpClients()` without `AddRegistryHttpParticipation()` ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
+This snippet opts into central Registry over one configured gateway BaseUrl. For direct mode, instead configure `Kaleido:Targets` with each service/version/BaseUrl origin and use `AddClients()` without `AddRegistryHttpParticipation()` ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
 
 <!-- snippet: callers-credentials-registration -->
 ```csharp

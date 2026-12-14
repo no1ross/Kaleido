@@ -40,7 +40,7 @@ public static class KaleidoObservabilityOpenTelemetryExtensions
     /// </param>
     /// <param name="configureTracing">
     /// Optional hook for additional <see cref="TracerProviderBuilder"/> instrumentation
-    /// (e.g. EntityFrameworkCore, SQL Client, gRPC) - invoked after the built-in
+    /// (e.g. EntityFrameworkCore or SQL Client) - invoked after the built-in
     /// instrumentations, before the OTLP exporter. Not called when traces are off.
     /// </param>
     /// <param name="configureMetrics">
@@ -71,7 +71,7 @@ public static class KaleidoObservabilityOpenTelemetryExtensions
             return builder;
         }
 
-        options.Validate();
+        options.Validate(builder.Configuration);
 
         var configuration = builder.Configuration;
         var service = builder.ServiceOptions;

@@ -34,7 +34,7 @@ public sealed class KaleidoMcpServiceCollectionExtensionsTests
     private static ServiceCollection HostServices()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Kaleido.Http.Server.KaleidoHttpServerOptions());
+        services.AddSingleton(new Kaleido.Transport.AspNet.KaleidoHttpServerOptions());
         // The participant holds the full registry; the Registry client fetches the caller's visible view.
         services.AddSingleton(Mock.Of<IKaleidoRegistrySource>());
         services.AddScoped(_ => Mock.Of<IKaleidoRegistryClient>());

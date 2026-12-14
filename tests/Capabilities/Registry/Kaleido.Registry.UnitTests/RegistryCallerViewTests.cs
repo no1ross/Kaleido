@@ -14,7 +14,6 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
         Contract = new RegistryContractDescriptor { Name = "kaleido-registry", Version = "1.0" },
         Snapshot = new RegistrySnapshot { GeneratedAt = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero), Revision = "full" },
         Services = services,
-        Routing = [.. services.Select(service => new RouteDefinition { Service = service.Id })],
         Diagnostics = new RegistryDiagnostics(),
     };
 
@@ -72,7 +71,7 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
             Inputs = [Lookup("member")],
         };
         var full = Document(Service("clinic", [new ProcessDefinition { Id = "clinic", Steps = [step] }]),
-            Service("member", queryables: [new QueryableDefinition { Id = "members", Bindings = [new BindingDefinition { Transport = "http", Operation = "query" }] }]));
+            Service("member", queryables: [new QueryableDefinition { Id = "members", Bindings = [new BindingDefinition { Operation = "query", Method = "POST", Path = "/queryable/members/query" }] }]));
         var result = await CreateSut().ForCallerAsync(full, Caller("alice"), evaluator.Object, local, TestContext.Current.CancellationToken);
         var input = Assert.Single(Assert.Single(Assert.Single(result.Services[0].Processes).Steps).Inputs);
         Assert.Equal(redacted, input.ValueSource is null);
@@ -101,7 +100,7 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
         var member = Service("member", queryables: [new QueryableDefinition
         {
             Id = "MemberSource",
-            Bindings = [new BindingDefinition { Transport = "grpc", Operation = "query" }],
+            Bindings = [new BindingDefinition { Operation = "query", Method = "POST", Path = "/queryable/members/query" }],
         }]);
         var full = Document(Service("clinic", [new ProcessDefinition { Id = "clinic", Steps = [step] }]),
             member, member with { Id = member.Id with { Version = "2" } });
@@ -125,7 +124,7 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
         var queryable = new QueryableDefinition
         {
             Id = "members",
-            Bindings = [new BindingDefinition { Transport = "grpc", Operation = "query" }],
+            Bindings = [new BindingDefinition { Operation = "query", Method = "POST", Path = "/queryable/members/query" }],
             Views = [new QueryableViewDefinition { Id = "public", Access = publicAccess, Result = result },
                 new QueryableViewDefinition { Id = "private", Result = result }],
         };
@@ -221,7 +220,6 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
         var again = await sut.ForCallerAsync(full, Caller("alice"), evaluator.Object, false, TestContext.Current.CancellationToken);
         var bob = await sut.ForCallerAsync(full, Caller("bob"), evaluator.Object, false, TestContext.Current.CancellationToken);
         Assert.Empty(alice.Services);
-        Assert.Empty(alice.Routing);
         Assert.Equal(alice.Snapshot.Revision, again.Snapshot.Revision);
         Assert.NotEqual(alice.Snapshot.Revision, bob.Snapshot.Revision);
         evaluator.Verify(x => x.CanAccessAsync(It.IsAny<AuthorizationMetadata?>(), It.IsAny<ClaimsPrincipal>(),

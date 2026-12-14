@@ -68,7 +68,7 @@ public sealed class KaleidoServiceOptionsTests : SutFixture<KaleidoServiceOption
         Assert.Equal(ConfigurationErrorCodes.InvalidServiceName, exception.Code);
     }
 
-    // The same rule, shared with Kaleido.Http.Client for route prefixes (#434).
+    // The same rule is shared with Transport.Client's direct-target validation (#434).
     [Theory]
     [MemberData(nameof(ServiceNameCases.Valid), MemberType = typeof(ServiceNameCases))]
     public void IsValidServiceName_ValidName_IsTrue(string serviceName)

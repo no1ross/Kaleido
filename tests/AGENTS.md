@@ -10,32 +10,25 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Eventing.FunctionalTests` | Real hosts composing event redaction, outbox and relay with capabilities |
 | `Kaleido.Process.UnitTests` | `src/Capabilities/Process/Kaleido.Process` steps, runtime and state stores |
 | `Kaleido.Process.Server.UnitTests` | `src/Capabilities/Process/Kaleido.Process.Server` neutral idempotency admission/replay |
-| `Kaleido.Process.Http.UnitTests` | `src/Capabilities/Process/Kaleido.Process.Http` wire inputs, routes and bindings |
-| `Kaleido.Process.Http.Client.UnitTests` / `.FunctionalTests` | Process published routes, keyed retries and named-client calls |
+| `Kaleido.Process.Client.UnitTests` / `.FunctionalTests` | Neutral Process client contracts, verified published HTTP routes, keyed retries and real named-client calls |
+| `Kaleido.Process.Hosting.UnitTests` / `.FunctionalTests` | Process ASP.NET endpoint mapping, replay, authorization and local execute/state flows |
 | `Kaleido.Queryable.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable` runtime and declarations |
 | `Kaleido.Queryable.FunctionalTests` | Real EF Core SQLite query translation and provider-native executor |
-| `Kaleido.Queryable.Client.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable.Client` neutral outbound client contracts |
-| `Kaleido.Queryable.Http.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable.Http` request wire conversion and versioned query routes |
-| `Kaleido.Queryable.Http.Client.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable.Http.Client` published routes and request conversion |
-| `Kaleido.Queryable.Http.Client.FunctionalTests` | Startup Registry hydration and real Queryable TestServer calls |
-| `Kaleido.Queryable.Http.Server.UnitTests` | `src/Capabilities/Queryable/Kaleido.Queryable.Http.Server` request conversion and endpoint mapping |
-| `Kaleido.Queryable.Http.Server.FunctionalTests` | Local Queryable source/view requests through ASP.NET TestServer, without central Registry |
+| `Kaleido.Queryable.Client.UnitTests` / `.FunctionalTests` | Neutral outbound Queryable contracts, published HTTP paths, startup Registry hydration and TestServer calls |
+| `Kaleido.Queryable.Hosting.UnitTests` / `.FunctionalTests` | Inbound JSON conversion and local Queryable ASP.NET source/view endpoints without central Registry |
 | `Kaleido.Server.UnitTests` | `src/Transports/Kaleido.Server` neutral authorization options and registration |
-| `Kaleido.Http.UnitTests` | `src/Transports/Http/Kaleido.Http` shared JSON/header/error wire and route prefix |
-| `Kaleido.Http.Server.UnitTests` | `src/Transports/Http/Kaleido.Http.Server` generic ASP.NET infrastructure |
-| `Kaleido.Http.Client.UnitTests` | `src/Transports/Http/Kaleido.Http.Client` shared outbound pipeline and credential guard |
+| `Kaleido.Transport.Contracts.UnitTests` | Data-only Process/Queryable/Registry JSON request, header, error and fixed-route contracts |
+| `Kaleido.Transport.AspNet.UnitTests` | Generic ASP.NET filters, authorization, JSON and correlation |
+| `Kaleido.Transport.Client.UnitTests` | Shared outbound pipeline, direct targets, credentials and safe-read resilience |
 | `Kaleido.Hosting.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting` neutral registration and provider-presence checks |
-| `Kaleido.Clients.Http.UnitTests` | `src/Composed/Libraries/Kaleido.Clients.Http` explicit HTTP client bundle registration |
-| `Kaleido.Hosting.Http.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting.Http` explicit fluent mapping and host conventions |
-| `Kaleido.Hosting.Http.FunctionalTests` | HTTP roles, caller hops, ZeroTrust, async scopes and guide flows |
+| `Kaleido.Clients.UnitTests` | `src/Composed/Libraries/Kaleido.Clients` explicit HTTP client bundle registration |
+| `Kaleido.Hosting.AspNet.UnitTests` | `src/Composed/Hosts/Kaleido.Hosting.AspNet` explicit fluent mapping and host conventions |
+| `Kaleido.Hosting.AspNet.FunctionalTests` | HTTP roles, caller hops, ZeroTrust, async scopes and guide flows |
 | `Kaleido.Hosting.FunctionalTests` | Non-web Process/Queryable jobs without Registry; explicit provider choice |
 | `Kaleido.Registry.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry` local V1 composer, authoring projection, semantic validator and DI startup |
 | `Kaleido.Registry.Server.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Server` authority, store, leases, status and cache |
-| `Kaleido.Registry.Client.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Client` neutral publication and hydration |
-| `Kaleido.Registry.Http.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Http` fixed URL contract |
-| `Kaleido.Registry.Http.Server.UnitTests` / `.FunctionalTests` | Local V1 `/registry` listener and direct peer TestServer |
-| `Kaleido.Registry.Control.Http.Server.UnitTests` / `.FunctionalTests` | V1 authority listener, publication safety, caller filtering and store-backed HTTP reads |
-| `Kaleido.Registry.Http.Client.UnitTests` / `.FunctionalTests` | Fixed-endpoint HTTP calls, ETags and service JWTs |
+| `Kaleido.Registry.Client.UnitTests` / `.FunctionalTests` | `src/Capabilities/Registry/Kaleido.Registry.Client` participation, hydration and fixed-endpoint HTTP calls |
+| `Kaleido.Registry.Hosting.UnitTests` / `.FunctionalTests` | Local V1 `/registry` listener and direct peer TestServer; V1 authority listener, publication safety, caller filtering and store-backed HTTP reads |
 | `Kaleido.Registry.IntegrationTests` | Composed Queryable publisher, hydrated outbound client, authority and inbound JWT caller exchange |
 | `Kaleido.Mcp.UnitTests` | `src/Mcp/Mcp` catalogs, schemas, tool invoker and naming |
 | `Kaleido.Mcp.FunctionalTests` | MCP over a real host and SDK client, including the guide reader recipe |
@@ -141,7 +134,7 @@ per class of behavior), and internals such as relay timing, cache TTLs, the head
 names, option validation, tool-name truncation and catalog-cache eviction.
 
 Models for one scenario family live in their own namespace and are registered with a `TypeFilter` on
-that namespace (e.g. `Kaleido.Process.Http.Server.FunctionalTests.MultiStep`, `IntegrationTests/EfCore`), so they cannot change what the
+that namespace (e.g. `Kaleido.Process.Hosting.FunctionalTests.MultiStep`, `IntegrationTests/EfCore`), so they cannot change what the
 shared fixtures publish.
 
 ### Real authentication: the shared test identity (#574)
@@ -161,7 +154,7 @@ Some tests (e.g. correlation-header tests) need a fresh `ServiceCollection` with
 
 `AddHttpMessageHandler<T>()` and `ConfigurePrimaryHttpMessageHandler()` on an `IHttpClientBuilder`
 work correctly in production but have been found to silently produce pipelines that skip registered
-delegating handlers when the named client is registered twice (once by `AddHttpClients()` and once
+delegating handlers when the named client is registered twice (once by `AddClients()` and once
 explicitly in test setup).
 
 **Do not** try to inject a capture/spy handler through the `IHttpClientBuilder` callback in tests.
@@ -202,5 +195,5 @@ is compatible with both root-scope and per-scope resolution:
 
 ```csharp
 services.AddSingleton<IKaleidoCorrelationContextAccessor>(_ => myAccessor);
-services.AddKaleido(config, new() { /* ... */ }).AddHttpClients();
+services.AddKaleido(config, new() { /* ... */ }).AddClients();
 ```

@@ -181,7 +181,7 @@ builder.Services
         ServiceVersion = "1",
         Assemblies = [typeof(Program).Assembly],
     })
-    .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // Local evaluation only; installs the outbox writer and HTTP adapters.
+    .AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // Local evaluation only; installs the outbox writer and HTTP adapters.
     .AddInMemoryProviders(); // Local evaluation only: state, outbox and replay are lost on restart.
 
 var app = builder.Build();
@@ -191,9 +191,9 @@ app.MapKaleido();
 app.Run();
 ```
 
-`AddKaleido()` installs only the shared baseline. `AddHttpHosting()` discovers Process/Queryable capabilities and registers Eventing, HTTP adapters and this service's caller-filtered local `GET /registry` in one call; `MapKaleido()` maps those routes after the host is built. The local Registry stays available whether or not the service later opts into central participation. `AddHttpClients()` defaults to direct known targets without central Registry participation; a purpose-built backend configures each target's `(ServiceName, ServiceVersion, BaseUrl origin)`, reads its local Registry with service credentials and invokes its published relative paths as the actual caller. `AddRegistryHttpParticipation()` is a **real, optional central client** still in the OSS packages: it uses the configured gateway `Kaleido:BaseUrl` and credentials to register/read centrally only when explicitly added. Neither local hosting nor outbound clients implicitly start a central authority. `ServiceVersion` is required for service identity and Process pinning.
+`AddKaleido()` installs only the shared baseline. `AddHosting()` discovers Process/Queryable capabilities and registers Eventing, HTTP adapters and this service's caller-filtered local `GET /registry` in one call; `MapKaleido()` maps those routes after the host is built. The local Registry stays available whether or not the service later opts into central participation. `AddClients()` defaults to direct known targets without central Registry participation; a purpose-built backend configures each target's `(ServiceName, ServiceVersion, BaseUrl origin)`, reads its local Registry with service credentials and invokes its published relative paths as the actual caller. `AddRegistryHttpParticipation()` is a **real, optional central client** still in the OSS packages: it uses the configured gateway `Kaleido:BaseUrl` and credentials to register/read centrally only when explicitly added. Neither local hosting nor outbound clients implicitly start a central authority. `ServiceVersion` is required for service identity and Process pinning.
 
-`AddGrpcHosting()` and `MapKaleidoGrpc()` install real service-local Process, Queryable and Registry protobuf RPCs without adding an HTTP adapter or selecting a store. A dual service calls `AddHttpHosting()` followed by `AddGrpcHosting()` and maps both on one ASP.NET host, sharing Registry V1 definitions, authorization and Process state. The host supplies an app-only local Registry reader policy and configures HTTP/2 or TLS/ALPN. `AddGrpcClients(appReaderChannelFactory, callerChannelFactory)` uses configured direct targets with separate service and caller credential paths; after explicit `AddRegistryGrpcParticipation()`, use the single caller-channel overload for central hydration. These clients use only the selected gRPC transport, with bounded same-protocol retries and no HTTP fallback. The three capability-owned `.proto` files ship in their respective gRPC packages for non-.NET clients; see [deployment](docs/guide/deployment.md).
+A dedicated authority host calls `AddCentralRegistry(registryOptions)` and explicitly chooses its Registry store, then calls `MapKaleido()`; it does not install the Process or Queryable runtimes. Console and relay hosts use neutral `AddCapabilities()` without ASP.NET. Kaleido ships one HTTP client and hosting path; Registry V1 publishes only HTTP operation/method/path bindings, never a destination origin. See [ADR 0062](docs/decisions/0062-http-only-registry-and-aspnet-composition.md).
 
 `Assemblies` is required even for client-only hosts. A missing or empty list fails at `AddKaleido()` with `missing_assembly`; there is no implicit calling-assembly scan.
 
@@ -251,7 +251,7 @@ service. Supply `TokenExchangeHandler` using the host's identity provider
 #574); a caller without an authenticated identity receives no tools. Configure the gateway's
 per-version destinations in the same deployment as each service.
 
-See the [shared HTTP client pipeline](src/Transports/Http/Kaleido.Http.Client/README.md), [Registry HTTP participant](src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md) and [MCP adapter](src/Mcp/Mcp/README.md) guides for configuration details, and the [consumer guide](docs/guide/README.md) for a complete service built step by step.
+See the [shared HTTP client pipeline](src/Transports/Kaleido.Transport.Client/README.md), [Registry HTTP participant](src/Capabilities/Registry/Kaleido.Registry.Client/README.md) and [MCP adapter](src/Mcp/Mcp/README.md) guides for configuration details, and the [consumer guide](docs/guide/README.md) for a complete service built step by step.
 
 ### Choose process storage
 
@@ -292,25 +292,20 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | [`Kaleido`](src/Core/Kaleido) | Foundation: identity, metadata, correlation and builder |
 | [`Kaleido.Contracts`](src/Core/Kaleido.Contracts) | Dependency-free public Registry V1 data definitions shared by local and central publishers |
 | [`Kaleido.Eventing`](src/Events/Kaleido.Eventing) | Generic event writer, redaction, outbox store and relay |
-| [`Kaleido.Process`](src/Capabilities/Process/Kaleido.Process) / [`Kaleido.Process.Http`](src/Capabilities/Process/Kaleido.Process.Http) | Local Process runtime/Registry projection; service-local HTTP wire/bindings |
-| [`Kaleido.Process.Grpc`](src/Capabilities/Process/Kaleido.Process.Grpc) / [`Server`](src/Capabilities/Process/Kaleido.Process.Grpc.Server) / [`Client`](src/Capabilities/Process/Kaleido.Process.Grpc.Client) | Capability-owned typed protobuf, gRPC execute/state RPCs, pinned outbound calls and distinct idempotency replay |
+| [`Kaleido.Process`](src/Capabilities/Process/Kaleido.Process) | Neutral Process runtime and Registry projection |
+| [`Kaleido.Process.Hosting`](src/Capabilities/Process/Kaleido.Process.Hosting) / [`Kaleido.Process.Client`](src/Capabilities/Process/Kaleido.Process.Client) | ASP.NET Process endpoints; outbound contracts and HTTP client |
 | [`Kaleido.Queryable`](src/Capabilities/Queryable/Kaleido.Queryable) | Query source/view registration and execution |
-| [`Kaleido.Queryable.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Client) | Neutral outbound source/view client and service-version factory contracts |
-| [`Kaleido.Queryable.Http`](src/Capabilities/Queryable/Kaleido.Queryable.Http) | HTTP query request bodies, CLR-to-wire conversion and service-local query routes |
-| [`Kaleido.Queryable.Http.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Http.Client) | Outbound source/view queries using published Registry HTTP bindings |
-| [`Kaleido.Queryable.Http.Server`](src/Capabilities/Queryable/Kaleido.Queryable.Http.Server) | ASP.NET source/view query endpoints over the local Queryable catalog |
-| [`Kaleido.Queryable.Grpc`](src/Capabilities/Queryable/Kaleido.Queryable.Grpc) / [`Server`](src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server) / [`Client`](src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client) | Capability-owned protobuf and source/view RPCs over the neutral Queryable runtime |
+| [`Kaleido.Queryable.Client`](src/Capabilities/Queryable/Kaleido.Queryable.Client) | Outbound source/view contracts and HTTP clients using published Registry bindings |
+| [`Kaleido.Queryable.Hosting`](src/Capabilities/Queryable/Kaleido.Queryable.Hosting) | ASP.NET source/view query endpoints over the local Queryable catalog |
 | [`Kaleido.Server`](src/Transports/Kaleido.Server) | Transport-neutral authorization mode and service defaults |
-| [`Kaleido.Http`](src/Transports/Http/Kaleido.Http) | Shared HTTP JSON, headers and errors; optional external router-prefix helper |
-| [`Kaleido.Http.Server`](src/Transports/Http/Kaleido.Http.Server) | Generic ASP.NET filters and caller handling |
-| [`Kaleido.Http.Client`](src/Transports/Http/Kaleido.Http.Client) | Shared outbound HTTP pipeline and caller-credential guard |
-| [`Kaleido.Grpc`](src/Transports/Grpc/Kaleido.Grpc) / [`Client`](src/Transports/Grpc/Kaleido.Grpc.Client) / [`Server`](src/Transports/Grpc/Kaleido.Grpc.Server) | Shared bounded correlation, caller credential/channel/resilience boundary and ASP.NET gRPC authorization |
-| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.Http`](src/Composed/Hosts/Kaleido.Hosting.Http) / [`Kaleido.Hosting.Grpc`](src/Composed/Hosts/Kaleido.Hosting.Grpc) | Neutral `AddCapabilities()` and explicit service-local HTTP/gRPC host composition |
-| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) / [`Kaleido.Clients.Http`](src/Composed/Libraries/Kaleido.Clients.Http) / [`Kaleido.Clients.Grpc`](src/Composed/Libraries/Kaleido.Clients.Grpc) | Neutral outbound contracts and separate HTTP/gRPC client bundles, with direct targets by default or explicit central participation |
-| [`Kaleido.Registry`](src/Capabilities/Registry/Kaleido.Registry) | Core-only Registry descriptions, bindings and read contracts |
-| [`Kaleido.Registry.Server`](src/Capabilities/Registry/Kaleido.Registry.Server) / [`Kaleido.Registry.Client`](src/Capabilities/Registry/Kaleido.Registry.Client) | Current central authority implementation (to be separated under #642) and the OSS opt-in participant client |
-| [`Kaleido.Registry.Http`](src/Capabilities/Registry/Kaleido.Registry.Http) / [`Server`](src/Capabilities/Registry/Kaleido.Registry.Http.Server) / [`Client`](src/Capabilities/Registry/Kaleido.Registry.Http.Client) | Fixed HTTP URLs, listener and participant adapter |
-| [`Kaleido.Registry.Grpc`](src/Capabilities/Registry/Kaleido.Registry.Grpc) / [`local`](src/Capabilities/Registry/Kaleido.Registry.Grpc.Server) / [`control`](src/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server) / [`client`](src/Capabilities/Registry/Kaleido.Registry.Grpc.Client) | Typed V1 protobuf, app-reader-only and caller-filtered local discovery, central authority and explicit direct/central clients |
+| [`Kaleido.Transport.Contracts`](src/Transports/Kaleido.Transport.Contracts) | Data-only Process/Queryable/Registry JSON requests, headers, errors and fixed paths |
+| [`Kaleido.Transport.AspNet`](src/Transports/Kaleido.Transport.AspNet) | Generic ASP.NET filters and caller handling |
+| [`Kaleido.Transport.Client`](src/Transports/Kaleido.Transport.Client) | Validated direct targets and shared outbound credential/resilience pipeline |
+| [`Kaleido.Hosting`](src/Composed/Hosts/Kaleido.Hosting) / [`Kaleido.Hosting.AspNet`](src/Composed/Hosts/Kaleido.Hosting.AspNet) | Neutral `AddCapabilities()` and explicit service-local HTTP host composition |
+| [`Kaleido.Clients`](src/Composed/Libraries/Kaleido.Clients) | Outbound contracts and `AddClients()` HTTP bundle, with direct targets by default or explicit central participation |
+| [`Kaleido.Registry`](src/Capabilities/Registry/Kaleido.Registry) | Service-local Registry V1 composition and validation |
+| [`Kaleido.Registry.Server`](src/Capabilities/Registry/Kaleido.Registry.Server) / [`Kaleido.Registry.Client`](src/Capabilities/Registry/Kaleido.Registry.Client) | Neutral central authority state/store and opt-in participant plus HTTP clients |
+| [`Kaleido.Registry.Hosting`](src/Capabilities/Registry/Kaleido.Registry.Hosting) | Separate service-local and authority ASP.NET host roles |
 | [`Kaleido.Mcp`](src/Mcp/Mcp) | Caller-visible registry-derived MCP tools and guided continuation |
 | [`Kaleido.Provider`](src/Providers/Kaleido.Provider) | Dependency bundle for Process, Process.Server and Eventing store contracts (no provider selection) |
 | [`Kaleido.Provider.InMemory`](src/Providers/Kaleido.Provider.InMemory) | Explicit singleton in-memory state, admission and outbox implementations for tests/development |
@@ -318,12 +313,12 @@ Validate production storage, recovery, privacy, and retry behavior for the deplo
 | [`Kaleido.Observability.OpenTelemetry`](src/Observability/Observability.OpenTelemetry) | Opt-in telemetry export |
 | [`Kaleido.Analyzers`](tools/analyzers/Kaleido.Analyzers) | Consumer compile-time checks (`KAL2xxx`), included by `Kaleido` |
 
-HTTP and gRPC packages are independent, with transport-neutral capability contracts. The `Kaleido.Grpc` family provides real protobuf RPCs and independent Python interoperability over a TLS/ALPN dual host; it does not supply a managed router or require one for direct targets.
+Kaleido's capability endpoints and outbound clients use HTTP; the Process and Queryable runtimes remain independent of ASP.NET and can also be hosted by console jobs.
 
 ### Prerequisites
 
 - **Running direct services:** no central Registry, gateway, router or shared account is required. A caller can use one service's origin and local Registry; a multi-service API backend owns explicit versioned target origins and caller/service credentials. The optional central/MCP recipe has its own gateway and authentication requirements below.
-- **Using the packages:** they target `net10.0` only, so a service must run on .NET 10 or later ([support window](docs/VERSIONING.md#support-window), [ADR 0055](docs/decisions/0055-net10-only-runtime-target.md)). `Kaleido.Http.Server`, `Kaleido.Registry.Http` and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`). An existing .NET 8/9 host must retarget and deploy a supported runtime before updating Kaleido; upgrade the exact-version Kaleido package set together and review ASP.NET Core/EF Core behavior. Trimmed and NativeAOT publishing are not supported ([deployment modes](docs/VERSIONING.md#deployment-modes)).
+- **Using the packages:** they target `net10.0` only, so a service must run on .NET 10 or later ([support window](docs/VERSIONING.md#support-window), [ADR 0055](docs/decisions/0055-net10-only-runtime-target.md)). `Kaleido.Hosting.AspNet`, the capability `*.Hosting` adapters and `Kaleido.Mcp` need ASP.NET Core (`Microsoft.AspNetCore.App`); the Registry HTTP wire project does not. An existing .NET 8/9 host must retarget and deploy a supported runtime before updating Kaleido; upgrade the exact-version Kaleido package set together and review ASP.NET Core/EF Core behavior. Trimmed and NativeAOT publishing are not supported ([deployment modes](docs/VERSIONING.md#deployment-modes)).
 - **Building this repository:** the .NET 10 SDK and C# 14, pinned in `global.json` and `Directory.Build.props`. Visual Studio users need Visual Studio 2026 with .NET 10 support; the `dotnet` CLI does not require Visual Studio.
 
 ### Install
@@ -331,14 +326,14 @@ HTTP and gRPC packages are independent, with transport-neutral capability contra
 The packages are previews. Tagged versions are published to **nuget.org**, so no extra source is needed ([releasing](docs/RELEASING.md)). For a direct HTTP Process/Queryable service, start with the composed host and **explicitly** choose a store (in-memory is for local evaluation only):
 
 ```bash
-dotnet add package Kaleido.Hosting.Http --prerelease
+dotnet add package Kaleido.Hosting.AspNet --prerelease
 dotnet add package Kaleido.Provider.InMemory --prerelease  # local evaluation only
 ```
 
 The host brings its required foundation, capability and HTTP dependencies transitively. For a purpose-built backend making direct calls to known target origins, add the HTTP clients; it does not need a central Registry host or `AddRegistryHttpParticipation()`:
 
 ```bash
-dotnet add package Kaleido.Clients.Http --prerelease
+dotnet add package Kaleido.Clients --prerelease
 ```
 
 Add optional integrations only for the roles you actually deploy:
@@ -346,14 +341,14 @@ Add optional integrations only for the roles you actually deploy:
 ```bash
 dotnet add package Kaleido.Provider.SQLite --prerelease             # local reference stores
 dotnet add package Kaleido.Observability.OpenTelemetry --prerelease  # opt-in telemetry export
-dotnet add package Kaleido.Registry.Http.Client --prerelease         # explicit central Registry participation
-dotnet add package Kaleido.Registry.Http.Server --prerelease         # optional central authority host
+dotnet add package Kaleido.Registry.Client --prerelease         # explicit central Registry participation
+dotnet add package Kaleido.Registry.Hosting --prerelease         # optional central authority host
 dotnet add package Kaleido.Mcp --prerelease                          # optional current preview MCP reader
 ```
 
-Individual `Kaleido.Process`, `Kaleido.Queryable`, `Kaleido.Eventing` and their HTTP Server/Client packages can also be referenced for owner-level composition; they are not additional central prerequisites. The optional central client/authority and MCP packages remain in this OSS repository.
+Individual `Kaleido.Process`, `Kaleido.Queryable`, `Kaleido.Eventing` and their capability Hosting/Client packages can also be referenced for owner-level composition; they are not additional central prerequisites. The optional central client/authority and MCP packages remain in this OSS repository.
 
-HTTP adapters bring their required `Kaleido.Http`, `Kaleido.Server`, capability-neutral clients, portable Registry contracts and core dependencies transitively. The packages move together: upgrade all Kaleido packages a project references at once ([versioning](docs/VERSIONING.md#versions)).
+Hosting and client packages bring their required `Kaleido.Transport.Contracts`, `Kaleido.Server`, capability-neutral contracts and core dependencies transitively. The packages move together: upgrade all Kaleido packages a project references at once ([versioning](docs/VERSIONING.md#versions)).
 
 Preview builds between tags are published only to the repository's GitHub Packages feed, `https://nuget.pkg.github.com/no1ross/index.json`; to use one, add that feed as a source with a GitHub token that can read packages:
 
@@ -367,8 +362,8 @@ dotnet nuget add source https://nuget.pkg.github.com/no1ross/index.json --name k
 - [Architecture map](docs/architecture/README.md) — canonical architecture by behavioral owner
 - [Process authoring: steps, handlers, lookups](docs/architecture/capabilities/process-authoring.md) and [Queryable authoring: sources and views](docs/architecture/capabilities/queryable-authoring.md)
 - [Core runtime](src/Core/Kaleido/README.md)
-- [HTTP transport](src/Transports/Http/Kaleido.Http.Server/README.md) and [shared HTTP contracts](src/Transports/Http/Kaleido.Http/README.md)
-- [Shared HTTP client pipeline](src/Transports/Http/Kaleido.Http.Client/README.md) and [Registry HTTP client](src/Capabilities/Registry/Kaleido.Registry.Http.Client/README.md)
+- [ASP.NET transport](src/Transports/Kaleido.Transport.AspNet/README.md) and [shared request contracts](src/Transports/Kaleido.Transport.Contracts/README.md)
+- [Shared HTTP client pipeline](src/Transports/Kaleido.Transport.Client/README.md) and [Registry HTTP client](src/Capabilities/Registry/Kaleido.Registry.Client/README.md)
 - [MCP adapter](src/Mcp/Mcp/README.md)
 - [Information requests](docs/architecture/capabilities/information-requests.md)
 - [Authorization](docs/architecture/authorization.md)

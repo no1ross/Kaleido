@@ -14,20 +14,20 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
-		<ProjectReference Include="..\..\Capabilities\Registry\Kaleido.Registry.Http.Client\Kaleido.Registry.Http.Client.csproj" />
-		<ProjectReference Include="..\..\Capabilities\Process\Kaleido.Process.Http.Client\Kaleido.Process.Http.Client.csproj" />
-		<ProjectReference Include="..\..\Capabilities\Queryable\Kaleido.Queryable.Http.Client\Kaleido.Queryable.Http.Client.csproj" />
+		<ProjectReference Include="..\..\Transports\Kaleido.Transport.AspNet\Kaleido.Transport.AspNet.csproj" />
+		<ProjectReference Include="..\..\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+		<ProjectReference Include="..\..\Capabilities\Process\Kaleido.Process.Client\Kaleido.Process.Client.csproj" />
+		<ProjectReference Include="..\..\Capabilities\Queryable\Kaleido.Queryable.Client\Kaleido.Queryable.Client.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<Using Include="System.Diagnostics.CodeAnalysis" />
 		<Using Include="Kaleido.Exceptions" />
-		<Using Include="Kaleido.Http" />
-		<Using Include="Kaleido.Http.Client.Calls" />
-		<Using Include="Kaleido.Http.Client.Configuration" />
-		<Using Include="Kaleido.Http.Client.Transport" />
-		<Using Include="Kaleido.Http.Server.Observability" />
+		<Using Include="Kaleido.Transport.Contracts" />
+		<Using Include="Kaleido.Transport.Client.Calls" />
+		<Using Include="Kaleido.Transport.Client.Configuration" />
+		<Using Include="Kaleido.Transport.Client.Failures" />
+		<Using Include="Kaleido.Transport.AspNet.Observability" />
 		<Using Include="Kaleido.Observability" />
 		<Using Include="Kaleido.Process" />
 		<Using Include="Kaleido.Process.Client" />

@@ -24,14 +24,14 @@ namespace Kaleido.Observability.OpenTelemetry;
 /// <c>InstanceId</c>. The standard OpenTelemetry keys
 /// (<c>OTEL_EXPORTER_OTLP_*</c>, <c>OTEL_SERVICE_NAME</c>, <c>OTEL_RESOURCE_ATTRIBUTES</c>), set as
 /// environment variables or configuration keys, win over these settings, so a deployment can
-/// override what <c>appsettings.json</c> says; without either, the SDK defaults apply
-/// (<c>http://localhost:4317</c>, gRPC).
+/// override what <c>appsettings.json</c> says. Kaleido defaults to OTLP HTTP/protobuf at
+/// <c>http://localhost:4318</c>; protocol overrides must also select HTTP/protobuf.
 /// </para>
 /// <code>
 /// "Kaleido": {
 ///   "OpenTelemetry": {
-///     "Endpoint": "http://localhost:4317",
-///     "Protocol": "grpc",
+///     "Endpoint": "http://localhost:4318",
+///     "Protocol": "http/protobuf",
 ///     "ResourceAttributes": "deployment.environment=Development,service.version=1.0.0"
 ///   }
 /// }
@@ -58,16 +58,16 @@ public sealed record KaleidoOpenTelemetryOptions
     public bool HostInstrumentation { get; init; } = true;
 
     /// <summary>
-    /// The OTLP collector's base address (for example <c>http://localhost:4317</c>). With
-    /// <c>http/protobuf</c> each signal's path (<c>v1/traces</c>, <c>v1/metrics</c>, <c>v1/logs</c>)
-    /// is appended. <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> (or a signal's own
-    /// <c>OTEL_EXPORTER_OTLP_{SIGNAL}_ENDPOINT</c>) wins. Null: the SDK default.
+    /// The OTLP collector's base address (for example <c>http://localhost:4318</c>). Each signal's
+    /// path (<c>v1/traces</c>, <c>v1/metrics</c>, <c>v1/logs</c>) is appended.
+    /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> (or a signal's own
+    /// <c>OTEL_EXPORTER_OTLP_{SIGNAL}_ENDPOINT</c>) wins. Null: <c>http://localhost:4318</c>.
     /// </summary>
     public Uri? Endpoint { get; init; }
 
     /// <summary>
-    /// The OTLP protocol: <c>grpc</c> or <c>http/protobuf</c>, as in the OpenTelemetry
-    /// specification. <c>OTEL_EXPORTER_OTLP_PROTOCOL</c> wins. Null: the SDK default (gRPC).
+    /// OTLP protocol: only <c>http/protobuf</c> is supported. Standard global and signal-specific
+    /// <c>OTEL_EXPORTER_OTLP_*_PROTOCOL</c> overrides must also select HTTP/protobuf. Null: HTTP/protobuf.
     /// </summary>
     public string? Protocol { get; init; }
 

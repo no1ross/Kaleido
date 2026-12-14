@@ -56,63 +56,16 @@
       },
       "required": ["id", "availability", "processes", "queryables"]
     },
-    "RouteDefinition": {
-      "type": "object",
-      "description": "Transport routes associated with a logical service version; contains no physical destination.",
-      "properties": {
-        "service": { "$ref": "#/$defs/ServiceReference" },
-        "transports": { "type": "array", "items": { "$ref": "#/$defs/TransportRoute" } }
-      },
-      "required": ["service", "transports"]
-    },
-    "TransportRoute": {
-      "type": "object",
-      "properties": {
-        "transport": { "enum": ["http", "grpc"] },
-        "http": { "$ref": "#/$defs/HttpRoute" }
-      },
-      "required": ["transport"],
-      "oneOf": [
-        { "properties": { "transport": { "const": "http" } }, "required": ["http"] },
-        { "properties": { "transport": { "const": "grpc" } }, "not": { "required": ["http"] } }
-      ]
-    },
-    "HttpRoute": {
-      "type": "object",
-      "description": "Service-local routing root; no origin, deployment identity or version prefix.",
-      "properties": { "basePath": { "const": "/" } },
-      "required": ["basePath"]
-    },
     "Binding": {
       "type": "object",
-      "description": "One capability operation and the installed transport that exposes it.",
+      "description": "One HTTP operation at a service-relative path, without a physical destination.",
       "properties": {
-        "transport": { "enum": ["http", "grpc"] },
         "operation": { "enum": ["execute", "query", "state"] },
-        "http": { "$ref": "#/$defs/HttpBinding" },
-        "grpc": { "$ref": "#/$defs/GrpcBinding" }
-      },
-      "required": ["transport", "operation"],
-      "oneOf": [
-        { "properties": { "transport": { "const": "http" } }, "required": ["http"], "not": { "required": ["grpc"] } },
-        { "properties": { "transport": { "const": "grpc" } }, "required": ["grpc"], "not": { "required": ["http"] } }
-      ]
-    },
-    "GrpcBinding": {
-      "type": "object",
-      "properties": {
-        "service": { "type": "string", "minLength": 1 },
-        "method": { "type": "string", "minLength": 1 }
-      },
-      "required": ["service", "method"]
-    },
-    "HttpBinding": {
-      "type": "object",
-      "properties": {
         "method": { "enum": ["GET", "POST"] },
         "path": { "type": "string", "pattern": "^/(processes|queryable)/" }
       },
-      "required": ["method", "path"]
+      "required": ["operation", "method", "path"],
+      "additionalProperties": false
     },
     "StepAvailability": {
       "type": "object",
@@ -392,10 +345,10 @@
         "contract": { "$ref": "#/$defs/Contract" },
         "snapshot": { "$ref": "#/$defs/Snapshot" },
         "services": { "type": "array", "items": { "$ref": "#/$defs/ServiceDefinition" } },
-        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } },
         "diagnostics": { "$ref": "#/$defs/Diagnostics" }
       },
-      "required": ["contract", "snapshot", "services", "routing", "diagnostics"]
+      "required": ["contract", "snapshot", "services", "diagnostics"],
+      "additionalProperties": false
     },
     "RegistryRegistration": {
       "type": "object",
@@ -405,10 +358,10 @@
         "buildVersion": { "type": "string", "minLength": 1 },
         "instanceId": { "type": "string", "format": "uuid" },
         "processes": { "type": "array", "items": { "$ref": "#/$defs/ProcessDefinition" } },
-        "queryables": { "type": "array", "items": { "$ref": "#/$defs/QueryableDefinition" } },
-        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } }
+        "queryables": { "type": "array", "items": { "$ref": "#/$defs/QueryableDefinition" } }
       },
-      "required": ["contract", "service", "buildVersion", "instanceId", "processes", "queryables", "routing"]
+      "required": ["contract", "service", "buildVersion", "instanceId", "processes", "queryables"],
+      "additionalProperties": false
     },
     "RegistryHeartbeat": {
       "type": "object",
@@ -440,12 +393,12 @@
         "service": { "$ref": "#/$defs/ServiceReference" },
         "isCurrent": { "type": "boolean" },
         "availability": { "$ref": "#/$defs/Availability" },
-        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } },
         "readyInstances": { "type": "integer", "minimum": 0 },
         "unknownInstances": { "type": "integer", "minimum": 0 },
         "instances": { "type": "array", "items": { "$ref": "#/$defs/RegistryInstanceStatus" } }
       },
-      "required": ["service", "availability"]
+      "required": ["service", "availability"],
+      "additionalProperties": false
     },
     "RegistryStatusDocument": {
       "type": "object",
@@ -461,10 +414,10 @@
       "properties": {
         "service": { "$ref": "#/$defs/ServiceReference" },
         "isCurrent": { "type": "boolean" },
-        "availability": { "$ref": "#/$defs/Availability" },
-        "routing": { "type": "array", "items": { "$ref": "#/$defs/RouteDefinition" } }
+        "availability": { "$ref": "#/$defs/Availability" }
       },
-      "required": ["service", "availability"]
+      "required": ["service", "availability"],
+      "additionalProperties": false
     },
     "RegistryAvailabilityDocument": {
       "type": "object",
