@@ -13,10 +13,10 @@
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\src\Mcp\Mcp\Kaleido.Mcp.csproj" />
-		<ProjectReference Include="..\..\..\src\Composed\Hosts\Kaleido.Hosting.Http\Kaleido.Hosting.Http.csproj" />
+		<ProjectReference Include="..\..\..\src\Composed\Hosts\Kaleido.Hosting.AspNet\Kaleido.Hosting.AspNet.csproj" />
 		<ProjectReference Include="..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
 		<ProjectReference Include="..\..\..\docs\guide\examples\Kaleido.Guide.Examples.csproj" />
-		<ProjectReference Include="..\..\..\src\Capabilities\Registry\Kaleido.Registry.Control.Http.Server\Kaleido.Registry.Control.Http.Server.csproj" />
+		<ProjectReference Include="..\..\..\src\Capabilities\Registry\Kaleido.Registry.Hosting\Kaleido.Registry.Hosting.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="System.Net.Http.Json" />
@@ -31,15 +31,14 @@
 		<Using Include="Kaleido.Process" />
 		<Using Include="Kaleido.Process.Execution" />
 		<Using Include="Kaleido.Process.Http" />
-		<Using Include="Kaleido.Process.Http.Client" />
-		<Using Include="Kaleido.Process.Http.Server" />
+		<Using Include="Kaleido.Process.Client" />
+		<Using Include="Kaleido.Process.Hosting" />
 		<Using Include="Kaleido.Queryable" />
 		<Using Include="Kaleido.Queryable.Http" />
-		<Using Include="Kaleido.Queryable.Http.Client" />
+		<Using Include="Kaleido.Queryable.Client" />
 		<Using Include="Kaleido.Queryable.Query" />
 		<Using Include="Kaleido.Registry" />
 		<Using Include="Kaleido.Registry.Client" />
-		<Using Include="Kaleido.Registry.Http.Client" />
 		<Using Include="Kaleido.Server" />
 		<Using Include="Kaleido.Testing.Identity" />
 		<Using Include="Kaleido.Provider.InMemory" />

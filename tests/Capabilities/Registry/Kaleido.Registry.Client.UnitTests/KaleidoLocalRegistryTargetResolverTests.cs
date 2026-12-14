@@ -1,0 +1,413 @@
+using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
+using Kaleido.Contracts.Registry.V1;
+
+namespace Kaleido.Registry.Client.UnitTests;
+
+public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDisposable
+{
+    private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
+    private readonly Mock<HttpMessageHandler> handler = new(MockBehavior.Strict);
+    private readonly List<HttpRequestMessage> requests = [];
+    private readonly HttpClient client;
+    private Func<HttpRequestMessage, HttpResponseMessage> answer;
+
+    public KaleidoLocalRegistryTargetResolverTests()
+    {
+        var catalog = Registry();
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(catalog, options: KaleidoJsonOptions.Options),
+            Headers = { ETag = new EntityTagHeaderValue("\"r1\"", isWeak: true) },
+        };
+        handler.Protected().Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                requests.Add(request);
+                return answer(request);
+            });
+        client = new HttpClient(handler.Object, disposeHandler: false);
+    }
+
+    private static RegistryDocument Registry(string version = "2", string path = "/queryable/members/query", string serviceName = "member")
+    {
+        var id = new ServiceReference { Name = serviceName, Version = version };
+        return new RegistryDocument
+        {
+            Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
+            Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.UtcNow },
+            Diagnostics = new RegistryDiagnostics(),
+            Services = [new ServiceDefinition
+            {
+                Id = id,
+                Availability = new AvailabilityDefinition { Status = RegistryAvailabilityNames.NotReported },
+                Queryables = [new QueryableDefinition { Id = "Members", Views = [], Bindings = [new BindingDefinition { Operation = "query", Method = "POST", Path = path }] }],
+            }],
+        };
+    }
+
+    private static KaleidoDirectTargetOptions Target(string service = "member", string version = "2") => new()
+    {
+        ServiceName = service,
+        ServiceVersion = version,
+        BaseUrl = $"https://{service}.test/",
+    };
+
+    private KaleidoLocalRegistryTargetResolver CreateSut(IReadOnlyCollection<KaleidoDirectTargetOptions>? configured = null,
+        KaleidoLocalRegistryCacheState? shared = null)
+    {
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(x => x.CreateClient(KaleidoHttpRegistryClient.ClientName)).Returns(client);
+        var correlation = new Mock<IKaleidoCorrelationContextAccessor>();
+        correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+        return new KaleidoLocalRegistryTargetResolver(factory.Object, correlation.Object,
+            new KaleidoServiceOptions { ServiceName = "caller" }, new KaleidoClientOptions { Targets = configured ?? [Target()] },
+            shared ?? new KaleidoLocalRegistryCacheState());
+    }
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task SoleConfiguredVersion_ResolvesWithoutGuessingAnotherTarget()
+    {
+        var resolver = CreateSut();
+
+        var target = await resolver.ResolveAsync("member", null, Cancel);
+
+        Assert.Equal("2", target.Service.Service.Version);
+        Assert.Equal(RegistryAvailabilityNames.NotReported, target.Service.Availability.Status);
+        Assert.Equal("/queryable/members/query", Assert.Single(Assert.Single(target.Registry.Services).Queryables).Bindings[0].Path);
+        Assert.Equal(RegistryContractNames.Version, target.Registry.Contract.Version);
+        Assert.Equal(new Uri("https://member.test/"), target.Origin);
+        Assert.Equal("https://member.test/registry", Assert.Single(requests).RequestUri?.AbsoluteUri);
+        Assert.Equal(RegistryContractNames.Version, Assert.Single(Assert.Single(requests).Headers.GetValues("X-Kaleido-Registry-Contract-Version")));
+    }
+
+    [Fact]
+    public async Task AmbiguousVersion_RefusesBeforeReadingAnyRegistry()
+    {
+        var resolver = CreateSut([Target(), Target(version: "3")]);
+
+        await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", null, Cancel));
+        Assert.Empty(requests);
+    }
+
+    [Theory]
+    [InlineData("member!", "2")]
+    [InlineData("member", "-1")]
+    public async Task InvalidTargetIdentity_RefusesBeforeSendingAnyRequest(string service, string version)
+    {
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync(service, version, Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(requests);
+    }
+
+    [Fact]
+    public async Task UnconfiguredLookupTarget_RefusesBeforeSendingAnyRequest()
+    {
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("orders", "1", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(requests);
+    }
+
+    [Fact]
+    public async Task VersionedRead_UsesVerifiedCatalogWithoutRefreshingAfterTimeAdvances()
+    {
+        var resolver = CreateSut();
+
+        var target = await resolver.ResolveAsync("member", "2", Cancel);
+        Assert.Equal("/queryable/members/query", Assert.Single(Assert.Single(target.Registry.Services).Queryables).Bindings[0].Path);
+        Assert.Equal("https://member.test/registry", Assert.Single(requests).RequestUri?.AbsoluteUri);
+        Assert.Equal("Members", Assert.Single(Assert.Single(target.Registry.Services).Queryables).Id);
+
+        await resolver.ResolveAsync("member", "2", Cancel);
+        Assert.Single(requests);
+        time.Advance(TimeSpan.FromDays(1));
+        answer = _ => throw new HttpRequestException("Catalog must not be re-read");
+        await resolver.ResolveAsync("member", "2", Cancel);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task Cache_SharedAcrossResolverScopes_NeverReReadsVerifiedCatalog()
+    {
+        var shared = new KaleidoLocalRegistryCacheState();
+        var first = CreateSut(shared: shared);
+        var second = CreateSut(shared: shared);
+
+        await first.ResolveAsync("member", "2", Cancel);
+        await second.ResolveAsync("member", "2", Cancel);
+        Assert.Single(requests);
+
+        time.Advance(TimeSpan.FromDays(1));
+        answer = _ => throw new HttpRequestException("Catalog must not be re-read");
+        await second.ResolveAsync("member", "2", Cancel);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task Cache_RetainsEveryConfiguredTargetWithoutEviction()
+    {
+        answer = request =>
+        {
+            var service = request.RequestUri?.Host.Split('.')[0] ?? string.Empty;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(Registry(serviceName: service), options: KaleidoJsonOptions.Options),
+            };
+        };
+        var resolver = CreateSut([.. Enumerable.Range(0, 129).Select(i => Target($"member{i}"))]);
+
+        for (var i = 0; i < 129; i++)
+        {
+            await resolver.ResolveAsync($"member{i}", "2", Cancel);
+        }
+
+        answer = _ => throw new HttpRequestException("Catalog must not be re-read");
+        await resolver.ResolveAsync("member0", "2", Cancel);
+        Assert.Equal(129, requests.Count);
+    }
+
+    [Fact]
+    public async Task FailedFirstRead_DoesNotCacheAnUnverifiedCatalog()
+    {
+        var resolver = CreateSut();
+        answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(Registry(), options: KaleidoJsonOptions.Options),
+        };
+        await resolver.ResolveAsync("member", "2", Cancel);
+        Assert.Equal(2, requests.Count);
+    }
+
+    [Fact]
+    public async Task EmptySuccessfulLocalRead_RefusesAnInvalidCatalog()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create<RegistryDocument?>(null, options: KaleidoJsonOptions.Options),
+        };
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.EmptyResponse, failure.Code);
+    }
+
+    [Fact]
+    public async Task NoContentLocalRead_ReportsEmptyResponse()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.NoContent);
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.EmptyResponse, failure.Code);
+    }
+
+    [Fact]
+    public async Task SuccessfulReadWithNoBody_ReportsEmptyResponse()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(string.Empty) };
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.EmptyResponse, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task NotModifiedBeforeTheFirstCatalogRead_DoesNotCreateAnEmptyCacheEntry()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.NotModified);
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task CatalogWithoutAnEtag_IsCachedWithoutAConditionalRequest()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(Registry(), options: KaleidoJsonOptions.Options),
+        };
+        var resolver = CreateSut();
+
+        await resolver.ResolveAsync("member", "2", Cancel);
+        time.Advance(TimeSpan.FromDays(1));
+        await resolver.ResolveAsync("member", "2", Cancel);
+
+        Assert.Single(requests);
+        Assert.Empty(requests[0].Headers.IfNoneMatch);
+    }
+
+    [Fact]
+    public async Task MissingCollections_ReportInvalidResponse()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"contract":{"name":"kaleido-registry","version":"1.0"},"snapshot":{},"services":null}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("""{"services":[null]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[null]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":[null]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","initialSteps":null}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","initialSteps":[null]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","steps":[null]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","steps":[{"id":"Invalid","inputs":null}]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":[{"id":"Members","views":[null]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":null}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":null}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","steps":[{"id":"Invalid","inputs":[],"bindings":null}]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":[{"id":"Members","views":null}]}]}""")]
+    [InlineData("""{"contract":null}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":null,"processes":[],"queryables":[]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"queryables":[{"id":"Members","bindings":[{"operation":"query","method":"POST","path":"/queryable/../registry"}]}]}]}""")]
+    [InlineData("""{"services":[{"id":{"name":"member","version":"2"},"availability":{"status":"notReported"},"processes":[{"id":"Members","initialSteps":[],"steps":[],"bindings":null}]}]}""")]
+    public async Task InvalidLocalCatalogEntries_ReportInvalidResponse(string document)
+    {
+        var payload = (JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(Registry(), KaleidoJsonOptions.Options))
+            ?? throw new InvalidOperationException()).AsObject();
+        foreach (var property in (JsonNode.Parse(document) ?? throw new InvalidOperationException()).AsObject())
+        {
+            payload[property.Key] = property.Value?.DeepClone();
+        }
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(payload.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+        };
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+    }
+
+    [Fact]
+    public async Task MalformedLocalDocument_ReportsInvalidResponse()
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json"),
+        };
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+    }
+
+    [Fact]
+    public async Task UnreachableTarget_ReportsRouteUnavailableWithoutCentralFallback()
+    {
+        answer = _ => throw new HttpRequestException("No route to the target");
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task UnreachableTargetTimeout_ReportsRouteUnavailableWithoutCentralFallback()
+    {
+        answer = _ => throw new TaskCanceledException("Direct target timed out");
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => CreateSut().ResolveAsync("member", "2", Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Single(requests);
+    }
+
+    [Theory]
+    [InlineData("3", "/queryable/members/query")]
+    [InlineData("2", "/other/unsafe")]
+    public async Task RegistryForAnotherVersionOrUnsafeBinding_IsRejected(string version, string path)
+    {
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(Registry(version, path), options: KaleidoJsonOptions.Options),
+        };
+        var resolver = CreateSut();
+
+        await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+    }
+
+    [Theory]
+    [InlineData("other-registry", "1.0")]
+    [InlineData("kaleido-registry", "2.0")]
+    public async Task ForeignOrUnknownContract_FailsBeforeCaching(string name, string version)
+    {
+        var catalog = Registry();
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(catalog with { Contract = new RegistryContractDescriptor { Name = name, Version = version } },
+                options: KaleidoJsonOptions.Options),
+        };
+        var resolver = CreateSut();
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(catalog, options: KaleidoJsonOptions.Options) };
+        await resolver.ResolveAsync("member", "2", Cancel);
+        Assert.Equal(2, requests.Count);
+    }
+
+    [Theory]
+    [InlineData("missingService")]
+    [InlineData("extraService")]
+    [InlineData("foreignService")]
+    [InlineData("wrongVersionService")]
+    [InlineData("unsafePath")]
+    [InlineData("absolutePath")]
+    public async Task UnexpectedServiceOrRoute_FailsClosedWithoutCaching(string mutation)
+    {
+        var catalog = Registry();
+        var other = new ServiceReference { Name = "foreign", Version = "2" };
+        var wrongVersion = new ServiceReference { Name = "member", Version = "3" };
+        var invalid = mutation switch
+        {
+            "missingService" => catalog with { Services = [] },
+            "extraService" => catalog with { Services = [.. catalog.Services, .. catalog.Services] },
+            "foreignService" => catalog with { Services = [catalog.Services[0] with { Id = other }] },
+            "wrongVersionService" => catalog with { Services = [catalog.Services[0] with { Id = wrongVersion }] },
+            "unsafePath" => Registry(path: "//foreign.test/queryable/members/query"),
+            _ => Registry(path: "https://foreign.test/queryable/members/query"),
+        };
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(invalid, options: KaleidoJsonOptions.Options) };
+        var resolver = CreateSut();
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", Cancel));
+        Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(catalog, options: KaleidoJsonOptions.Options) };
+        var target = await resolver.ResolveAsync("member", "2", Cancel);
+        Assert.Equal(new Uri("https://member.test/"), target.Origin);
+        Assert.Equal(2, requests.Count);
+    }
+
+    public void Dispose()
+    {
+        client.Dispose();
+    }
+}

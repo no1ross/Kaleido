@@ -29,53 +29,33 @@
     <Project Path="src/Capabilities/Process/Kaleido.Process.Client/Kaleido.Process.Client.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Server/Kaleido.Process.Server.csproj" />
     <Project Path="src/Capabilities/Process/Kaleido.Process.Http/Kaleido.Process.Http.csproj" />
-    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc/Kaleido.Process.Grpc.csproj" />
-    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc.Wire/Kaleido.Process.Grpc.Wire.csproj" />
-    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc.Server/Kaleido.Process.Grpc.Server.csproj" />
-    <Project Path="src/Capabilities/Process/Kaleido.Process.Grpc.Client/Kaleido.Process.Grpc.Client.csproj" />
-    <Project Path="src/Capabilities/Process/Kaleido.Process.Http.Server/Kaleido.Process.Http.Server.csproj" />
-    <Project Path="src/Capabilities/Process/Kaleido.Process.Http.Client/Kaleido.Process.Http.Client.csproj" />
+    <Project Path="src/Capabilities/Process/Kaleido.Process.Hosting/Kaleido.Process.Hosting.csproj" />
   </Folder>
   <Folder Name="/src/Capabilities/Registry/">
     <Project Path="src/Capabilities/Registry/Kaleido.Registry/Kaleido.Registry.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Server/Kaleido.Registry.Server.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Client/Kaleido.Registry.Client.csproj" />
     <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http/Kaleido.Registry.Http.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Grpc/Kaleido.Registry.Grpc.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Grpc.Client/Kaleido.Registry.Grpc.Client.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Grpc.Server/Kaleido.Registry.Grpc.Server.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http.Server/Kaleido.Registry.Http.Server.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Control.Http.Server/Kaleido.Registry.Control.Http.Server.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server/Kaleido.Registry.Control.Grpc.Server.csproj" />
-    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Http.Client/Kaleido.Registry.Http.Client.csproj" />
+    <Project Path="src/Capabilities/Registry/Kaleido.Registry.Hosting/Kaleido.Registry.Hosting.csproj" />
   </Folder>
   <Folder Name="/src/Capabilities/Queryable/">
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable/Kaleido.Queryable.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Client/Kaleido.Queryable.Client.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http/Kaleido.Queryable.Http.csproj" />
-    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc/Kaleido.Queryable.Grpc.csproj" />
-    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Wire/Kaleido.Queryable.Grpc.Wire.csproj" />
     <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Json/Kaleido.Queryable.Json.csproj" />
-    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server/Kaleido.Queryable.Grpc.Server.csproj" />
-    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client/Kaleido.Queryable.Grpc.Client.csproj" />
-    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http.Server/Kaleido.Queryable.Http.Server.csproj" />
-    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/Kaleido.Queryable.Http.Client.csproj" />
+    <Project Path="src/Capabilities/Queryable/Kaleido.Queryable.Hosting/Kaleido.Queryable.Hosting.csproj" />
   </Folder>
   <Folder Name="/src/Composed/" />
   <Folder Name="/src/Composed/Hosts/">
     <Project Path="src/Composed/Hosts/Kaleido.Hosting/Kaleido.Hosting.csproj" />
-    <Project Path="src/Composed/Hosts/Kaleido.Hosting.Http/Kaleido.Hosting.Http.csproj" />
-    <Project Path="src/Composed/Hosts/Kaleido.Hosting.Grpc/Kaleido.Hosting.Grpc.csproj" />
+    <Project Path="src/Composed/Hosts/Kaleido.Hosting.AspNet/Kaleido.Hosting.AspNet.csproj" />
   </Folder>
   <Folder Name="/src/">
     <File Path="src/AGENTS.md" />
     <File Path="src/Directory.Build.props" />
   </Folder>
   <Folder Name="/src/Composed/Libraries/">
-    <Project Path="src/Composed/Libraries/Kaleido.Clients.Http/Kaleido.Clients.Http.csproj" />
-    <Project Path="src/Composed/Libraries/Kaleido.Clients.Grpc/Kaleido.Clients.Grpc.csproj" />
     <Project Path="src/Composed/Libraries/Kaleido.Clients/Kaleido.Clients.csproj" />
-    <Project Path="src/Composed/Libraries/Kaleido.Clients.Hosting/Kaleido.Clients.Hosting.csproj" />
   </Folder>
   <Folder Name="/src/Core/">
     <File Path="src/Core/AGENTS.md" />
@@ -100,11 +80,6 @@
     <Project Path="src/Transports/Kaleido.DirectTargets/Kaleido.DirectTargets.csproj" />
     <Project Path="src/Transports/Kaleido.Server/Kaleido.Server.csproj" />
   </Folder>
-  <Folder Name="/src/Transports/Grpc/">
-    <Project Path="src/Transports/Grpc/Kaleido.Grpc/Kaleido.Grpc.csproj" />
-    <Project Path="src/Transports/Grpc/Kaleido.Grpc.Client/Kaleido.Grpc.Client.csproj" />
-    <Project Path="src/Transports/Grpc/Kaleido.Grpc.Server/Kaleido.Grpc.Server.csproj" />
-  </Folder>
   <Folder Name="/src/Transports/Http/">
     <Project Path="src/Transports/Http/Kaleido.Http/Kaleido.Http.csproj" />
     <Project Path="src/Transports/Http/Kaleido.Http.Server/Kaleido.Http.Server.csproj" />
@@ -116,34 +91,18 @@
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Client.UnitTests/Kaleido.Process.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Server.UnitTests/Kaleido.Process.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.UnitTests/Kaleido.Process.Http.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.UnitTests/Kaleido.Process.Grpc.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Server.FunctionalTests/Kaleido.Process.Grpc.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Server.UnitTests/Kaleido.Process.Grpc.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Client.FunctionalTests/Kaleido.Process.Grpc.Client.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Grpc.Client.UnitTests/Kaleido.Process.Grpc.Client.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Server.UnitTests/Kaleido.Process.Http.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Server.FunctionalTests/Kaleido.Process.Http.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Client.UnitTests/Kaleido.Process.Http.Client.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Process/Kaleido.Process.Http.Client.FunctionalTests/Kaleido.Process.Http.Client.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Hosting.UnitTests/Kaleido.Process.Hosting.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Hosting.FunctionalTests/Kaleido.Process.Hosting.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Process/Kaleido.Process.Client.FunctionalTests/Kaleido.Process.Client.FunctionalTests.csproj" />
   </Folder>
   <Folder Name="/test/Capabilities/Registry/">
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.UnitTests/Kaleido.Registry.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Server.UnitTests/Kaleido.Registry.Server.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Client.UnitTests/Kaleido.Registry.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.UnitTests/Kaleido.Registry.Http.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.IntegrationTests/Kaleido.Registry.Grpc.IntegrationTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Server.UnitTests/Kaleido.Registry.Grpc.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Server.FunctionalTests/Kaleido.Registry.Grpc.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Client.UnitTests/Kaleido.Registry.Grpc.Client.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Grpc.Client.FunctionalTests/Kaleido.Registry.Grpc.Client.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.UnitTests/Kaleido.Registry.Http.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.UnitTests/Kaleido.Registry.Control.Http.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server.UnitTests/Kaleido.Registry.Control.Grpc.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Grpc.Server.FunctionalTests/Kaleido.Registry.Control.Grpc.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Client.UnitTests/Kaleido.Registry.Http.Client.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Server.FunctionalTests/Kaleido.Registry.Http.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Control.Http.Server.FunctionalTests/Kaleido.Registry.Control.Http.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Http.Client.FunctionalTests/Kaleido.Registry.Http.Client.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Hosting.UnitTests/Kaleido.Registry.Hosting.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Client.FunctionalTests/Kaleido.Registry.Client.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Registry/Kaleido.Registry.Hosting.FunctionalTests/Kaleido.Registry.Hosting.FunctionalTests.csproj" />
     <Project Path="tests/Capabilities/Registry/Kaleido.Registry.IntegrationTests/Kaleido.Registry.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/test/Capabilities/Queryable/">
@@ -151,26 +110,17 @@
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.UnitTests/Kaleido.Queryable.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Client.UnitTests/Kaleido.Queryable.Client.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.UnitTests/Kaleido.Queryable.Http.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.UnitTests/Kaleido.Queryable.Grpc.UnitTests.csproj" />
     <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Json.UnitTests/Kaleido.Queryable.Json.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server.FunctionalTests/Kaleido.Queryable.Grpc.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Server.UnitTests/Kaleido.Queryable.Grpc.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client.UnitTests/Kaleido.Queryable.Grpc.Client.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Grpc.Client.FunctionalTests/Kaleido.Queryable.Grpc.Client.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Server.UnitTests/Kaleido.Queryable.Http.Server.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Server.FunctionalTests/Kaleido.Queryable.Http.Server.FunctionalTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Client.UnitTests/Kaleido.Queryable.Http.Client.UnitTests.csproj" />
-    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Http.Client.FunctionalTests/Kaleido.Queryable.Http.Client.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Hosting.UnitTests/Kaleido.Queryable.Hosting.UnitTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Hosting.FunctionalTests/Kaleido.Queryable.Hosting.FunctionalTests.csproj" />
+    <Project Path="tests/Capabilities/Queryable/Kaleido.Queryable.Client.FunctionalTests/Kaleido.Queryable.Client.FunctionalTests.csproj" />
   </Folder>
   <Folder Name="/test/Composed/" />
   <Folder Name="/test/Composed/Hosts/">
     <Project Path="tests/Composed/Hosts/Kaleido.Hosting.UnitTests/Kaleido.Hosting.UnitTests.csproj" />
     <Project Path="tests/Composed/Hosts/Kaleido.Hosting.FunctionalTests/Kaleido.Hosting.FunctionalTests.csproj" />
-    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Http.UnitTests/Kaleido.Hosting.Http.UnitTests.csproj" />
-    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/Kaleido.Hosting.Http.FunctionalTests.csproj" />
-    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.DualTransport.FunctionalTests/Kaleido.Hosting.DualTransport.FunctionalTests.csproj" />
-    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Grpc.UnitTests/Kaleido.Hosting.Grpc.UnitTests.csproj" />
-    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.Grpc.FunctionalTests/Kaleido.Hosting.Grpc.FunctionalTests.csproj" />
+    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.AspNet.UnitTests/Kaleido.Hosting.AspNet.UnitTests.csproj" />
+    <Project Path="tests/Composed/Hosts/Kaleido.Hosting.AspNet.FunctionalTests/Kaleido.Hosting.AspNet.FunctionalTests.csproj" />
   </Folder>
   <Folder Name="/test/">
     <File Path="tests/AGENTS.md" />
@@ -187,8 +137,7 @@
     <Project Path="tests/Events/Kaleido.Eventing.UnitTests/Kaleido.Eventing.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Composed/Libraries/">
-    <Project Path="tests/Composed/Libraries/Kaleido.Clients.Http.UnitTests/Kaleido.Clients.Http.UnitTests.csproj" />
-    <Project Path="tests/Composed/Libraries/Kaleido.Clients.Grpc.UnitTests/Kaleido.Clients.Grpc.UnitTests.csproj" />
+    <Project Path="tests/Composed/Libraries/Kaleido.Clients.UnitTests/Kaleido.Clients.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Core/">
     <Project Path="tests/Core/Kaleido.Contracts.IntegrationTests/Kaleido.Contracts.IntegrationTests.csproj" />
@@ -197,12 +146,6 @@
   <Folder Name="/test/Transports/">
     <Project Path="tests/Transports/Kaleido.Server.UnitTests/Kaleido.Server.UnitTests.csproj" />
     <Project Path="tests/Transports/Kaleido.DirectTargets.UnitTests/Kaleido.DirectTargets.UnitTests.csproj" />
-  </Folder>
-  <Folder Name="/test/Transports/Grpc/">
-    <Project Path="tests/Transports/Grpc/Kaleido.Grpc.FunctionalTests/Kaleido.Grpc.FunctionalTests.csproj" />
-    <Project Path="tests/Transports/Grpc/Kaleido.Grpc.Client.UnitTests/Kaleido.Grpc.Client.UnitTests.csproj" />
-    <Project Path="tests/Transports/Grpc/Kaleido.Grpc.UnitTests/Kaleido.Grpc.UnitTests.csproj" />
-    <Project Path="tests/Transports/Grpc/Kaleido.Grpc.Server.UnitTests/Kaleido.Grpc.Server.UnitTests.csproj" />
   </Folder>
   <Folder Name="/test/Transports/Http/">
     <Project Path="tests/Transports/Http/Kaleido.Http.UnitTests/Kaleido.Http.UnitTests.csproj" />
@@ -223,10 +166,6 @@
     <Project Path="tests/Providers/Kaleido.Provider.SQLite.FunctionalTests/Kaleido.Provider.SQLite.FunctionalTests.csproj" />
   </Folder>
   <Folder Name="/tests/" />
-  <Folder Name="/tests/Composed/" />
-  <Folder Name="/tests/Composed/Libraries/">
-    <Project Path="tests/Composed/Libraries/Kaleido.Clients.Hosting.UnitTests/Kaleido.Clients.Hosting.UnitTests.csproj" />
-  </Folder>
   <Folder Name="/tools/">
     <File Path="tools/Directory.Packages.props" />
     <File Path="tools/analyzers/README.md" />

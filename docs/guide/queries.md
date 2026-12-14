@@ -53,7 +53,7 @@ flowchart LR
 - It **counts** the total only when the page cannot tell (a full page, or an empty page past the
   start); `totalCount` is always the number of matching results.
 
-The query wire contract and endpoint behavior: [`Kaleido.Queryable.Http.Server` README](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Server/README.md). Source and view relative paths are published by the service's local `/registry`; an explicitly participating central Registry can also distribute the bindings. .NET clients validate and use those published paths at the configured target origin (or via the central gateway with service/version routing headers), rather than constructing paths ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
+The query wire contract and endpoint behavior: [`Kaleido.Queryable.Hosting` README](../../src/Capabilities/Queryable/Kaleido.Queryable.Hosting/README.md). Source and view relative paths are published by the service's local `/registry`; an explicitly participating central Registry can also distribute the bindings. .NET clients validate and use those published paths at the configured target origin (or via the central gateway with service/version routing headers), rather than constructing paths ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
 
 ## Views
 
@@ -157,7 +157,7 @@ public sealed class ShippingRateSource
 
 Kaleido validates the caller's query against `ShippingRateQueryContext` first, then hands the request
 (query and parameters) to the source, and returns its `QueryResult` **untouched**, paging included:
-the order and the total are the downstream's. The neutral outbound [`Kaleido.Queryable.Client`](../../src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md) now accepts the same `QueryRequest`/`QueryRequest<TParameters>` the source receives. The [HTTP adapter](../../src/Capabilities/Queryable/Kaleido.Queryable.Http.Client/README.md) (#616) converts the CLR `QueryBody` with [`ToApiBody()`](../../src/Capabilities/Queryable/Kaleido.Queryable.Http/README.md) before sending; no caller must build `QueryApiRequest` or JSON filter values. Remote Queryable calls need an explicit target: configure `Kaleido:Targets` with its `ServiceName`, `ServiceVersion` and `BaseUrl` origin for direct calls (app-only `/registry` read, shared ETag cache and nonblocking warmup; query uses the caller credential), or opt into central hydration with `AddRegistryHttpParticipation()` and a gateway BaseUrl. Local sources need neither.
+the order and the total are the downstream's. The outbound [`Kaleido.Queryable.Client`](../../src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md) accepts the same `QueryRequest`/`QueryRequest<TParameters>` the source receives. Its HTTP implementation (#616) converts the CLR `QueryBody` with [`ToApiBody()`](../../src/Capabilities/Queryable/Kaleido.Queryable.Http/README.md) before sending; no caller must build `QueryApiRequest` or JSON filter values. Remote Queryable calls need an explicit target: configure `Kaleido:Targets` with its `ServiceName`, `ServiceVersion` and `BaseUrl` origin for direct calls (app-only `/registry` read and verified startup cache; query uses the caller credential), or opt into central hydration with `AddRegistryHttpParticipation()` and a gateway BaseUrl. Local sources need neither.
 
 ## Who may query, and which rows
 

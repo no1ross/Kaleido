@@ -10,9 +10,9 @@ internal sealed class ProcessHttpRegistryBindingContributor : IProcessV1BindingC
 
         static BindingDefinition StepBinding(string id) => new()
         {
-            Transport = "http",
             Operation = "execute",
-            Http = new HttpBindingDefinition { Method = "POST", Path = ProcessContractUrls.ExecuteStep(id.ToLowerInvariant()) },
+            Method = "POST",
+            Path = ProcessContractUrls.ExecuteStep(id.ToLowerInvariant()),
         };
 
         return definition with
@@ -20,13 +20,11 @@ internal sealed class ProcessHttpRegistryBindingContributor : IProcessV1BindingC
             Bindings = [.. definition.Bindings,
                 new BindingDefinition
                 {
-                    Transport = "http", Operation = "execute",
-                    Http = new HttpBindingDefinition { Method = "POST", Path = ProcessContractUrls.Execute() },
+                    Operation = "execute", Method = "POST", Path = ProcessContractUrls.Execute(),
                 },
                 new BindingDefinition
                 {
-                    Transport = "http", Operation = "state",
-                    Http = new HttpBindingDefinition { Method = "GET", Path = ProcessContractUrls.ProcessStateTemplate() },
+                    Operation = "state", Method = "GET", Path = ProcessContractUrls.ProcessStateTemplate(),
                 }],
             Steps = [.. definition.Steps.Select(step => step with
             {

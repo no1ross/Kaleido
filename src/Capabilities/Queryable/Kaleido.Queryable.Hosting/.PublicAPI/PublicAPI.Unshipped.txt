@@ -1,0 +1,3 @@
+#nullable enable
+Kaleido.Queryable.Hosting.QueryableEndpointRouteBuilderExtensions
+static Kaleido.Queryable.Hosting.QueryableEndpointRouteBuilderExtensions.MapQueryable(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

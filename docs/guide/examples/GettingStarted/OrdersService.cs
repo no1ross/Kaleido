@@ -1,12 +1,12 @@
-using Kaleido.Clients.Http;
+using Kaleido.Clients;
 using Kaleido.Guide.Examples.Callers;
 using Kaleido.Http.Client.Calls;
 using Kaleido.Http.Client.Registration;
-using Kaleido.Hosting.Http;
+using Kaleido.Hosting.AspNet;
 using Kaleido.Http.Server;
 using Kaleido.Mcp;
 using Kaleido.Provider.InMemory;
-using Kaleido.Registry.Http.Client;
+using Kaleido.Registry.Client;
 using Kaleido.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -23,7 +23,7 @@ public static class OrdersService
 
     // Explicit central publication for the MCP reader recipe; the basic service does not need it.
     public static void AddOrdersWithCentralRegistry(IServiceCollection services, IConfiguration configuration) =>
-        AddOrdersCore(services, configuration).AddRegistryHttpParticipation().AddHttpClients();
+        AddOrdersCore(services, configuration).AddRegistryHttpParticipation().AddClients();
 
     private static IKaleidoBuilder AddOrdersCore(IServiceCollection services, IConfiguration configuration)
     {
@@ -36,7 +36,7 @@ public static class OrdersService
             ServiceVersion = "1",
             Assemblies = [typeof(OrderSource).Assembly],
         })
-            .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // local evaluation only
+            .AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }) // local evaluation only
             .AddInMemoryProviders();  // local evaluation only: nothing survives a restart
         // end snippet
         return orders;
@@ -72,7 +72,7 @@ public static class OrdersService
             .AddHttp()
             .AddKaleidoClientHandler<TokenExchangeHandler>()
             .AddRegistryHttpParticipation(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
-            .AddHttpClients()
+            .AddClients()
             .AddMcp();
         // end snippet
     }

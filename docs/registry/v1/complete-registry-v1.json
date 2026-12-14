@@ -88,10 +88,10 @@
                   }, "allowedValues": [], "deniedValues": []
                 }, "classifications": []
               },
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/placeorderstep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/placeorderstep" }]
             }
           ],
-          "bindings": [{ "transport": "http", "operation": "state", "http": { "method": "GET", "path": "/processes/{processId}" } }]
+          "bindings": [{ "operation": "state", "method": "GET", "path": "/processes/{processId}" }]
         }
       ],
       "queryables": []
@@ -158,17 +158,13 @@
                 }
               },
               "paging": { "defaultPageSize": 25, "maximumPageSize": 100, "defaultSort": [{ "field": "Name", "direction": "ascending" }] },
-              "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/customerquery/activecustomers/query" } }]
+              "bindings": [{ "operation": "query", "method": "POST", "path": "/queryable/customerquery/activecustomers/query" }]
             }
           ],
-          "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/customerquery/query" } }]
+          "bindings": [{ "operation": "query", "method": "POST", "path": "/queryable/customerquery/query" }]
         }
       ]
     }
-  ],
-  "routing": [
-    { "service": { "name": "orders", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] },
-    { "service": { "name": "customers", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] }
   ],
   "diagnostics": {
     "errors": [{ "code": "registry_refresh_failed", "source": "registry", "message": "A Registry read could not be refreshed." }],

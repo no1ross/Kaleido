@@ -7,7 +7,7 @@ public sealed class KaleidoDirectTargets
 {
     internal IReadOnlyList<KaleidoDirectServiceTarget> Targets { get; }
 
-    /// <summary>Copies and validates deployment-owned service/version origins without inferring supported protocols.</summary>
+    /// <summary>Copies and validates deployment-owned service/version origins without discovering destinations.</summary>
     /// <param name="targets">The configured direct service origins, not Registry publications or instance addresses.</param>
     public KaleidoDirectTargets(IEnumerable<KaleidoDirectServiceTarget> targets)
     {
@@ -19,10 +19,10 @@ public sealed class KaleidoDirectTargets
             if (target is null || !Valid(target) || !keys.Add($"{target.ServiceName}/{target.ServiceVersion}"))
             {
                 throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
-                    "Each direct target needs a unique service/version, an origin-only http(s) BaseUrl without credentials and an optional http/grpc Transport.");
+                    "Each direct target needs a unique service/version and an origin-only http(s) BaseUrl without credentials.");
             }
 
-            destinations.Add(target with { Transport = target.Transport?.ToLowerInvariant() });
+            destinations.Add(target with { });
         }
 
         Targets = destinations.AsReadOnly();
@@ -37,8 +37,7 @@ public sealed class KaleidoDirectTargets
             return false;
         }
 
-        return (target.Transport is null || target.Transport.ToLowerInvariant() is "http" or "grpc")
-            && origin.Scheme is "http" or "https" && origin.UserInfo.Length == 0
+        return origin.Scheme is "http" or "https" && origin.UserInfo.Length == 0
             && string.Equals(origin.AbsolutePath, "/", StringComparison.Ordinal)
             && origin.Query.Length == 0 && origin.Fragment.Length == 0;
     }

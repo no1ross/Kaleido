@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Kaleido.Hosting.Http;
+using Kaleido.Hosting.AspNet;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;

@@ -14,21 +14,17 @@ internal sealed class QueryableHttpRegistryBindingContributor : IQueryableV1Bind
         {
             Bindings = [.. definition.Bindings, new BindingDefinition
             {
-                Transport = "http",
                 Operation = "query",
-                Http = new HttpBindingDefinition { Method = "POST", Path = QueryableContractUrls.QuerySourceQuery(sourceName) },
+                Method = "POST",
+                Path = QueryableContractUrls.QuerySourceQuery(sourceName),
             }],
             Views = [.. definition.Views.Select(view => view with
             {
                 Bindings = [.. view.Bindings, new BindingDefinition
                 {
-                    Transport = "http",
                     Operation = "query",
-                    Http = new HttpBindingDefinition
-                    {
-                        Method = "POST",
-                        Path = QueryableContractUrls.QueryViewQuery(sourceName, view.Id.ToLowerInvariant()),
-                    },
+                    Method = "POST",
+                    Path = QueryableContractUrls.QueryViewQuery(sourceName, view.Id.ToLowerInvariant()),
                 }],
             })],
         };

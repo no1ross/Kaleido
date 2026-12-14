@@ -8,7 +8,6 @@
     "partial": false
   },
   "services": [],
-  "routing": [],
   "diagnostics": {
     "errors": [],
     "missingServices": []

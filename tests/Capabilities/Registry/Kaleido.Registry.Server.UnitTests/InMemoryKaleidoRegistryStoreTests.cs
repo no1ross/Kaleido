@@ -34,7 +34,6 @@ public sealed class InMemoryKaleidoRegistryStoreTests
             Snapshot = new RegistrySnapshot { GeneratedAt = Start },
             Diagnostics = new RegistryDiagnostics(),
             Services = [new ServiceDefinition { Id = identity, Availability = new AvailabilityDefinition { Status = "notReported" } }],
-            Routing = [new RouteDefinition { Service = identity }],
         };
 
         await store.AddRegistrationAsync(registration, capabilities, Cancel);

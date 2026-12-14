@@ -16,6 +16,6 @@
 	</ItemGroup>
 	<ItemGroup>
 		<!-- The ASP.NET Process adapter maps and names these versioned routes. -->
-		<InternalsVisibleTo Include="Kaleido.Process.Http.Server" />
+		<InternalsVisibleTo Include="Kaleido.Process.Hosting" />
 	</ItemGroup>
 </Project>

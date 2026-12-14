@@ -6,3 +6,5 @@ Kaleido.Queryable.Client.IKaleidoQueryableClient.QueryViewAsync<TParameters, TVi
 Kaleido.Queryable.Client.IKaleidoQueryableClientFactory
 Kaleido.Queryable.Client.IKaleidoQueryableClientFactory.GetClient(string! serviceName) -> Kaleido.Queryable.Client.IKaleidoQueryableClient!
 Kaleido.Queryable.Client.IKaleidoQueryableClientFactory.GetClient(string! serviceName, string! serviceVersion) -> Kaleido.Queryable.Client.IKaleidoQueryableClient!
+Kaleido.Queryable.Client.QueryableHttpClientServiceCollectionExtensions
+static Kaleido.Queryable.Client.QueryableHttpClientServiceCollectionExtensions.AddQueryableHttpClient(this Kaleido.IKaleidoBuilder! builder, Kaleido.Http.Client.Configuration.KaleidoClientOptions? options = null) -> Kaleido.IKaleidoBuilder!

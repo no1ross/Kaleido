@@ -7,7 +7,7 @@ using Kaleido.Http.Server;
 using Kaleido.Process;
 using Kaleido.Process.Eventing;
 using Kaleido.Process.Execution;
-using Kaleido.Process.Http.Server;
+using Kaleido.Process.Hosting;
 using Kaleido.Provider.SQLite;
 using Kaleido.Server;
 using Microsoft.AspNetCore.Builder;

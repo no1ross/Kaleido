@@ -34,21 +34,21 @@ public sealed class ProcessHttpRegistryBindingContributorTests : Kaleido.UnitTes
 
         Assert.Equal("Order fulfillment", result.Description);
         Assert.Equal(["execute", "state"], result.Bindings.Select(x => x.Operation));
-        Assert.Equal(["POST", "GET"], result.Bindings.Select(x => x.Http?.Method));
-        Assert.Equal(["/processes/execute", "/processes/{processId}"], result.Bindings.Select(x => x.Http?.Path));
+        Assert.Equal(["POST", "GET"], result.Bindings.Select(x => x.Method));
+        Assert.Equal(["/processes/execute", "/processes/{processId}"], result.Bindings.Select(x => x.Path));
         Assert.Equal(["Approve"], result.InitialSteps);
         var bound = Assert.Single(Assert.Single(result.Steps).Bindings);
-        Assert.Equal(("http", "execute", "POST", "/processes/steps/approve"),
-            (bound.Transport, bound.Operation, bound.Http?.Method, bound.Http?.Path));
+        Assert.Equal(("execute", "POST", "/processes/steps/approve"),
+            (bound.Operation, bound.Method, bound.Path));
         Assert.Same(input, Assert.Single(result.Steps).Inputs.Single());
         Assert.Empty(published.Bindings);
         Assert.Empty(step.Bindings);
     }
 
     [Fact]
-    public void Bind_PreservesOtherTransportBindingsWithoutChangingRules()
+    public void Bind_PreservesExistingBindingsWithoutChangingRules()
     {
-        var other = new BindingDefinition { Transport = "grpc", Operation = "query" };
+        var other = new BindingDefinition { Operation = "execute", Method = "POST", Path = "/processes/steps/review" };
         var step = new StepDefinition
         {
             Id = "Review",

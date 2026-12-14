@@ -3,8 +3,7 @@ using System.Net.Http.Json;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Hosting.Http;
-using Kaleido.Registry.Control.Http.Server;
+using Kaleido.Hosting.AspNet;
 using Microsoft.Extensions.Compliance.Classification;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Builder;
@@ -40,12 +39,9 @@ public sealed class RegistryPublicationIntegrationTests
         var source = Assert.Single(service.Queryables);
         Assert.Equal("CatalogSource", source.Id);
         Assert.Equal("Catalog entries", source.Description);
-        var route = Assert.Single(catalog.Routing);
-        Assert.Equal(service.Id, route.Service);
-        Assert.Equal("/", Assert.IsType<HttpRouteDefinition>(Assert.Single(route.Transports).Http).BasePath);
         var sourceBinding = Assert.Single(source.Bindings);
-        Assert.Equal(("http", "query", "POST", "/queryable/catalogsource/query"),
-            (sourceBinding.Transport, sourceBinding.Operation, sourceBinding.Http?.Method, sourceBinding.Http?.Path));
+        Assert.Equal(("query", "POST", "/queryable/catalogsource/query"),
+            (sourceBinding.Operation, sourceBinding.Method, sourceBinding.Path));
         var name = Assert.Single(source.Fields, field => field.Id == "name");
         Assert.Equal("The record's display name", name.Description);
         Assert.Equal([new ClassificationDefinition { Namespace = "Catalog", Code = "Personal" }], name.Classifications);
@@ -61,7 +57,7 @@ public sealed class RegistryPublicationIntegrationTests
         Assert.Equal(10, source.Paging?.MaximumPageSize);
         var view = Assert.Single(source.Views);
         Assert.Equal("Catalog view", view.DisplayName);
-        Assert.Equal("/queryable/catalogsource/catalogview/query", Assert.Single(view.Bindings).Http?.Path);
+        Assert.Equal("/queryable/catalogsource/catalogview/query", Assert.Single(view.Bindings).Path);
         var category = Assert.Single(view.Parameters);
         Assert.Equal("category", category.Id);
         Assert.True(category.Presence.Required);
@@ -375,12 +371,12 @@ public sealed class RegistryPublicationIntegrationTests
             Assemblies = [typeof(RegistryPublicationIntegrationTests).Assembly],
             TypeFilter = _ => false,
         })
-            .AddCentralRegistryHttpHosting(
+            .AddCentralRegistry(
                 serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None },
                 registryOptions: new() { Cache = new KaleidoRegistryCacheOptions { ViewTtl = time is null ? TimeSpan.FromHours(1) : TimeSpan.FromSeconds(1) } })
             .AddInMemoryRegistryStore();
         var app = builder.Build();
-        app.MapKaleido().MapCentralRegistry();
+        app.MapKaleido();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
     }

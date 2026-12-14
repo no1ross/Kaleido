@@ -16,7 +16,7 @@
               "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
               "access": { "mode": "authenticated", "requirements": [] },
               "inputs": [],
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/startintakestep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/startintakestep" }]
             },
             {
               "id": "ValidateMemberStep", "displayName": "Validate member", "description": "Checks the selected member and coverage before capture.",
@@ -24,7 +24,7 @@
               "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
               "access": { "mode": "authenticated", "requirements": [] },
               "inputs": [],
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/validatememberstep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/validatememberstep" }]
             },
             {
               "id": "CaptureMemberStep", "displayName": "Intake - Capture Member",
@@ -62,10 +62,10 @@
                   "classifications": []
                 }
               ],
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/capturememberstep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/capturememberstep" }]
             }
           ],
-          "bindings": [{ "transport": "http", "operation": "state", "http": { "method": "GET", "path": "/processes/{processId}" } }]
+          "bindings": [{ "operation": "state", "method": "GET", "path": "/processes/{processId}" }]
         }
       ], "queryables": []
     },
@@ -135,9 +135,9 @@
                 }
               }, "allowedValues": [], "deniedValues": [] } },
               "paging": { "defaultPageSize": 25, "maximumPageSize": 250, "defaultSort": [{ "field": "DisplayName", "direction": "ascending" }] },
-              "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/memberquerycontextsource/membersearchviewsource/query" } }]
+              "bindings": [{ "operation": "query", "method": "POST", "path": "/queryable/memberquerycontextsource/membersearchviewsource/query" }]
             }
-          ], "bindings": [{ "transport": "http", "operation": "query", "http": { "method": "POST", "path": "/queryable/memberquerycontextsource/query" } }]
+          ], "bindings": [{ "operation": "query", "method": "POST", "path": "/queryable/memberquerycontextsource/query" }]
         }
       ]
     },
@@ -155,7 +155,7 @@
               "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
               "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["radiology"], "match": "any" }] },
               "inputs": [],
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/startradiologyintakestep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/startradiologyintakestep" }]
             },
             {
               "id": "ReviewPriorAuthorizationStep", "displayName": "Review prior authorization",
@@ -163,7 +163,7 @@
               "behavior": { "purpose": "operation", "repeatable": false, "destructive": false, "external": false, "requiresConfirmation": false },
               "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["radiology"], "match": "any" }] },
               "inputs": [],
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/reviewpriorauthorizationstep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/reviewpriorauthorizationstep" }]
             },
             {
               "id": "SubmitPriorAuthorizationStep", "displayName": "Submit Prior Authorization",
@@ -172,17 +172,12 @@
               "behavior": { "purpose": "information", "repeatable": false, "destructive": true, "external": true, "requiresConfirmation": false },
               "access": { "mode": "restricted", "requirements": [{ "type": "role", "values": ["radiology"], "match": "any" }] },
               "inputs": [],
-              "bindings": [{ "transport": "http", "operation": "execute", "http": { "method": "POST", "path": "/processes/steps/submitpriorauthorizationstep" } }]
+              "bindings": [{ "operation": "execute", "method": "POST", "path": "/processes/steps/submitpriorauthorizationstep" }]
             }
           ], "bindings": []
         }
       ], "queryables": []
     }
-  ],
-  "routing": [
-    { "service": { "name": "intake", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] },
-    { "service": { "name": "member", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] },
-    { "service": { "name": "radiology", "version": "1" }, "transports": [{ "transport": "http", "http": { "basePath": "/" } }] }
   ],
   "diagnostics": { "errors": [], "missingServices": [] }
 }

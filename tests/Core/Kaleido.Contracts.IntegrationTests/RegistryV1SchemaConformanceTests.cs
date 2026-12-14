@@ -94,15 +94,6 @@ public sealed class RegistryV1SchemaConformanceTests
         var instanceId = Guid.Parse("9e8e8520-343d-4f21-b1b1-05e166e5aa53");
         var service = new Registry.V1.ServiceReference { Name = "intake", Version = "1" };
         var availability = new Registry.V1.AvailabilityDefinition { Status = Registry.V1.RegistryAvailabilityNames.Available };
-        var route = new Registry.V1.RouteDefinition
-        {
-            Service = service,
-            Transports = [new Registry.V1.TransportRouteDefinition
-            {
-                Transport = "http",
-                Http = new Registry.V1.HttpRouteDefinition { BasePath = "/" },
-            }],
-        };
         var instance = new Registry.V1.RegistryInstanceStatus
         {
             InstanceId = instanceId,
@@ -135,7 +126,6 @@ public sealed class RegistryV1SchemaConformanceTests
                     Service = service,
                     IsCurrent = true,
                     Availability = availability,
-                    Routing = [route],
                     ReadyInstances = 1,
                     Instances = [instance],
                 }],
@@ -150,7 +140,6 @@ public sealed class RegistryV1SchemaConformanceTests
                     Service = service,
                     IsCurrent = true,
                     Availability = availability,
-                    Routing = [route],
                 }],
             },
             new Registry.V1.RegistryErrorResponse { Contract = contract },
@@ -168,6 +157,28 @@ public sealed class RegistryV1SchemaConformanceTests
             Assert.True(evaluation.IsValid, $"{document.GetType().Name}: {JsonSerializer.Serialize(evaluation)}");
             Assert.NotNull(JsonSerializer.Deserialize(wire?.ToJsonString() ?? throw new InvalidOperationException("No serialized control document."), document.GetType(), WireOptions));
         }
+    }
+
+    [Fact]
+    public void RegistryV1_ExposesOnlyFlatHttpBindingsAndNoTransportRouting()
+    {
+        foreach (var type in new[]
+        {
+            typeof(Registry.V1.RegistryDocument),
+            typeof(Registry.V1.RegistryRegistration),
+            typeof(Registry.V1.RegistryServiceStatus),
+            typeof(Registry.V1.RegistryServiceAvailability),
+        })
+        {
+            Assert.Null(type.GetProperty("Routing"));
+        }
+
+        var binding = typeof(Registry.V1.BindingDefinition);
+        Assert.Null(binding.GetProperty("Transport"));
+        Assert.Null(binding.GetProperty("Http"));
+        Assert.Null(binding.GetProperty("Grpc"));
+        Assert.NotNull(binding.GetProperty("Method"));
+        Assert.NotNull(binding.GetProperty("Path"));
     }
 
     [Fact]
@@ -202,37 +213,22 @@ public sealed class RegistryV1SchemaConformanceTests
     }
 
     [Fact]
-    public void GrpcBindingAndLogicalRoute_AreValidWithoutAnOriginOrHttpDetail()
+    public void RemovedTransportFields_AreRejectedByTheDocumentSchema()
     {
+        var empty = JsonNode.Parse(File.ReadAllText(Path.Combine(Fixtures, "minimal-registry-v1.json")))
+            ?? throw new InvalidOperationException("Minimal Registry example is empty.");
+        empty["routing"] = new JsonArray();
+        Assert.False(Schema.Evaluate(empty).IsValid);
+
         var document = JsonNode.Parse(File.ReadAllText(Path.Combine(Fixtures, "complete-registry-v1.json")))
-            ?? throw new InvalidOperationException("Registry example is empty.");
-        var bindings = document["services"]?[0]?["processes"]?[0]?["steps"]?[0]?["bindings"]?.AsArray()
-            ?? throw new InvalidOperationException("Example process step has no bindings.");
-        bindings.Add(new JsonObject
-        {
-            ["transport"] = "grpc",
-            ["operation"] = "execute",
-            ["grpc"] = new JsonObject { ["service"] = "kaleido.grpc.v1.KaleidoProcess", ["method"] = "Execute" },
-        });
-        var transports = document["routing"]?[0]?["transports"]?.AsArray()
-            ?? throw new InvalidOperationException("Example service has no transports.");
-        transports.Add(new JsonObject { ["transport"] = "grpc" });
-
-        Assert.True(Schema.Evaluate(document).IsValid);
-        var model = JsonSerializer.Deserialize<Registry.V1.RegistryDocument>(document.ToJsonString(), WireOptions);
-        var published = Assert.Single(Assert.IsType<Registry.V1.RegistryDocument>(model).Services[0].Processes[0].Steps[0].Bindings,
-            binding => binding.Transport == "grpc");
-        Assert.Equal(("kaleido.grpc.v1.KaleidoProcess", "Execute"), (published.Grpc?.Service, published.Grpc?.Method));
-        Assert.True(JsonNode.DeepEquals(document, JsonSerializer.SerializeToNode(model, WireOptions)));
-
-        var invalid = document.DeepClone();
-        invalid["routing"]?[0]?["transports"]?[1]?["http"] = new JsonObject { ["basePath"] = "/" };
-        Assert.False(Schema.Evaluate(invalid).IsValid);
-        invalid = document.DeepClone();
-        var grpcBinding = invalid["services"]?[0]?["processes"]?[0]?["steps"]?[0]?["bindings"]?[1]?.AsObject()
-            ?? throw new InvalidOperationException("Example gRPC binding is missing.");
-        Assert.True(grpcBinding.Remove("grpc"));
-        Assert.False(Schema.Evaluate(invalid).IsValid);
+            ?? throw new InvalidOperationException("Complete Registry example is empty.");
+        var binding = document["services"]?[0]?["processes"]?[0]?["steps"]?[0]?["bindings"]?[0]?.AsObject()
+            ?? throw new InvalidOperationException("Example process step has no binding.");
+        binding["transport"] = "grpc";
+        Assert.False(Schema.Evaluate(document).IsValid);
+        Assert.True(binding.Remove("transport"));
+        binding["grpc"] = new JsonObject { ["service"] = "kaleido.grpc.v1.KaleidoProcess", ["method"] = "Execute" };
+        Assert.False(Schema.Evaluate(document).IsValid);
     }
 
     private static string DefinitionName(Type type, JsonElement definitions)

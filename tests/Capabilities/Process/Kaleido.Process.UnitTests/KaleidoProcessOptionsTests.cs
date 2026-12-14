@@ -12,6 +12,7 @@ public sealed class KaleidoProcessOptionsTests : SutFixture<KaleidoProcessOption
     public void Defaults_InheritTheServiceRuleAndDoNotMarkAnEntry()
     {
         Assert.False(Sut.IsEntryProcessor);
+        Assert.False(Sut.IncludeFrameworkMessages);
         Assert.Null(Sut.DefaultAuthorization);
         Assert.Equal("Kaleido:Process", ((IKaleidoOptions)Sut).ConfigurationPath);
         ((IKaleidoOptions)Sut).Validate();

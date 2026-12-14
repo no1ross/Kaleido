@@ -13,6 +13,6 @@
 		<Using Include="Kaleido.Queryable.Query" />
 	</ItemGroup>
 	<ItemGroup>
-		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Server" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting" />
 	</ItemGroup>
 </Project>

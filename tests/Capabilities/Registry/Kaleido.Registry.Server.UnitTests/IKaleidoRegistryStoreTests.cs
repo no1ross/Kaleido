@@ -35,11 +35,6 @@ public abstract class IKaleidoRegistryStoreTests
                 Availability = new AvailabilityDefinition { Status = "notReported" },
                 Processes = [new ProcessDefinition { Id = processId }],
             }],
-            Routing = [new RouteDefinition
-            {
-                Service = identity,
-                Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }],
-            }],
         });
     }
 

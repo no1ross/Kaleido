@@ -37,8 +37,6 @@ Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.BaseUrl.get -> stri
 Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.BaseUrl.init -> void
 Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.Equals(Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions? other) -> bool
 Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.KaleidoDirectTargetOptions() -> void
-Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.Transport.get -> string?
-Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.Transport.init -> void
 Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceName.get -> string!
 Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceName.init -> void
 Kaleido.Http.Client.Configuration.KaleidoDirectTargetOptions.ServiceVersion.get -> string!

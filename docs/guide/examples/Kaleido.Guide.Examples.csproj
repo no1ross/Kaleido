@@ -28,18 +28,17 @@
         <ProjectReference Include="..\..\..\src\Transports\Kaleido.Server\Kaleido.Server.csproj" />
         <ProjectReference Include="..\..\..\src\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
         <ProjectReference Include="..\..\..\src\Transports\Http\Kaleido.Http.Client\Kaleido.Http.Client.csproj" />
-        <ProjectReference Include="..\..\..\src\Composed\Hosts\Kaleido.Hosting.Http\Kaleido.Hosting.Http.csproj" />
+        <ProjectReference Include="..\..\..\src\Composed\Hosts\Kaleido.Hosting.AspNet\Kaleido.Hosting.AspNet.csproj" />
         <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Client\Kaleido.Process.Client.csproj" />
-        <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Http.Client\Kaleido.Process.Http.Client.csproj" />
-        <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Http.Server\Kaleido.Process.Http.Server.csproj" />
-        <ProjectReference Include="..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Http.Client\Kaleido.Queryable.Http.Client.csproj" />
-        <ProjectReference Include="..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Http.Server\Kaleido.Queryable.Http.Server.csproj" />
-        <ProjectReference Include="..\..\..\src\Capabilities\Registry\Kaleido.Registry.Http.Client\Kaleido.Registry.Http.Client.csproj" />
+        <ProjectReference Include="..\..\..\src\Capabilities\Process\Kaleido.Process.Hosting\Kaleido.Process.Hosting.csproj" />
+        <ProjectReference Include="..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Client\Kaleido.Queryable.Client.csproj" />
+        <ProjectReference Include="..\..\..\src\Capabilities\Queryable\Kaleido.Queryable.Hosting\Kaleido.Queryable.Hosting.csproj" />
+        <ProjectReference Include="..\..\..\src\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
         <ProjectReference Include="..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
         <ProjectReference Include="..\..\..\src\Mcp\Mcp\Kaleido.Mcp.csproj" />
         <ProjectReference Include="..\..\..\src\Observability\Observability.OpenTelemetry\Kaleido.Observability.OpenTelemetry.csproj" />
         <ProjectReference Include="..\..\..\tools\analyzers\Kaleido.Analyzers\Kaleido.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
-        <ProjectReference Include="..\..\..\src\Composed\Libraries\Kaleido.Clients.Http\Kaleido.Clients.Http.csproj" />
+        <ProjectReference Include="..\..\..\src\Composed\Libraries\Kaleido.Clients\Kaleido.Clients.csproj" />
     </ItemGroup>
 
 </Project>

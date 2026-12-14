@@ -22,6 +22,13 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
                 "Kaleido:Clients is obsolete; use Kaleido:Targets for direct versions or Kaleido:BaseUrl for central participation.");
         }
 
+        if (builder.Configuration.GetSection("Kaleido:Targets").GetChildren()
+            .Any(target => target.GetSection("Transport").Value is not null))
+        {
+            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
+                "Kaleido:Targets no longer accepts a Transport setting; direct targets use HTTP.");
+        }
+
         var services = builder.Services;
         if (services.Any(x => x.ServiceType == typeof(KaleidoClientOptions)))
         {

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Kaleido.Process.Client;
 
 namespace Kaleido.Mcp.FunctionalTests.Infrastructure.HandOff
 {

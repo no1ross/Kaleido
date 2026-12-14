@@ -13,22 +13,17 @@ public sealed class ControlRegistryTests : SutFixture
     private static readonly RegistryCaller Nobody = new(null, []);
     private static readonly string[] RadiologyOnly = ["radiology"];
     private static RegistryContractDescriptor Contract => new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
-    private static TransportRouteDefinition HttpRoute => new() { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
 
     private readonly Mock<IKaleidoRegistryStore> store = new();
     private readonly Mock<IRegistryCache> cache = new();
     private readonly Mock<IRegistryRegistrants> registrants = new();
     private readonly Mock<IRegistryTransportPublicationValidator> httpValidator = new();
-    private readonly Mock<IRegistryTransportPublicationValidator> grpcValidator = new();
     private KaleidoServerOptions serverOptions = new();
     private readonly FakeTimeProvider time = new(Start);
     private static readonly KaleidoRegistryOptions Options = new();
 
     public ControlRegistryTests()
     {
-        httpValidator.SetupGet(x => x.Transport).Returns("http");
-        httpValidator.Setup(x => x.DefaultRoute(It.IsAny<RegistryRegistration>())).Returns(HttpRoute);
-        grpcValidator.SetupGet(x => x.Transport).Returns("grpc");
         cache.Setup(x => x.InvalidateViewAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         registrants.Setup(x => x.MayRegister(RadiologyCaller, "radiology")).Returns(true);
         registrants.Setup(x => x.ServicesOf(It.IsAny<RegistryCaller>())).Returns([]);
@@ -39,7 +34,7 @@ public sealed class ControlRegistryTests : SutFixture
 
     private ControlRegistry CreateSut(IEnumerable<IRegistryTransportPublicationValidator>? validators = null) =>
         new(store.Object, cache.Object, Options, registrants.Object, serverOptions,
-            validators ?? [httpValidator.Object, grpcValidator.Object], time);
+            validators ?? [httpValidator.Object], time);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -63,9 +58,6 @@ public sealed class ControlRegistryTests : SutFixture
         HeartbeatIntervalMilliseconds = (long)Options.HeartbeatInterval.TotalMilliseconds,
         LeaseUntilUtc = now + Options.Lease,
     };
-
-    private static RouteDefinition Route(RegistryRegistration registration, params TransportRouteDefinition[] transports) =>
-        new() { Service = registration.Service, Transports = transports };
 
     [Fact]
     public async Task Register_StoresTheVersionsRecord_TheInstance_AndTheCurrentVersion_AndLeasesIt()
@@ -96,14 +88,12 @@ public sealed class ControlRegistryTests : SutFixture
         Assert.Equal(RegistryAvailabilityNames.NotReported, Assert.Single(published.Services).Availability.Status);
         Assert.Equal(registration.Processes, Assert.Single(published.Services).Processes);
         Assert.Equal(registration.Queryables, Assert.Single(published.Services).Queryables);
-        Assert.Equal(HttpRoute, Assert.Single(Assert.Single(published.Routing).Transports));
-        Assert.Equal("/processes/execute", Assert.Single(Assert.Single(Assert.Single(published.Services).Processes).Bindings).Http?.Path);
-        Assert.Equal("/queryable/scansource/query", Assert.Single(Assert.Single(Assert.Single(published.Services).Queryables).Bindings).Http?.Path);
+        Assert.Equal("/processes/execute", Assert.Single(Assert.Single(Assert.Single(published.Services).Processes).Bindings).Path);
+        Assert.Equal("/queryable/scansource/query", Assert.Single(Assert.Single(Assert.Single(published.Services).Queryables).Bindings).Path);
         Assert.Equal(new RegistryInstanceRecord { InstanceId = registration.InstanceId, ServiceName = "radiology", ServiceVersion = "2026-11", BuildVersion = stored.BuildVersion, RegisteredUtc = Start, LastHeartbeatUtc = Start }, instance);
         store.Verify(x => x.GetOrSetCurrentVersionAsync("radiology", "2026-11", Cancel), Times.Once);
         cache.Verify(x => x.InvalidateViewAsync(Cancel), Times.Once);
-        httpValidator.Verify(x => x.DefaultRoute(registration), Times.Once);
-        httpValidator.Verify(x => x.Validate(registration, It.Is<TransportRouteDefinition>(route => route.Http!.BasePath == "/")), Times.Once);
+        httpValidator.Verify(x => x.Validate(registration), Times.Once);
     }
 
     // Instances of the same build name one immutable publication: the store keeps one record for it.
@@ -120,7 +110,7 @@ public sealed class ControlRegistryTests : SutFixture
     }
 
     [Fact]
-    public async Task Register_AChangedTransportBinding_UsesTheBuildVersionProvidedByTheService()
+    public async Task Register_AChangedHttpBinding_UsesTheBuildVersionProvidedByTheService()
     {
         var builds = new List<string>();
         store.Setup(x => x.AddRegistrationAsync(It.IsAny<RegistryRegistrationRecord>(), It.IsAny<RegistryDocument>(), Cancel))
@@ -128,37 +118,8 @@ public sealed class ControlRegistryTests : SutFixture
             .Returns(Task.CompletedTask);
         await CreateSut().RegisterAsync(Registration(), RadiologyCaller, Cancel);
         var next = Registration() with { BuildVersion = "1.0.0-preview.2" };
-        await CreateSut().RegisterAsync(next with { Routing = [Route(next, HttpRoute, new TransportRouteDefinition { Transport = "grpc" })] }, RadiologyCaller, Cancel);
+        await CreateSut().RegisterAsync(next with { Processes = [Assert.Single(next.Processes) with { Bindings = [Http("execute", "POST", "/processes/execute")] }] }, RadiologyCaller, Cancel);
         Assert.Equal(["1.0.0-preview.1", "1.0.0-preview.2"], builds);
-    }
-
-    [Fact]
-    public async Task Register_TransportNamesAreNormalizedWithoutChangingTheSubmittedRoute()
-    {
-        RegistryDocument? published = null;
-        store.Setup(x => x.AddRegistrationAsync(It.IsAny<RegistryRegistrationRecord>(), It.IsAny<RegistryDocument>(), Cancel))
-            .Callback((RegistryRegistrationRecord _, RegistryDocument document, CancellationToken _) => published = document)
-            .Returns(Task.CompletedTask);
-        var registration = Registration();
-        registration = registration with { Routing = [Route(registration, HttpRoute with { Transport = "HTTP" })] };
-
-        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
-
-        Assert.Equal(RegistryAnswerKind.Leased, answer.Kind);
-        Assert.Equal("http", Assert.Single(Assert.Single(Assert.IsType<RegistryDocument>(published).Routing).Transports).Transport);
-        Assert.Equal("HTTP", Assert.Single(Assert.Single(registration.Routing).Transports).Transport);
-    }
-
-    [Theory]
-    [InlineData("other")]
-    [InlineData("grpc")]
-    public async Task Register_ADeclaredTransportWithoutAnInstalledValidator_IsRefused(string transport)
-    {
-        var registration = Registration();
-        registration = registration with { Routing = [Route(registration, new TransportRouteDefinition { Transport = transport })] };
-        var answer = await CreateSut([httpValidator.Object]).RegisterAsync(registration, RadiologyCaller, Cancel);
-        Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
-        store.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -173,7 +134,6 @@ public sealed class ControlRegistryTests : SutFixture
     public async Task Register_DuplicateValidatorsForADeclaredTransport_AreRefused()
     {
         var registration = Registration();
-        registration = registration with { Routing = [Route(registration, HttpRoute)] };
         var answer = await CreateSut([httpValidator.Object, httpValidator.Object]).RegisterAsync(registration, RadiologyCaller, Cancel);
         Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
         store.VerifyNoOtherCalls();
@@ -188,34 +148,9 @@ public sealed class ControlRegistryTests : SutFixture
     }
 
     [Fact]
-    public async Task Register_AnEmptyPublicationWithoutAnInstalledValidator_HasNoFabricatedRoute()
+    public async Task Register_AnEmptyPublicationWithoutAnInstalledValidator_IsRefused()
     {
-        RegistryDocument? published = null;
-        store.Setup(x => x.AddRegistrationAsync(It.IsAny<RegistryRegistrationRecord>(), It.IsAny<RegistryDocument>(), Cancel))
-            .Callback((RegistryRegistrationRecord _, RegistryDocument catalog, CancellationToken _) => published = catalog)
-            .Returns(Task.CompletedTask);
-        store.Setup(x => x.SaveInstanceAsync(It.IsAny<RegistryInstanceRecord>(), Cancel)).Returns(Task.CompletedTask);
         var answer = await CreateSut([]).RegisterAsync(Registration() with { Processes = [], Queryables = [] }, RadiologyCaller, Cancel);
-        Assert.Equal(RegistryAnswerKind.Leased, answer.Kind);
-        Assert.NotNull(published);
-        Assert.Empty(Assert.Single(published.Routing).Transports);
-    }
-
-    [Theory]
-    [InlineData("null entry")]
-    [InlineData("empty name")]
-    [InlineData("duplicate")]
-    public async Task Register_InvalidTransportDeclarations_AreRefusedBeforeStorage(string kind)
-    {
-        var transports = kind switch
-        {
-            "null entry" => new TransportRouteDefinition[] { null! },
-            "empty name" => [new TransportRouteDefinition { Transport = "" }],
-            _ => [HttpRoute, HttpRoute],
-        };
-        var registration = Registration();
-        registration = registration with { Routing = [Route(registration, transports)] };
-        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
         Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
         store.VerifyNoOtherCalls();
     }
@@ -231,32 +166,10 @@ public sealed class ControlRegistryTests : SutFixture
         {
             Processes = [process with { Steps = nullEntry ? [null!] : [new StepDefinition { Id = "Invalid", Availability = new StepAvailabilityDefinition(), Behavior = new StepBehaviorDefinition { Purpose = StepPurposeNames.Operation }, Inputs = null! }] }],
         };
-        httpValidator.Setup(x => x.Validate(registration, It.IsAny<TransportRouteDefinition>())).Returns("Invalid process inputs.");
+        httpValidator.Setup(x => x.Validate(registration)).Returns("Invalid process inputs.");
         var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
         Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
-        httpValidator.Verify(x => x.Validate(registration, It.IsAny<TransportRouteDefinition>()), Times.Once);
-        store.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task Register_GrpcBindingWithoutAnInstalledTransportRoute_IsRefused()
-    {
-        var registration = Registration();
-        registration = registration with
-        {
-            Processes = [Assert.Single(registration.Processes) with
-            {
-                Bindings = [new BindingDefinition
-                {
-                    Transport = "grpc",
-                    Operation = "execute",
-                    Grpc = new GrpcBindingDefinition { Service = "kaleido.grpc.v1.KaleidoProcess", Method = "Execute" },
-                }],
-            }],
-        };
-        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
-
-        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
+        httpValidator.Verify(x => x.Validate(registration), Times.Once);
         store.VerifyNoOtherCalls();
     }
 
@@ -270,6 +183,7 @@ public sealed class ControlRegistryTests : SutFixture
             ? registration with { Queryables = [Assert.Single(registration.Queryables) with { Bindings = [null!] }] }
             : registration with { Processes = [Assert.Single(registration.Processes) with { Bindings = [null!] }] };
 
+        httpValidator.Setup(x => x.Validate(registration)).Returns("Null capability binding.");
         var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
 
         Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));
@@ -279,18 +193,14 @@ public sealed class ControlRegistryTests : SutFixture
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Register_UndeclaredNestedTransportBindings_AreRefused(bool queryView)
+    public async Task Register_UnsafeNestedHttpBindings_AreRefused(bool queryView)
     {
         var registration = Registration();
         var binding = new BindingDefinition
         {
-            Transport = "grpc",
             Operation = queryView ? "query" : "execute",
-            Grpc = new GrpcBindingDefinition
-            {
-                Service = queryView ? "kaleido.queryable.v1.KaleidoQueryable" : "kaleido.process.v1.KaleidoProcess",
-                Method = queryView ? "Query" : "Execute",
-            },
+            Method = "POST",
+            Path = "/other/unsafe",
         };
         if (queryView)
         {
@@ -309,6 +219,7 @@ public sealed class ControlRegistryTests : SutFixture
             };
         }
 
+        httpValidator.Setup(x => x.Validate(registration)).Returns("Unsafe nested HTTP binding.");
         var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
 
         Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
@@ -316,23 +227,10 @@ public sealed class ControlRegistryTests : SutFixture
     }
 
     [Fact]
-    public async Task Register_AnInvalidGrpcRouteFromItsValidator_IsRefused()
+    public async Task Register_AnInvalidBindingFromItsValidator_IsRefused()
     {
         var registration = Registration();
-        registration = registration with { Routing = [Route(registration, new TransportRouteDefinition { Transport = "grpc" })] };
-        grpcValidator.Setup(x => x.Validate(registration, It.IsAny<TransportRouteDefinition>())).Returns("Unsafe transport route.");
-        var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
-        Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
-        grpcValidator.Verify(x => x.Validate(registration, Assert.Single(Assert.Single(registration.Routing).Transports)), Times.Once);
-        store.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task Register_AnInvalidRouteFromItsValidator_IsRefused()
-    {
-        var registration = Registration();
-        registration = registration with { Routing = [Route(registration, HttpRoute)] };
-        httpValidator.Setup(x => x.Validate(registration, It.IsAny<TransportRouteDefinition>())).Returns("Unsafe transport route.");
+        httpValidator.Setup(x => x.Validate(registration)).Returns("Unsafe transport route.");
         var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
         Assert.Equal(RegistryAnswerKind.Invalid, answer.Kind);
         store.VerifyNoOtherCalls();
@@ -340,13 +238,13 @@ public sealed class ControlRegistryTests : SutFixture
 
     private static BindingDefinition Http(string operation, string method, string path) => new()
     {
-        Transport = "http",
         Operation = operation,
-        Http = new HttpBindingDefinition { Method = method, Path = path },
+        Method = method,
+        Path = path,
     };
 
     public static TheoryData<string> InvalidRegistrations() =>
-        ["no contract", "bad contract", "null service", "no version", "bad version", "no build", "bad build", "bad name", "empty instance", "wrong route", "null processes", "null queryables", "null routing", "null route", "multiple routes", "null transports", "duplicate transports"];
+        ["no contract", "bad contract", "null service", "no version", "bad version", "no build", "bad build", "bad name", "empty instance", "null processes", "null queryables"];
 
     [Theory]
     [MemberData(nameof(InvalidRegistrations))]
@@ -364,14 +262,8 @@ public sealed class ControlRegistryTests : SutFixture
             "bad build" => registration with { BuildVersion = "-1" },
             "bad name" => registration with { Service = registration.Service with { Name = "Radiology!" } },
             "empty instance" => registration with { InstanceId = Guid.Empty },
-            "wrong route" => registration with { Routing = [new RouteDefinition { Service = new ServiceReference { Name = "member", Version = "2026-11" }, Transports = [HttpRoute] }] },
             "null processes" => registration with { Processes = null! },
-            "null queryables" => registration with { Queryables = null! },
-            "null routing" => registration with { Routing = null! },
-            "null route" => registration with { Routing = [Route(registration, HttpRoute), null!] },
-            "multiple routes" => registration with { Routing = [Route(registration, HttpRoute), Route(registration, HttpRoute)] },
-            "null transports" => registration with { Routing = [new RouteDefinition { Service = registration.Service, Transports = null! }] },
-            _ => registration with { Routing = [Route(registration, HttpRoute, HttpRoute)] },
+            _ => registration with { Queryables = null! },
         };
         var answer = await CreateSut().RegisterAsync(registration, RadiologyCaller, Cancel);
         Assert.Equal((RegistryAnswerKind.Invalid, RegistryErrorCodes.InvalidRegistration), (answer.Kind, answer.Code));

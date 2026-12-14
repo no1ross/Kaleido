@@ -4,17 +4,16 @@ namespace Kaleido.Registry.Client;
 
 internal interface IKaleidoRegistryTargetResolver
 {
-    Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion, IReadOnlyCollection<string> supportedTransports, CancellationToken cancellationToken);
+    Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion, CancellationToken cancellationToken);
 }
 
-internal sealed record KaleidoRegistryTarget(RegistryDocument Registry, RegistryServiceAvailability Service, TransportRouteDefinition Transport, Uri? Origin = null);
+internal sealed record KaleidoRegistryTarget(RegistryDocument Registry, RegistryServiceAvailability Service, Uri? Origin = null);
 
-internal sealed class KaleidoRegistryTargetResolver(IKaleidoRegistrySource source, IKaleidoTransportSelector selector) : IKaleidoRegistryTargetResolver
+internal sealed class KaleidoRegistryTargetResolver(IKaleidoRegistrySource source) : IKaleidoRegistryTargetResolver
 {
-    public async Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion, IReadOnlyCollection<string> supportedTransports, CancellationToken cancellationToken)
+    public async Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-        ArgumentNullException.ThrowIfNull(supportedTransports);
 
         var availability = await source.GetAvailabilityAsync(cancellationToken);
         var service = availability.Services.FirstOrDefault(x =>
@@ -26,13 +25,14 @@ internal sealed class KaleidoRegistryTargetResolver(IKaleidoRegistrySource sourc
                 $"The central registry has no route for service '{serviceName}' version '{serviceVersion ?? "current"}'.");
         }
 
-        var routes = service.Routing
-            .Where(x => string.Equals(x.Service.Name, service.Service.Name, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.Service.Version, service.Service.Version, StringComparison.Ordinal))
-            .SelectMany(x => x.Transports).ToArray();
-        var transport = selector.Select(routes, supportedTransports)
-            ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                $"The central registry has no supported transport for service '{serviceName}' version '{service.Service.Version}'.");
-        return new KaleidoRegistryTarget(await source.GetAsync(cancellationToken), service, transport);
+        var registry = await source.GetAsync(cancellationToken);
+        if (!registry.Services.Any(published => string.Equals(published.Id.Name, service.Service.Name, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(published.Id.Version, service.Service.Version, StringComparison.Ordinal)))
+        {
+            throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
+                $"The central registry has no published bindings for service '{serviceName}' version '{service.Service.Version}'.");
+        }
+
+        return new KaleidoRegistryTarget(registry, service);
     }
 }

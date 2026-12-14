@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -63,7 +62,7 @@ internal sealed class StoreRegistrySource(
         var status = new RegistryStatusDocument { Contract = Contract(), Services = statuses, Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = statusVersion } };
         List<RegistryServiceAvailability> versions = [.. statuses.Select(x => new RegistryServiceAvailability
         {
-            Service = x.Service, IsCurrent = x.IsCurrent, Availability = x.Availability, Routing = x.Routing,
+            Service = x.Service, IsCurrent = x.IsCurrent, Availability = x.Availability,
         })];
         var availability = new RegistryAvailabilityDocument
         {
@@ -117,7 +116,6 @@ internal sealed class StoreRegistrySource(
             .ToList();
 
         var services = new List<ServiceDefinition>();
-        var routes = new List<RouteDefinition>();
         var statuses = new List<RegistryServiceStatus>();
 
         foreach (var (service, version) in versions)
@@ -128,10 +126,9 @@ internal sealed class StoreRegistrySource(
                 .ToList();
             var live = instances.Where(x => !string.Equals(x.State, RegistryInstanceStateNames.NotReady, StringComparison.Ordinal)).Select(x => x.Record).ToList();
             var shared = Published(contents.Registrations.Where(x => Is(x.ServiceName, x.ServiceVersion, service, version)), live.Count > 0 ? live : [.. instances.Select(x => x.Record)], published, service, version);
-            var route = shared.Routing.Single();
-            var status = StatusOf(service, version, instances, contents.CurrentVersions, route);
-            services.Add(shared.Services.Single());
-            routes.Add(route);
+            var publishedService = shared.Services.Single();
+            var status = StatusOf(service, version, instances, contents.CurrentVersions, publishedService);
+            services.Add(publishedService);
             statuses.Add(status);
         }
 
@@ -141,7 +138,6 @@ internal sealed class StoreRegistrySource(
             Contract = Contract(),
             Snapshot = new RegistrySnapshot { GeneratedAt = now, Partial = missing.Count > 0 },
             Services = services,
-            Routing = routes,
             Diagnostics = new RegistryDiagnostics { MissingServices = missing },
         }, statuses);
     }
@@ -153,7 +149,7 @@ internal sealed class StoreRegistrySource(
                 ? RegistryInstanceStateNames.Ready
                 : RegistryInstanceStateNames.NotReady;
 
-    private static RegistryServiceStatus StatusOf(string service, string version, List<(RegistryInstanceRecord Record, string State)> instances, IReadOnlyDictionary<string, string> currentVersions, RouteDefinition route)
+    private static RegistryServiceStatus StatusOf(string service, string version, List<(RegistryInstanceRecord Record, string State)> instances, IReadOnlyDictionary<string, string> currentVersions, ServiceDefinition publication)
     {
         var ready = instances.Count(x => string.Equals(x.State, RegistryInstanceStateNames.Ready, StringComparison.Ordinal));
         var unknown = instances.Count(x => string.Equals(x.State, RegistryInstanceStateNames.Unknown, StringComparison.Ordinal));
@@ -162,10 +158,9 @@ internal sealed class StoreRegistrySource(
         {
             Service = new ServiceReference { Name = service, Version = version },
             IsCurrent = currentVersions.TryGetValue(service, out var current) && string.Equals(current, version, StringComparison.Ordinal),
-            Routing = [route],
             Availability = new AvailabilityDefinition
             {
-                Status = instances.Count == 0 || route.Transports.Count == 0 ? RegistryAvailabilityNames.Unavailable
+                Status = instances.Count == 0 || !HasCallableBindings(publication) ? RegistryAvailabilityNames.Unavailable
                 : ready == instances.Count ? RegistryAvailabilityNames.Available
                 : ready > 0 ? RegistryAvailabilityNames.Degraded
                 : unknown > 0 ? RegistryAvailabilityNames.Unknown
@@ -177,6 +172,10 @@ internal sealed class StoreRegistrySource(
                 .Select(x => new RegistryInstanceStatus { InstanceId = x.Record.InstanceId, State = x.State, LastHeartbeatUtc = x.Record.LastHeartbeatUtc })],
         };
     }
+
+    private static bool HasCallableBindings(ServiceDefinition service) =>
+        service.Processes.Any(process => process.Bindings.Count > 0 || process.Steps.Any(step => step.Bindings.Count > 0))
+        || service.Queryables.Any(queryable => queryable.Bindings.Count > 0 || queryable.Views.Any(view => view.Bindings.Count > 0));
 
     private static RegistryDocument Published(IEnumerable<RegistryRegistrationRecord> registrations, List<RegistryInstanceRecord> instances, IReadOnlyDictionary<(string Service, string Version, string Build), RegistryDocument> capabilities, string service, string version)
     {
@@ -190,10 +189,6 @@ internal sealed class StoreRegistrySource(
     {
         var oldest = builds.FirstOrDefault();
         var reference = new ServiceReference { Name = service, Version = version };
-        var transports = builds.Count == 0 ? [] : TransportsOf(oldest, service, version)
-            .Where(x => builds.Skip(1).All(r => TransportsOf(r, service, version).Any(other => SameName(x.Transport, other.Transport))))
-            .ToArray();
-        var route = new RouteDefinition { Service = reference, Transports = transports };
         var baseService = oldest?.Services.FirstOrDefault(x => Is(x.Id.Name, x.Id.Version, service, version));
         var publications = builds.ConvertAll(x => x.Services.FirstOrDefault(s => Is(s.Id.Name, s.Id.Version, service, version)));
         var processes = baseService?.Processes ?? [];
@@ -206,12 +201,12 @@ internal sealed class StoreRegistrySource(
         }
 
         processes = [.. processes.Select(p => IntersectProcess(p, publications))];
+        queryables = [.. queryables.Select(q => IntersectQueryable(q, publications))];
         return new RegistryDocument
         {
             Contract = Contract(),
             Snapshot = new RegistrySnapshot { GeneratedAt = oldest?.Snapshot.GeneratedAt ?? default },
             Diagnostics = new RegistryDiagnostics(),
-            Routing = [route],
             Services = [new ServiceDefinition
             {
                 Id = reference,
@@ -226,20 +221,40 @@ internal sealed class StoreRegistrySource(
     {
         var steps = process.Steps.Where(step => publications.TrueForAll(s => s?.Processes.First(p => SameName(p.Id, process.Id)).Steps.Any(other => SameName(other.Id, step.Id)) == true)).ToArray();
         var ids = steps.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var related = publications.Select(s => s?.Processes.FirstOrDefault(other => SameName(other.Id, process.Id))).ToArray();
         return process with
         {
+            Bindings = IntersectBindings(process.Bindings, related.Select(other => other?.Bindings)),
             InitialSteps = [.. process.InitialSteps.Where(ids.Contains)],
-            Steps = [.. steps.Select(step => step with { Availability = step.Availability with
+            Steps = [.. steps.Select(step => step with
             {
-                DependsOn = [.. step.Availability.DependsOn.Where(ids.Contains)],
-                AvailableAfter = [.. step.Availability.AvailableAfter.Where(ids.Contains)],
-                AvailableUntil = [.. step.Availability.AvailableUntil.Where(ids.Contains)],
-            }, })],
+                Bindings = IntersectBindings(step.Bindings, related.Select(other => other?.Steps.FirstOrDefault(candidate => SameName(candidate.Id, step.Id))?.Bindings)),
+                Availability = step.Availability with
+                {
+                    DependsOn = [.. step.Availability.DependsOn.Where(ids.Contains)],
+                    AvailableAfter = [.. step.Availability.AvailableAfter.Where(ids.Contains)],
+                    AvailableUntil = [.. step.Availability.AvailableUntil.Where(ids.Contains)],
+                },
+            })],
         };
     }
 
-    private static IReadOnlyList<TransportRouteDefinition> TransportsOf(RegistryDocument? registry, string service, string version) =>
-        registry?.Routing.FirstOrDefault(x => Is(x.Service.Name, x.Service.Version, service, version))?.Transports ?? [];
+    private static QueryableDefinition IntersectQueryable(QueryableDefinition queryable, List<ServiceDefinition?> publications)
+    {
+        var related = publications.Select(s => s?.Queryables.FirstOrDefault(other => SameName(other.Id, queryable.Id))).ToArray();
+        return queryable with
+        {
+            Bindings = IntersectBindings(queryable.Bindings, related.Select(other => other?.Bindings)),
+            Views = [.. queryable.Views.Select(view => view with
+            {
+                Bindings = IntersectBindings(view.Bindings, related.Select(other => other?.Views.FirstOrDefault(candidate => SameName(candidate.Id, view.Id))?.Bindings)),
+            })],
+        };
+    }
+
+    private static IReadOnlyList<BindingDefinition> IntersectBindings(IReadOnlyList<BindingDefinition> selected,
+        IEnumerable<IReadOnlyList<BindingDefinition>?> others) =>
+        [.. selected.Where(binding => others.All(other => other?.Contains(binding) == true))];
 
     private List<MissingServiceDefinition> Missing(List<(string ServiceName, string ServiceVersion)> versions, List<ServiceDefinition> services)
     {
@@ -276,7 +291,6 @@ internal sealed class StoreRegistrySource(
             key.Add(service.Service.Version);
             key.Add(service.IsCurrent ? "current" : "previous");
             key.Add(service.Availability.Status);
-            key.Add(JsonSerializer.Serialize(service.Routing));
 
             if (includeInstances)
             {

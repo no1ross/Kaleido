@@ -3,12 +3,13 @@ namespace Kaleido.Process.Client.UnitTests;
 public sealed class IKaleidoProcessorClientTests : Kaleido.UnitTests.SutFixture
 {
     [Fact]
-    public void ContractAssembly_ReferencesOnlyTheNeutralProcessOwner()
+    public void ClientAssembly_ReferencesNoServerOrAspNetOwner()
     {
         var references = typeof(IKaleidoProcessorClient).Assembly.GetReferencedAssemblies().Select(x => x.Name).ToArray();
 
         Assert.Contains("Kaleido.Process", references);
-        Assert.DoesNotContain(references, name => name is "Kaleido.Platform" or "Kaleido.Http" or "Kaleido.Process.Http" or "Kaleido.Registry.Client");
+        Assert.Contains("Kaleido.Process.Http", references);
+        Assert.DoesNotContain(references, name => name is "Kaleido.Platform" or "Kaleido.Http.Server" or "Kaleido.Process.Hosting" or "Kaleido.Registry.Server");
     }
 
     [Fact]

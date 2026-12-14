@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Kaleido.Contracts.Registry.V1;
-using Kaleido.Hosting.Http;
-using Kaleido.Registry.Control.Http.Server;
+using Kaleido.Hosting.AspNet;
+using Kaleido.Registry.Hosting;
 using Kaleido.Registry.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -86,8 +86,8 @@ public sealed class TestControlRegistry : IAsyncDisposable
             await registry.RefreshAsync(TestContext.Current.CancellationToken);
             await hydrated.RefreshAsync(TestContext.Current.CancellationToken);
             var view = await hydrated.GetAsync(TestContext.Current.CancellationToken);
-            if (view.Routing.Any(route => string.Equals(route.Service.Name, service.ServiceName, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(route.Service.Version, service.ServiceVersion, StringComparison.Ordinal)))
+            if (view.Services.Any(published => string.Equals(published.Id.Name, service.ServiceName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(published.Id.Version, service.ServiceVersion, StringComparison.Ordinal)))
             {
                 return;
             }

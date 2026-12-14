@@ -24,7 +24,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     private readonly Mock<IRegistryV1DefinitionSource> local = new();
     private static readonly RegistryContractDescriptor V1 = new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
     private static readonly ServiceReference Service = new() { Name = "code-sets", Version = "3" };
-    private static readonly BindingDefinition QueryBinding = new() { Transport = "http", Operation = "query", Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/codesetsource/query" } };
+    private static readonly BindingDefinition QueryBinding = new() { Operation = "query", Method = "POST", Path = "/queryable/codesetsource/query" };
     private Func<RegistryOperation, RegistryReply> answer = _ => RegistryReply.Ok;
     private TaskCompletionSource<int> reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int expected = 1;
@@ -83,7 +83,6 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         HealthCheckService? health = null,
         double jitter = 0,
         IRegistryV1DefinitionSource? definitions = null,
-        IReadOnlyCollection<TransportRouteDefinition>? transports = null,
         ILogger<ControlRegistryRegistrar>? logger = null)
     {
         var provider = new Mock<IServiceProvider>();
@@ -97,27 +96,19 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
             factory.Object,
             new KaleidoServiceOptions { ServiceName = "code-sets", ServiceVersion = "3", InstanceId = InstanceId },
             definitions ?? local.Object,
-            transports ?? [], registry.Object, health is null ? [] : [health], time,
+            registry.Object, health is null ? [] : [health], time,
             logger ?? NullLogger<ControlRegistryRegistrar>.Instance)
         {
             Jitter = () => jitter,
         };
     }
 
-    private static Mock<ILogger<ControlRegistryRegistrar>> EnabledLogger()
-    {
-        var logger = new Mock<ILogger<ControlRegistryRegistrar>>();
-        logger.Setup(x => x.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
-        return logger;
-    }
+    private static RecordingLogger<ControlRegistryRegistrar> EnabledLogger() => new();
 
-    private static void AssertLogged(Mock<ILogger<ControlRegistryRegistrar>> logger, LogLevel level, string fragment)
+    private static void AssertLogged(RecordingLogger<ControlRegistryRegistrar> logger, LogLevel level, string fragment)
     {
-        var log = logger.Invocations.First(x => x.Method.Name == nameof(ILogger.Log) &&
-            (LogLevel)x.Arguments[0] == level &&
-            x.Arguments[2].ToString()!.Contains(fragment, StringComparison.Ordinal));
-        var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(log.Arguments[2]);
-        Assert.Contains(fields, field => field.Key == "{OriginalFormat}");
+        var log = logger.Records.First(x => x.Level == level && x.Message.Contains(fragment, StringComparison.Ordinal));
+        Assert.True(log.HasTemplate);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -150,7 +141,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
-    public async Task ALocalCatalogWithoutAnInstalledTransport_DoesNotPublish()
+    public async Task ALocalCatalogWithoutBindings_DoesNotPublish()
     {
         var definitions = new Mock<IRegistryV1DefinitionSource>();
         definitions.Setup(x => x.Service()).Returns(new ServiceDefinition
@@ -169,7 +160,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     }
 
     [Fact]
-    public async Task InstalledTransportContributesOnlyItsOwnBindingsToTheCatalog()
+    public async Task InstalledHttpBindingsArePublishedInTheCatalog()
     {
         var definitions = new Mock<IRegistryV1DefinitionSource>();
         var published = new ServiceDefinition
@@ -189,7 +180,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         var item = Assert.Single(Assert.IsType<RegistryRegistration>(Calls[0].Registration).Queryables);
         Assert.Same(published.Queryables[0], item);
         Assert.Equal("CodeSetSource", item.Id);
-        Assert.Equal("/queryable/codesetsource/query", Assert.Single(item.Bindings).Http?.Path);
+        Assert.Equal("/queryable/codesetsource/query", Assert.Single(item.Bindings).Path);
         definitions.Verify(x => x.Service(), Times.Once);
     }
 
@@ -201,7 +192,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
             Id = "start",
             Availability = new StepAvailabilityDefinition(),
             Behavior = new StepBehaviorDefinition { Purpose = StepPurposeNames.Operation },
-            Bindings = [new BindingDefinition { Transport = "http", Operation = "execute", Http = new HttpBindingDefinition { Method = "POST", Path = "/process/start" } }],
+            Bindings = [new BindingDefinition { Operation = "execute", Method = "POST", Path = "/process/start" }],
         };
         var view = new QueryableViewDefinition
         {
@@ -246,15 +237,14 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         Assert.Equal(ControlRegistryRegistrar.ReadBuildVersion(Assembly.GetEntryAssembly()), registration?.BuildVersion);
         Assert.DoesNotContain('+', registration!.BuildVersion);
         Assert.Same(local.Object.Service().Queryables[0], Assert.Single(registration.Queryables));
-        Assert.Empty(registration.Routing);
         Assert.True(sut.HasRegistered);
         registry.Verify(x => x.RefreshAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task AtStartup_PublishesTheCachedEffectiveDefinitionsAndOptionalLogicalRoutes()
+    public async Task AtStartup_PublishesTheCachedEffectiveDefinitionsAndBindings()
     {
-        var process = new ProcessDefinition { Id = "code-sets", Bindings = [new BindingDefinition { Transport = "http", Operation = "execute", Http = new HttpBindingDefinition { Method = "POST", Path = "/process/code-sets" } }] };
+        var process = new ProcessDefinition { Id = "code-sets", Bindings = [new BindingDefinition { Operation = "execute", Method = "POST", Path = "/process/code-sets" }] };
         var published = new ServiceDefinition
         {
             Id = Service,
@@ -264,8 +254,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         };
         var definitions = new Mock<IRegistryV1DefinitionSource>();
         definitions.Setup(x => x.Service()).Returns(published);
-        var route = new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
-        var sut = CreateSut(definitions: definitions.Object, transports: [route]);
+        var sut = CreateSut(definitions: definitions.Object);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
@@ -274,9 +263,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
         var registration = Assert.IsType<RegistryRegistration>(Calls[0].Registration);
         Assert.Same(process, Assert.Single(registration.Processes));
         Assert.Same(published.Queryables[0], Assert.Single(registration.Queryables));
-        var routing = Assert.Single(registration.Routing);
-        Assert.Equal(Service, routing.Service);
-        Assert.Same(route, Assert.Single(routing.Transports));
+        Assert.Same(process.Bindings[0], Assert.Single(Assert.Single(registration.Processes).Bindings));
         definitions.Verify(x => x.Service(), Times.Once);
     }
 
@@ -293,7 +280,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     {
         answer = _ => calls.Count == 1 ? RegistryReply.Unavailable : RegistryReply.Ok;
         var logger = EnabledLogger();
-        var sut = CreateSut(logger: logger.Object);
+        var sut = CreateSut(logger: logger);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
@@ -322,7 +309,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
                     : Lease();
             });
         var logger = EnabledLogger();
-        var sut = CreateSut(logger: logger.Object);
+        var sut = CreateSut(logger: logger);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
@@ -408,7 +395,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     {
         answer = operation => operation == RegistryOperation.Heartbeat ? RegistryReply.Unknown : RegistryReply.Ok;
         var logger = EnabledLogger();
-        var sut = CreateSut(logger: logger.Object);
+        var sut = CreateSut(logger: logger);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
@@ -426,7 +413,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
     {
         answer = operation => operation == RegistryOperation.Heartbeat ? RegistryReply.Unavailable : RegistryReply.Ok;
         var logger = EnabledLogger();
-        var sut = CreateSut(logger: logger.Object);
+        var sut = CreateSut(logger: logger);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);
@@ -465,7 +452,7 @@ public sealed class ControlRegistryRegistrarTests : Kaleido.UnitTests.SutFixture
                 return Task.FromException(new KaleidoRegistryClientException(RegistryClientErrorCodes.RequestFailed, "Registry unreachable.", status: null));
             });
         var logger = EnabledLogger();
-        var sut = CreateSut(logger: logger.Object);
+        var sut = CreateSut(logger: logger);
 
         await sut.StartAsync(Cancel);
         await CalledAsync(1);

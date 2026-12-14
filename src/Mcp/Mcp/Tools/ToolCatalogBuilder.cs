@@ -128,9 +128,8 @@ internal sealed partial class ToolCatalogBuilder(
     }
 
     private static bool HasHttpOperation(IReadOnlyList<BindingDefinition> bindings, string operation, string method) =>
-        bindings.Where(x => string.Equals(x.Transport, "http", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.Operation, operation, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.Http?.Method, method, StringComparison.OrdinalIgnoreCase)).Take(2).Count() == 1;
+        bindings.Where(x => string.Equals(x.Operation, operation, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Method, method, StringComparison.OrdinalIgnoreCase)).Take(2).Count() == 1;
 
     // ── Query tools ──────────────────────────────────────────────────────────
 

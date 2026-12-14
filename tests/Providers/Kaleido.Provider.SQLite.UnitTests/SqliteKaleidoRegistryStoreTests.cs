@@ -122,16 +122,11 @@ public sealed class SqliteKaleidoRegistryStoreTests
                     DisplayName = "Directory",
                     Bindings = [new BindingDefinition
                     {
-                        Transport = "http",
                         Operation = "query",
-                        Http = new HttpBindingDefinition { Method = "POST", Path = "/queryable/directory/query" },
+                        Method = "POST",
+                        Path = "/queryable/directory/query",
                     }],
                 }],
-            }],
-            Routing = [new RouteDefinition
-            {
-                Service = new ServiceReference { Name = "radiology", Version = "1" },
-                Transports = [new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } }],
             }],
         };
         await CreateSut().AddRegistrationAsync(registration, capabilities, Cancel);
@@ -142,15 +137,13 @@ public sealed class SqliteKaleidoRegistryStoreTests
         Assert.Equal(capabilities.Contract, stored.Contract);
         Assert.Equal(capabilities.Snapshot, stored.Snapshot);
         Assert.Equivalent(capabilities.Diagnostics, stored.Diagnostics, strict: true);
-        Assert.Equal("/", Assert.Single(Assert.Single(stored.Routing).Transports).Http?.BasePath);
         var source = Assert.Single(Assert.Single(stored.Services).Queryables);
         Assert.Equal("directory", source.Id);
         Assert.Equal("Directory", source.DisplayName);
         var binding = Assert.Single(source.Bindings);
-        Assert.Equal("http", binding.Transport);
         Assert.Equal("query", binding.Operation);
-        Assert.Equal("POST", binding.Http?.Method);
-        Assert.Equal("/queryable/directory/query", binding.Http?.Path);
+        Assert.Equal("POST", binding.Method);
+        Assert.Equal("/queryable/directory/query", binding.Path);
     }
 
     [Theory]

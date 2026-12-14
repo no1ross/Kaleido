@@ -171,7 +171,7 @@ message streams of the step response, kept apart:
 - **`messages`**: the handler's business messages, for the user, delivered verbatim (ADR 0007).
 - **`diagnostics`**: Kaleido's framework messages (`pro_*`) that are warnings or errors, for the agent
   to explain; informational notes are left out. They are present only when the service returns
-  framework messages (`AddHttp(new() { IncludeFrameworkMessages = true })`).
+  framework messages (`AddHosting(new() { Process = new() { IncludeFrameworkMessages = true } })` on the service host).
 
 The JSON summary is one text block marked for the assistant (MCP `annotations.audience`). Each
 business message is also sent as its own text block marked for the user (`audience: ["user"]`,

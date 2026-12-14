@@ -15,9 +15,9 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\Transports\Http\Kaleido.Http.Server\Kaleido.Http.Server.csproj" />
-		<ProjectReference Include="..\..\Capabilities\Registry\Kaleido.Registry.Http.Client\Kaleido.Registry.Http.Client.csproj" />
-		<ProjectReference Include="..\..\Capabilities\Process\Kaleido.Process.Http.Client\Kaleido.Process.Http.Client.csproj" />
-		<ProjectReference Include="..\..\Capabilities\Queryable\Kaleido.Queryable.Http.Client\Kaleido.Queryable.Http.Client.csproj" />
+		<ProjectReference Include="..\..\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
+		<ProjectReference Include="..\..\Capabilities\Process\Kaleido.Process.Client\Kaleido.Process.Client.csproj" />
+		<ProjectReference Include="..\..\Capabilities\Queryable\Kaleido.Queryable.Client\Kaleido.Queryable.Client.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

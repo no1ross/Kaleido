@@ -32,19 +32,19 @@ public sealed class QueryableHttpRegistryBindingContributorTests : Kaleido.UnitT
 
         Assert.Equal("Catalog entries", result.Description);
         var sourceBinding = Assert.Single(result.Bindings);
-        Assert.Equal(("http", "query", "POST", "/queryable/catalogsource/query"),
-            (sourceBinding.Transport, sourceBinding.Operation, sourceBinding.Http?.Method, sourceBinding.Http?.Path));
+        Assert.Equal(("query", "POST", "/queryable/catalogsource/query"),
+            (sourceBinding.Operation, sourceBinding.Method, sourceBinding.Path));
         var viewBinding = Assert.Single(Assert.Single(result.Views).Bindings);
-        Assert.Equal("/queryable/catalogsource/recentview/query", viewBinding.Http?.Path);
+        Assert.Equal("/queryable/catalogsource/recentview/query", viewBinding.Path);
         Assert.Same(field, Assert.Single(result.Fields));
         Assert.Empty(source.Bindings);
         Assert.Empty(view.Bindings);
     }
 
     [Fact]
-    public void Bind_PreservesExistingNonHttpOperationsAndViewPaging()
+    public void Bind_PreservesExistingOperationsAndViewPaging()
     {
-        var other = new BindingDefinition { Transport = "grpc", Operation = "query" };
+        var other = new BindingDefinition { Operation = "query", Method = "POST", Path = "/queryable/catalogsource/recentview/query" };
         var paging = new PagingDefinition { DefaultPageSize = 10, MaximumPageSize = 100 };
         var view = new QueryableViewDefinition
         {

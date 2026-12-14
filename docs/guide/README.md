@@ -33,7 +33,7 @@ flowchart LR
     other --> otherStore
 ```
 
-Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddHttpClients()` defaults to direct targets. No generic browser UI or YARP gateway host is shipped. Central participation is **optional**: `AddRegistryHttpParticipation()` uses the configured gateway BaseUrl and credentials to register/read the central authority only when explicitly installed. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
+Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddClients()` defaults to direct targets. No generic browser UI or YARP gateway host is shipped. Central participation is **optional**: `AddRegistryHttpParticipation()` uses the configured gateway BaseUrl and credentials to register/read the central authority only when explicitly installed. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
 
 ## Reading order
 
@@ -54,7 +54,7 @@ Each service maps and retains its own local Registry alongside its capability en
 Every C# example is one **orders** service that grows page by page. It is compiled
 (`docs/guide/examples`, under Kaleido's consumer analyzers), each block on a page is checked against
 it in CI (`tools/docs/check-guide-snippets.py`), and its scenarios run in the matching
-[Hosting HTTP](../../tests/Composed/Hosts/Kaleido.Hosting.Http.FunctionalTests/Kaleido.Hosting.Http.FunctionalTests.csproj),
+[Hosting HTTP](../../tests/Composed/Hosts/Kaleido.Hosting.AspNet.FunctionalTests/Kaleido.Hosting.AspNet.FunctionalTests.csproj),
 [SQLite](../../tests/Providers/Kaleido.Provider.SQLite.FunctionalTests/Kaleido.Provider.SQLite.FunctionalTests.csproj),
 [MCP](../../tests/Mcp/Mcp.FunctionalTests/Kaleido.Mcp.FunctionalTests.csproj) and
 [Queryable](../../tests/Capabilities/Queryable/Kaleido.Queryable.FunctionalTests/Kaleido.Queryable.FunctionalTests.csproj)

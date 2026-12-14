@@ -15,10 +15,6 @@ public sealed record RegistryDocument
     /// <remarks>A local view contains only its publisher; an aggregate may contain several. A caller-filtered view includes only capabilities visible to that caller.</remarks>
     public IReadOnlyList<ServiceDefinition> Services { get; init; } = [];
 
-    /// <summary>Logical routes to service versions, without network origins or instance addresses.</summary>
-    /// <remarks>Each route groups the details supplied by installed transports; consumers must use a trusted destination chosen outside this document.</remarks>
-    public IReadOnlyList<RouteDefinition> Routing { get; init; } = [];
-
     /// <summary>Read failures and expected-but-missing services affecting the completeness of this view.</summary>
     /// <remarks>Capabilities hidden from a caller by authorization are not themselves diagnostics or evidence of an incomplete Registry.</remarks>
     public required RegistryDiagnostics Diagnostics { get; init; }

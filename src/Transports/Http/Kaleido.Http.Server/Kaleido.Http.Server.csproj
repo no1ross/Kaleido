@@ -25,18 +25,16 @@
 	<ItemGroup>
 		<!-- Composed hosts and capability adapters reuse the generic HTTP filters. -->
 		<InternalsVisibleTo Include="Kaleido.Mcp" />
-		<InternalsVisibleTo Include="Kaleido.Process.Http.Server" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Server" />
-		<InternalsVisibleTo Include="Kaleido.Queryable.Http.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Process.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Queryable.Hosting.UnitTests" />
 		<!-- Process adapter fixtures verify shared exception and authorization filters without exposing them publicly. -->
-		<InternalsVisibleTo Include="Kaleido.Process.Http.Server.UnitTests" />
-		<InternalsVisibleTo Include="Kaleido.Hosting.Http" />
+		<InternalsVisibleTo Include="Kaleido.Process.Hosting.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Hosting.AspNet" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Http.Server.UnitTests" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Hosting.UnitTests" />
 		<!-- Central listener and its fixtures reuse the generic HTTP filters. -->
-		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Control.Http.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Mcp.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.UnitTests" />

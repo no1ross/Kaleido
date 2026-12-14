@@ -34,9 +34,6 @@ One Queryable-owned catalog (`Kaleido.Queryable`), all prefixed `qry_`. Startup 
 | `MissingSource` | `qry_missing_source` | Query view references a type that is not a registered local query source (startup) |
 | `DuplicateRegistration` | `qry_duplicate_registration` | Two sources share a type name, or two views of one source share a type name (startup) |
 | `InvalidRegistration` | `qry_invalid_registration` | Structurally invalid registration, for example `[QuerySource]`/`[QueryView]` on a type that implements no source or view interface (also KAL2009), both sync and async shapes, more than one source/view interface, a type that is both a source and a view, a pageable view or local source without a valid sortable `DefaultSortField`, `[Pageable]` limits that are not both greater than zero with `DefaultSize` no greater than `MaxSize` (#519), or a `[Filterable]` operator that does not apply to the field's type (also KAL2020) (startup) |
-| `SourceNotFound` | `qry_source_not_found` | Requested gRPC query source is not published by this service |
-| `ViewNotFound` | `qry_view_not_found` | Requested gRPC query view is not published for the selected source |
-| `AccessDenied` | `qry_access_denied` | Authenticated caller lacks the source or view's declared gRPC access |
 | `InvalidField` | `qry_invalid_field` | Field referenced in a filter, sort, or parameter does not exist on the query context |
 | `UnsupportedOperator` | `qry_unsupported_operator` | Filter condition uses an operator not supported by the field, or one that is not a filter operator at all (an unknown name or an undefined number, #519) |
 | `InvalidLogicalOperator` | `qry_invalid_logical_operator` | A filter group's logical operator is not `and` or `or` (an unknown name or an undefined number, #519) |
@@ -62,9 +59,9 @@ One Queryable-owned catalog (`Kaleido.Queryable`), all prefixed `qry_`. Startup 
 
 ## `ProcessorErrorCodes` — Process startup and execution
 
-One Processor-owned catalog supplies `pro_*` strings to startup exceptions, planning and step-validation diagnostics, Process events, and opt-in HTTP `FrameworkMessages`. `MessageType` carries severity separately from `Code`. Handler-authored `BusinessMessages` use domain-specific codes; a handler's `KaleidoValidationException.Code` is passed through unchanged rather than replaced by a generic framework code.
+One Processor-owned catalog supplies `pro_*` strings to startup exceptions, planning and step-validation diagnostics, Process events, and opt-in HTTP `RuntimeMessages`. `MessageType` carries severity separately from `Code`. Handler-authored `BusinessMessages` use domain-specific codes; a handler's `KaleidoValidationException.Code` is passed through unchanged rather than replaced by a generic framework code.
 
-Both message collections are present on Process execution responses. `BusinessMessages` contains handler-authored messages; `FrameworkMessages` is empty unless the HTTP host sets `AddHttp(new() { IncludeFrameworkMessages = true })`. A different transport may encode an empty collection differently, but must preserve the same meaning.
+Both message collections are present on Process execution responses. `BusinessMessages` contains handler-authored messages; `RuntimeMessages` is empty in external HTTP replies unless Process is registered with `KaleidoProcessOptions.IncludeFrameworkMessages = true` (for example through `AddHosting(new() { Process = new() { IncludeFrameworkMessages = true } })`); the neutral runtime result remains unfiltered. A different transport may encode an empty collection differently, but must preserve the same meaning.
 
 | Constant | Code | Meaning |
 | --- | --- | --- |
@@ -188,14 +185,6 @@ Every HTTP client code is prefixed `httpclient_`; startup validates the one gate
 
 ---
 
-## `GrpcCorrelationErrorCodes` — gRPC inbound metadata
-
-| Constant | Code | Meaning |
-| --- | --- | --- |
-| `InvalidMetadata` | `grpc_invalid_correlation` | Inbound Process id metadata is not a UUID or disagrees with the typed process request; the gRPC adapter answers InvalidArgument |
-
----
-
 ## `SqliteErrorCodes` — SQLite provider (`Kaleido.Provider.SQLite`)
 
 The reference provider owns its own code; core knows nothing about it.
@@ -219,7 +208,7 @@ The reference provider owns its own code; core knows nothing about it.
 
 ## `RegistryErrorCodes` - control registry (`Kaleido.Registry`)
 
-Answered by the separate central HTTP listener (`Kaleido.Registry.Control.Http.Server`) or local Registry HTTP listener in a V1 `RegistryErrorResponse`, and shared so participants recognize them; see [the authority README](../src/Capabilities/Registry/Kaleido.Registry.Server/README.md).
+Answered by the separate central or service-local listener in `Kaleido.Registry.Hosting` in a V1 `RegistryErrorResponse`, and shared so participants recognize them; see [the authority README](../src/Capabilities/Registry/Kaleido.Registry.Server/README.md).
 
 | Constant | Code | Meaning |
 | --- | --- | --- |

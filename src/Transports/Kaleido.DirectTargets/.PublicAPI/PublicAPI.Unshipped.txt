@@ -5,8 +5,6 @@ Kaleido.DirectTargets.KaleidoDirectServiceTarget.BaseUrl.get -> string!
 Kaleido.DirectTargets.KaleidoDirectServiceTarget.BaseUrl.init -> void
 Kaleido.DirectTargets.KaleidoDirectServiceTarget.Equals(Kaleido.DirectTargets.KaleidoDirectServiceTarget? other) -> bool
 Kaleido.DirectTargets.KaleidoDirectServiceTarget.KaleidoDirectServiceTarget() -> void
-Kaleido.DirectTargets.KaleidoDirectServiceTarget.Transport.get -> string?
-Kaleido.DirectTargets.KaleidoDirectServiceTarget.Transport.init -> void
 Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceName.get -> string!
 Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceName.init -> void
 Kaleido.DirectTargets.KaleidoDirectServiceTarget.ServiceVersion.get -> string!

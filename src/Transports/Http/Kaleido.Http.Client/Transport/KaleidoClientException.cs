@@ -70,7 +70,7 @@ public static class HttpClientErrorCodes
     /// </summary>
     public const string Conflict = "httpclient_conflict";
 
-    /// <summary>The gateway's Kaleido:BaseUrl is missing. Raised by AddHttpClients() at startup.</summary>
+    /// <summary>The gateway's Kaleido:BaseUrl is missing. Raised by AddClients() at startup.</summary>
     public const string MissingBaseUrl = "httpclient_missing_base_url";
 
     /// <summary>

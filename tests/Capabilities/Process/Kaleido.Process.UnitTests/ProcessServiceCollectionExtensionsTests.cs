@@ -124,6 +124,7 @@ public sealed class ProcessServiceCollectionExtensionsTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Kaleido:Process:IsEntryProcessor"] = "true",
+                ["Kaleido:Process:IncludeFrameworkMessages"] = "true",
                 ["Kaleido:Process:DefaultAuthorization:Policy"] = "configured-policy",
                 ["Kaleido:Process:DefaultAuthorization:Roles:0"] = "radiology",
             })
@@ -138,6 +139,8 @@ public sealed class ProcessServiceCollectionExtensionsTests
         var effective = provider.GetRequiredService<KaleidoProcessOptions>();
         var steps = provider.GetRequiredService<IProcessV1Definitions>();
         Assert.True(effective.IsEntryProcessor);
+        Assert.True(effective.IncludeFrameworkMessages);
+        Assert.False(code.IncludeFrameworkMessages);
         Assert.Equal("configured-policy", effective.DefaultAuthorization?.Policy);
         Assert.Equal(["radiology"], effective.DefaultAuthorization?.Roles);
         Assert.Equal("code-policy", code.DefaultAuthorization.Policy);

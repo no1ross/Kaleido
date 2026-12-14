@@ -468,6 +468,8 @@ Kaleido.Process.KaleidoProcessOptions.<Clone>$() -> Kaleido.Process.KaleidoProce
 Kaleido.Process.KaleidoProcessOptions.DefaultAuthorization.get -> Kaleido.Registry.AuthorizationMetadata?
 Kaleido.Process.KaleidoProcessOptions.DefaultAuthorization.init -> void
 Kaleido.Process.KaleidoProcessOptions.Equals(Kaleido.Process.KaleidoProcessOptions? other) -> bool
+Kaleido.Process.KaleidoProcessOptions.IncludeFrameworkMessages.get -> bool
+Kaleido.Process.KaleidoProcessOptions.IncludeFrameworkMessages.init -> void
 Kaleido.Process.KaleidoProcessOptions.IsEntryProcessor.get -> bool
 Kaleido.Process.KaleidoProcessOptions.IsEntryProcessor.init -> void
 Kaleido.Process.KaleidoProcessOptions.KaleidoProcessOptions() -> void

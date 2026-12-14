@@ -87,7 +87,7 @@ public sealed class TokenExchangeHandler(ITokenExchange exchange) : DelegatingHa
 }
 ```
 
-This snippet opts into central Registry over one configured gateway BaseUrl. For direct mode, instead configure `Kaleido:Targets` with each service/version/BaseUrl origin and use `AddHttpClients()` without `AddRegistryHttpParticipation()` ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
+This snippet opts into central Registry over one configured gateway BaseUrl. For direct mode, instead configure `Kaleido:Targets` with each service/version/BaseUrl origin and use `AddClients()` without `AddRegistryHttpParticipation()` ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
 
 <!-- snippet: callers-credentials-registration -->
 ```csharp

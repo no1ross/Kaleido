@@ -24,9 +24,6 @@ public sealed record RegistryRegistration
     /// <summary>Queryable definitions the instance publishes for <see cref="Service"/>.</summary>
     public IReadOnlyList<QueryableDefinition> Queryables { get; init; } = [];
 
-    /// <summary>Logical routes supplied by installed transports for this service version.</summary>
-    /// <remarks>They contain no network origin; each route must identify the same service version as <see cref="Service"/>.</remarks>
-    public IReadOnlyList<RouteDefinition> Routing { get; init; } = [];
 }
 
 /// <summary>A registered instance's report of its own local health to renew its lease.</summary>
@@ -72,7 +69,7 @@ public sealed record RegistryStatusDocument
     public IReadOnlyList<RegistryServiceStatus> Services { get; init; } = [];
 }
 
-/// <summary>Aggregate readiness, logical routes and individual instance states of one service version.</summary>
+/// <summary>Aggregate readiness and individual instance states of one service version.</summary>
 public sealed record RegistryServiceStatus
 {
     /// <summary>The exact service version these observations describe.</summary>
@@ -82,11 +79,8 @@ public sealed record RegistryServiceStatus
     /// <remarks>It does not permit an explicit version-pinned lookup to drift to another version, and direct target selection remains separately configured.</remarks>
     public bool IsCurrent { get; init; }
 
-    /// <summary>The service version's overall readiness, derived from its known instances and published routes.</summary>
+    /// <summary>The service version's overall readiness, derived from its known instances and callable bindings.</summary>
     public required AvailabilityDefinition Availability { get; init; }
-
-    /// <summary>Logical routes exposed by the service version; never a list of instance addresses.</summary>
-    public IReadOnlyList<RouteDefinition> Routing { get; init; } = [];
 
     /// <summary>Count of known instances that have a current lease and report healthy.</summary>
     public int ReadyInstances { get; init; }
@@ -129,11 +123,11 @@ public sealed record RegistryAvailabilityDocument
     /// <remarks>A participant whose held capability revision matches this value need not fetch the unchanged definitions just to refresh availability.</remarks>
     public string? CapabilitiesRevision { get; init; }
 
-    /// <summary>Currentness, overall status and routes for each known service version, without instances.</summary>
+    /// <summary>Currentness and overall status for each known service version, without instances.</summary>
     public IReadOnlyList<RegistryServiceAvailability> Services { get; init; } = [];
 }
 
-/// <summary>The currentness, overall readiness and published routes of one service version.</summary>
+/// <summary>The currentness and overall readiness of one service version.</summary>
 public sealed record RegistryServiceAvailability
 {
     /// <summary>The exact service version being reported.</summary>
@@ -145,8 +139,6 @@ public sealed record RegistryServiceAvailability
     /// <summary>Aggregate service-version readiness, not a per-capability permission or guarantee of success.</summary>
     public required AvailabilityDefinition Availability { get; init; }
 
-    /// <summary>The version's logical transport routes, without backend locations.</summary>
-    public IReadOnlyList<RouteDefinition> Routing { get; init; } = [];
 }
 
 /// <summary>Stable failures returned by a Registry control operation.</summary>

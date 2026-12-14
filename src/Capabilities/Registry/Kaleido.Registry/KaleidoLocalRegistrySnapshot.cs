@@ -11,23 +11,20 @@ internal interface IKaleidoLocalRegistrySnapshot
 
 internal sealed class KaleidoLocalRegistrySnapshot(
     IRegistryV1DefinitionSource definitions,
-    IRegistryV1RouteSource routes,
     TimeProvider time) : IKaleidoLocalRegistrySnapshot
 {
-    private readonly Lazy<RegistryDocument> _document = new(() => Build(definitions.Service(), routes.Route(), time));
+    private readonly Lazy<RegistryDocument> _document = new(() => Build(definitions.Service(), time));
 
     public RegistryDocument Document() => _document.Value;
 
-    private static RegistryDocument Build(ServiceDefinition service, RouteDefinition route, TimeProvider time)
+    private static RegistryDocument Build(ServiceDefinition service, TimeProvider time)
     {
-        var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { Service = service, Route = route }, JsonSerializerOptions.Web))).ToLowerInvariant();
+        var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(service, JsonSerializerOptions.Web))).ToLowerInvariant();
         return new RegistryDocument
         {
             Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },
             Snapshot = new RegistrySnapshot { GeneratedAt = time.GetUtcNow(), Revision = revision },
             Services = [service],
-            Routing = [route],
             Diagnostics = new RegistryDiagnostics(),
         };
     }

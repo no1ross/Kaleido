@@ -1,14 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<Description>Transport-neutral configured direct service targets shared by HTTP and gRPC clients.</Description>
+		<Description>Configured direct service/version targets with approved HTTP origins.</Description>
 		<PackageTags>kaleido;clients;targets</PackageTags>
 	</PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\Core\Kaleido\Kaleido.csproj" />
-	</ItemGroup>
-	<ItemGroup>
-		<!-- Host composition compares approved targets; gRPC warms the same targets before startup completes. -->
-		<InternalsVisibleTo Include="Kaleido.Clients.Hosting" />
-		<InternalsVisibleTo Include="Kaleido.Registry.Grpc.Client" />
 	</ItemGroup>
 </Project>

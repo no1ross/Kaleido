@@ -9,7 +9,7 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
 {
     private sealed class HostCredentialHandler : DelegatingHandler;
 
-    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", bool obsoleteClients = false, string? onBehalfOfCalls = null, bool directTargets = false)
+    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", bool obsoleteClients = false, string? onBehalfOfCalls = null, bool directTargets = false, string? obsoleteTransport = null)
     {
         var builder = new Mock<IKaleidoBuilder>();
         builder.Setup(x => x.Services).Returns(services);
@@ -32,6 +32,10 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
             settings["Kaleido:Targets:1:ServiceName"] = "orders";
             settings["Kaleido:Targets:1:ServiceVersion"] = "2";
             settings["Kaleido:Targets:1:BaseUrl"] = "https://orders.test";
+            if (obsoleteTransport is not null)
+            {
+                settings["Kaleido:Targets:0:Transport"] = obsoleteTransport;
+            }
         }
 
         builder.Setup(x => x.Configuration).Returns(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
@@ -123,6 +127,18 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
 
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
         Assert.Contains("Kaleido:Clients", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http")]
+    [InlineData("grpc")]
+    public void AddPipeline_RejectsObsoletePerTargetTransportInsteadOfSilentlySwitching(string transport)
+    {
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), gateway: null,
+            directTargets: true, obsoleteTransport: transport).AddKaleidoHttpClientPipeline());
+
+        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
+        Assert.Contains("Kaleido:Targets", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

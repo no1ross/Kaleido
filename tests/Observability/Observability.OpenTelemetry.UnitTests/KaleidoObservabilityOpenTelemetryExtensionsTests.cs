@@ -203,6 +203,20 @@ public sealed class KaleidoObservabilityOpenTelemetryExtensionsTests
         Assert.Equal(OpenTelemetryErrorCodes.InvalidOptions, exception.Code);
     }
 
+    [Theory]
+    [InlineData("Kaleido:OpenTelemetry:Protocol")]
+    [InlineData("OTEL_EXPORTER_OTLP_PROTOCOL")]
+    [InlineData("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")]
+    [InlineData("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")]
+    [InlineData("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")]
+    public void AddOpenTelemetry_RejectsGrpcProtocolOverridesAtRegistration(string key)
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+            BuildHost(configuration: new Dictionary<string, string?> { [key] = "grpc" }));
+
+        Assert.Equal(OpenTelemetryErrorCodes.InvalidOptions, error.Code);
+    }
+
     [Fact]
     public void AddOpenTelemetry_ShouldThrow_WhenBuilderIsNull()
     {
