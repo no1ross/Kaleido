@@ -86,10 +86,7 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        if (((owner is "Kaleido" or "Kaleido.Transport.Contracts") && (InNamespace(ns, "Microsoft.AspNetCore") ||
-            InNamespace(ns, "System.Net.Http") || InNamespace(ns, "Microsoft.EntityFrameworkCore") ||
-            InNamespace(ns, "Microsoft.Data.Sqlite") || InNamespace(ns, "System.Data.SQLite"))) ||
-            (owner == "Kaleido.Transport.Client" && InNamespace(ns, "Microsoft.AspNetCore")))
+        if (IsForbiddenInfrastructure(owner, ns))
         {
             return true;
         }
@@ -121,6 +118,22 @@ public sealed class ProjectBoundaryAnalyzer : DiagnosticAnalyzer
             "Kaleido.Transport.AspNet" => dependency is not ("Kaleido" or "Kaleido.Server" or "Kaleido.Transport.Contracts"),
             _ => false
         };
+    }
+
+    private static bool IsForbiddenInfrastructure(string owner, string ns)
+    {
+        if (InNamespace(ns, "Microsoft.AspNetCore"))
+        {
+            return owner is "Kaleido" or "Kaleido.Transport.Contracts" or "Kaleido.Transport.Client";
+        }
+
+        if (owner is not ("Kaleido" or "Kaleido.Transport.Contracts"))
+        {
+            return false;
+        }
+
+        return InNamespace(ns, "System.Net.Http") || InNamespace(ns, "Microsoft.EntityFrameworkCore")
+            || InNamespace(ns, "Microsoft.Data.Sqlite") || InNamespace(ns, "System.Data.SQLite");
     }
 
     private static bool InNamespace(string ns, string prefix) =>

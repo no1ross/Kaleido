@@ -26,16 +26,27 @@ public sealed class ProjectBoundaryAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Http", "HttpContext")]
-    [InlineData("Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore", "DbContext")]
-    [InlineData("Microsoft.Data.Sqlite", "Microsoft.Data.Sqlite", "SqliteConnection")]
-    [InlineData("System.Data.SQLite", "System.Data.SQLite", "SQLiteConnection")]
-    public async Task Foundation_RejectsExternalInfrastructure(string reference, string ns, string type)
+    [InlineData("Kaleido", "Microsoft.AspNetCore.Http", "HttpContext")]
+    [InlineData("Kaleido", "Microsoft.EntityFrameworkCore", "DbContext")]
+    [InlineData("Kaleido", "Microsoft.Data.Sqlite", "SqliteConnection")]
+    [InlineData("Kaleido", "System.Data.SQLite", "SQLiteConnection")]
+    [InlineData("Kaleido.Transport.Contracts", "Microsoft.EntityFrameworkCore", "DbContext")]
+    [InlineData("Kaleido.Transport.Contracts", "Microsoft.Data.Sqlite", "SqliteConnection")]
+    public async Task FoundationAndContracts_RejectExternalInfrastructure(string assembly, string ns, string type)
     {
         var test = Create($"public class Example {{ public {ns}.{{|#0:{type}|}}? Value {{ get; set; }} }}",
             new DiagnosticResult("KAL0023", DiagnosticSeverity.Error).WithLocation(0));
-        test.AssemblyName = "Kaleido";
-        test.TestState.ReferenceSources.Add((reference, $"namespace {ns} {{ public class {type} {{ }} }}"));
+        test.AssemblyName = assembly;
+        test.TestState.ReferenceSources.Add((ns, $"namespace {ns} {{ public class {type} {{ }} }}"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task OutboundClient_AllowsHttpClient()
+    {
+        var test = Create("public class Owner { public System.Net.Http.HttpClient? Value { get; set; } }");
+        test.AssemblyName = "Kaleido.Transport.Client";
 
         await test.RunAsync();
     }

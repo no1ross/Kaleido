@@ -39,12 +39,7 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
         await entry.Gate.WaitAsync(cancellationToken);
         try
         {
-            var registry = entry.Value;
-            if (registry is null)
-            {
-                registry = await FetchAsync(origin, serviceName, version, cancellationToken);
-            }
-
+            var registry = entry.Value ?? await FetchAsync(origin, serviceName, version, cancellationToken);
             entry.Value = registry;
             return new KaleidoRegistryTarget(registry, new RegistryServiceAvailability
             {
