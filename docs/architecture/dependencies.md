@@ -47,9 +47,10 @@ Kaleido.Registry.Http.Client ──► Kaleido.Registry.Client, Kaleido.Registry
 Kaleido.Hosting ──► Kaleido.Server, Kaleido.Eventing, Kaleido.Process, Kaleido.Queryable, Kaleido
 Kaleido.Hosting.Http ──► Kaleido.Hosting, Kaleido.Process.Http.Server, Kaleido.Queryable.Http.Server, Kaleido.Registry.Http.Server (service-local composition)
 Kaleido.Hosting.Grpc (explicit gRPC-only composition; optional second registration after HTTP) ──► Kaleido.Hosting, Kaleido.Process.Grpc.Server, Kaleido.Queryable.Grpc.Server, Kaleido.Registry.Grpc.Server
-Kaleido.Clients ──► Kaleido.Process.Client, Kaleido.Queryable.Client, Kaleido.Registry.Client (neutral contract bundle)
-Kaleido.Clients.Http ──► Kaleido.Clients, Kaleido.Process.Http.Client, Kaleido.Queryable.Http.Client, Kaleido.Registry.Http.Client (direct targets by default; optional central gateway)
-Kaleido.Clients.Grpc (direct/central gRPC factory composition) ──► Kaleido.Clients, Kaleido.Process.Grpc.Client, Kaleido.Queryable.Grpc.Client, Kaleido.Registry.Grpc.Client, Kaleido.Grpc.Client
+Kaleido.Clients ──► Kaleido.Process.Client, Kaleido.Queryable.Client, Kaleido.Registry.Client (neutral contracts for libraries)
+Kaleido.Clients.Hosting ──► Kaleido.Clients, Kaleido.Registry.Client, Kaleido.DirectTargets (host-only configured direct selection; no transport implementation)
+Kaleido.Clients.Http ──► Kaleido.Clients.Hosting, Kaleido.Process.Http.Client, Kaleido.Queryable.Http.Client, Kaleido.Registry.Http.Client (direct targets by default; optional central gateway)
+Kaleido.Clients.Grpc (direct/central gRPC factory composition) ──► Kaleido.Clients.Hosting, Kaleido.Process.Grpc.Client, Kaleido.Queryable.Grpc.Client, Kaleido.Registry.Grpc.Client, Kaleido.Grpc.Client
 Kaleido.Provider ──► Kaleido.Process.Server, Kaleido.Process, Kaleido.Eventing, Kaleido (store-contract dependency bundle)
 Kaleido.Provider.InMemory ──► Kaleido.Provider (explicit in-memory implementations/registration)
 Kaleido.Provider.SQLite ──► Kaleido.Provider, Kaleido.Registry.Server (one SQLite provider for all four stores)

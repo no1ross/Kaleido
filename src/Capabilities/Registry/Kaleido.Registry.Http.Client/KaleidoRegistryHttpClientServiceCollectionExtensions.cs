@@ -1,3 +1,4 @@
+using Kaleido.DirectTargets;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -45,8 +46,20 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
             builder.Services.TryAddSingleton(TimeProvider.System);
             builder.Services.TryAddSingleton<IKaleidoTransportSelector, KaleidoTransportSelector>();
             builder.Services.TryAddSingleton<KaleidoLocalRegistryCacheState>();
+            var settings = builder.Services.Last(x => x.ServiceType == typeof(KaleidoClientOptions)).ImplementationInstance as KaleidoClientOptions
+                ?? throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions, "Direct HTTP client settings are missing.");
+            var configured = settings.Targets.Select(target => new KaleidoDirectServiceTarget
+            {
+                ServiceName = target.ServiceName,
+                ServiceVersion = target.ServiceVersion,
+                BaseUrl = target.BaseUrl,
+                Transport = target.Transport,
+            }).ToArray();
+            builder.Services.TryAddSingleton(new KaleidoDirectTargets(configured));
+            builder.Services.TryAddKeyedScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryTargetResolver>("http");
             builder.Services.TryAddScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryTargetResolver>();
-            if (builder.Services.Last(x => x.ServiceType == typeof(KaleidoClientOptions)).ImplementationInstance is KaleidoClientOptions { Targets.Count: > 0 })
+
+            if (settings.Targets.Count > 0)
             {
                 builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoLocalRegistryWarmup>());
             }

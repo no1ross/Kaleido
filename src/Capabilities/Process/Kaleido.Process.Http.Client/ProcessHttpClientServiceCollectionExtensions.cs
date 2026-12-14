@@ -14,7 +14,8 @@ public static class ProcessHttpClientServiceCollectionExtensions
     public static IKaleidoBuilder AddProcessHttpClient(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoProcessorClientFactory)).Take(2).ToArray();
+        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoProcessorClientFactory)
+            && service.ServiceKey is null).Take(2).ToArray();
         if (existing.Length > 0)
         {
             if (existing.Length == 1 && existing[0].ImplementationType == typeof(KaleidoProcessorClientFactory))
@@ -22,8 +23,12 @@ public static class ProcessHttpClientServiceCollectionExtensions
                 return builder;
             }
 
-            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "Only one explicit Process client transport may be registered.");
+            if (existing.Length != 1 || !builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistryTargetResolver)
+                && Equals(service.ServiceKey, "grpc")))
+            {
+                throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                    "Only the installed gRPC direct client can share a Process factory with HTTP.");
+            }
         }
 
         builder.AddKaleidoHttpClientPipeline(options);
@@ -38,6 +43,7 @@ public static class ProcessHttpClientServiceCollectionExtensions
             });
         }
 
+        builder.Services.TryAddKeyedScoped<IKaleidoProcessorClientFactory, KaleidoProcessorClientFactory>("http");
         builder.Services.TryAddScoped<IKaleidoProcessorClientFactory, KaleidoProcessorClientFactory>();
         builder.Services.AddKeyedScoped<IKaleidoProcessorClient>(KeyedService.AnyKey,
             (provider, key) => provider.GetRequiredService<IKaleidoProcessorClientFactory>()

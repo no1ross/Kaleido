@@ -51,11 +51,12 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         };
     }
 
-    private static KaleidoDirectTargetOptions Target(string service = "member", string version = "2") => new()
+    private static KaleidoDirectTargetOptions Target(string service = "member", string version = "2", string? transport = null) => new()
     {
         ServiceName = service,
         ServiceVersion = version,
         BaseUrl = $"https://{service}.test/",
+        Transport = transport,
     };
 
     private KaleidoLocalRegistryTargetResolver CreateSut(IReadOnlyCollection<KaleidoDirectTargetOptions>? configured = null,
@@ -71,7 +72,7 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         correlation.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
         return new KaleidoLocalRegistryTargetResolver(factory.Object, selector.Object, correlation.Object,
             new KaleidoServiceOptions { ServiceName = "caller" }, new KaleidoClientOptions { Targets = configured ?? [Target()] },
-            shared ?? new KaleidoLocalRegistryCacheState(), time);
+            shared ?? new KaleidoLocalRegistryCacheState());
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -100,7 +101,38 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", ["grpc"], Cancel));
 
         Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
-        Assert.Single(requests);
+        Assert.Empty(requests);
+    }
+
+    [Fact]
+    public async Task GrpcTarget_RefusesHttpReadWithoutFallback()
+    {
+        var resolver = CreateSut([Target(transport: "grpc")]);
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", ["http"], Cancel));
+
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Empty(requests);
+    }
+
+    [Fact]
+    public async Task GrpcOnlyPublishedRoute_IsNotCachedByHttpResolver()
+    {
+        var catalog = Registry();
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(catalog with
+            {
+                Routing = [catalog.Routing[0] with { Transports = [new TransportRouteDefinition { Transport = "grpc" }] }],
+            }, options: KaleidoJsonOptions.Options),
+        };
+        var resolver = CreateSut();
+
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", ["http"], Cancel));
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(catalog, options: KaleidoJsonOptions.Options) };
+        await resolver.ResolveAsync("member", "2", ["http"], Cancel);
+        Assert.Equal(2, requests.Count);
     }
 
     [Fact]
@@ -137,7 +169,7 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
     }
 
     [Fact]
-    public async Task VersionedRead_UsesTargetCatalogAndRevalidatesAfterTheCacheInterval()
+    public async Task VersionedRead_UsesVerifiedCatalogWithoutRefreshingAfterTimeAdvances()
     {
         var resolver = CreateSut();
 
@@ -148,18 +180,14 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
 
         await resolver.ResolveAsync("member", "2", ["http"], Cancel);
         Assert.Single(requests);
-        time.Advance(TimeSpan.FromSeconds(30));
-        answer = _ => new HttpResponseMessage(HttpStatusCode.NotModified);
+        time.Advance(TimeSpan.FromDays(1));
+        answer = _ => throw new HttpRequestException("Catalog must not be re-read");
         await resolver.ResolveAsync("member", "2", ["http"], Cancel);
-        Assert.Equal(2, requests.Count);
-        Assert.Equal("W/\"r1\"", requests[^1].Headers.IfNoneMatch.Single().ToString());
-        time.Advance(TimeSpan.FromSeconds(29));
-        await resolver.ResolveAsync("member", "2", ["http"], Cancel);
-        Assert.Equal(2, requests.Count);
+        Assert.Single(requests);
     }
 
     [Fact]
-    public async Task Cache_SharedAcrossResolverScopes_RevalidatesOnceForTheTarget()
+    public async Task Cache_SharedAcrossResolverScopes_NeverReReadsVerifiedCatalog()
     {
         var shared = new KaleidoLocalRegistryCacheState();
         var first = CreateSut(shared: shared);
@@ -169,15 +197,14 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         await second.ResolveAsync("member", "2", ["http"], Cancel);
         Assert.Single(requests);
 
-        time.Advance(TimeSpan.FromSeconds(30));
-        answer = _ => new HttpResponseMessage(HttpStatusCode.NotModified);
+        time.Advance(TimeSpan.FromDays(1));
+        answer = _ => throw new HttpRequestException("Catalog must not be re-read");
         await second.ResolveAsync("member", "2", ["http"], Cancel);
-        Assert.Equal(2, requests.Count);
-        Assert.Equal("W/\"r1\"", requests[^1].Headers.IfNoneMatch.Single().ToString());
+        Assert.Single(requests);
     }
 
     [Fact]
-    public async Task Cache_EvictsAnOldTargetAfterItsBoundedCapacity()
+    public async Task Cache_RetainsEveryConfiguredTargetWithoutEviction()
     {
         answer = request =>
         {
@@ -194,20 +221,24 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
             await resolver.ResolveAsync($"member{i}", "2", ["http"], Cancel);
         }
 
+        answer = _ => throw new HttpRequestException("Catalog must not be re-read");
+        await resolver.ResolveAsync("member0", "2", ["http"], Cancel);
         Assert.Equal(129, requests.Count);
     }
 
     [Fact]
-    public async Task FailedRefresh_DoesNotSilentlyUseTheLastLocalCatalog()
+    public async Task FailedFirstRead_DoesNotCacheAnUnverifiedCatalog()
     {
         var resolver = CreateSut();
-        await resolver.ResolveAsync("member", "2", ["http"], Cancel);
-        time.Advance(TimeSpan.FromSeconds(30));
         answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-
         var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => resolver.ResolveAsync("member", "2", ["http"], Cancel));
-
         Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+
+        answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(Registry(), options: KaleidoJsonOptions.Options),
+        };
+        await resolver.ResolveAsync("member", "2", ["http"], Cancel);
         Assert.Equal(2, requests.Count);
     }
 
@@ -259,7 +290,7 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
     }
 
     [Fact]
-    public async Task CatalogWithoutAnEtag_IsRefreshedWithoutAConditionalHeader()
+    public async Task CatalogWithoutAnEtag_IsCachedWithoutAConditionalRequest()
     {
         answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -268,11 +299,11 @@ public sealed class KaleidoLocalRegistryTargetResolverTests : SutFixture, IDispo
         var resolver = CreateSut();
 
         await resolver.ResolveAsync("member", "2", ["http"], Cancel);
-        time.Advance(TimeSpan.FromSeconds(30));
+        time.Advance(TimeSpan.FromDays(1));
         await resolver.ResolveAsync("member", "2", ["http"], Cancel);
 
-        Assert.Equal(2, requests.Count);
-        Assert.Empty(requests[1].Headers.IfNoneMatch);
+        Assert.Single(requests);
+        Assert.Empty(requests[0].Headers.IfNoneMatch);
     }
 
     [Fact]

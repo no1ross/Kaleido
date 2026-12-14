@@ -75,6 +75,7 @@
     <Project Path="src/Composed/Libraries/Kaleido.Clients.Http/Kaleido.Clients.Http.csproj" />
     <Project Path="src/Composed/Libraries/Kaleido.Clients.Grpc/Kaleido.Clients.Grpc.csproj" />
     <Project Path="src/Composed/Libraries/Kaleido.Clients/Kaleido.Clients.csproj" />
+    <Project Path="src/Composed/Libraries/Kaleido.Clients.Hosting/Kaleido.Clients.Hosting.csproj" />
   </Folder>
   <Folder Name="/src/Core/">
     <File Path="src/Core/AGENTS.md" />
@@ -221,6 +222,11 @@
     <Project Path="tests/Providers/Kaleido.Provider.SQLite.UnitTests/Kaleido.Provider.SQLite.UnitTests.csproj" />
     <Project Path="tests/Providers/Kaleido.Provider.SQLite.FunctionalTests/Kaleido.Provider.SQLite.FunctionalTests.csproj" />
   </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/Composed/" />
+  <Folder Name="/tests/Composed/Libraries/">
+    <Project Path="tests/Composed/Libraries/Kaleido.Clients.Hosting.UnitTests/Kaleido.Clients.Hosting.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <File Path="tools/Directory.Packages.props" />
     <File Path="tools/analyzers/README.md" />
@@ -230,4 +236,5 @@
     <File Path="tools/benchmarks/README.md" />
     <Project Path="tools/benchmarks/Kaleido.Benchmarks/Kaleido.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/tools/analyzers/" />
 </Solution>

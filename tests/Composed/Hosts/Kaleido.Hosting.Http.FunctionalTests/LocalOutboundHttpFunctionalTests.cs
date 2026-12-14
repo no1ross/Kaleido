@@ -10,7 +10,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Kaleido.Hosting.Http.FunctionalTests;
 
@@ -28,11 +27,6 @@ public sealed class LocalOutboundHttpFunctionalTests
     private static readonly string[] ExpectedSwappedReads =
     [
         "https://inventory.test/registry", "https://catalog.test/registry",
-    ];
-    private static readonly string[] ExpectedRecoveredCalls =
-    [
-        "https://catalog.test/registry", "https://catalog.test/registry",
-        "https://catalog.test/registry", "https://catalog.test/queryable/catalogsource/query",
     ];
 
     [Fact]
@@ -148,20 +142,8 @@ public sealed class LocalOutboundHttpFunctionalTests
 
         using (var swapped = CreateConsumer(swapped: true))
         {
-            await swapped.StartAsync(TestContext.Current.CancellationToken);
-            using var scope = swapped.Services.CreateScope();
-            var queries = scope.ServiceProvider.GetRequiredService<IKaleidoQueryableClientFactory>();
-            var processes = scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>();
-            foreach (var (name, version) in targets)
-            {
-                await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => queries.GetClient(name, version)
-                    .QuerySourceAsync<Scenarios.CatalogRecord>(nameof(Scenarios.CatalogSource), new QueryRequest(), TestContext.Current.CancellationToken));
-                await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => processes.GetClient(name, version)
-                    .ExecuteStepAsync(new Scenarios.ReviewOrderStep { Code = "A-1" }, processId: null,
-                        idempotencyKey: name + "-rejected", TestContext.Current.CancellationToken));
-            }
-
-            await swapped.StopAsync(TestContext.Current.CancellationToken);
+            var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => swapped.StartAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(RegistryClientErrorCodes.InvalidResponse, failure.Code);
         }
 
         var rejectedCalls = calls.ToArray().Skip(successfulCalls.Length).ToArray();
@@ -234,26 +216,9 @@ public sealed class LocalOutboundHttpFunctionalTests
     }
 
     [Fact]
-    public async Task DownDirectTarget_DoesNotBlockStartup_AndBackgroundRetryHydratesCatalogAcrossScopes()
+    public async Task DownDirectTarget_FailsStartupWithoutAProtocolRetry()
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Services.AddKaleido(builder.Configuration, new()
-        {
-            ServiceName = "catalog",
-            ServiceVersion = "2",
-            Assemblies = [typeof(LocalOutboundHttpFunctionalTests).Assembly],
-            TypeFilter = type => type == typeof(Scenarios.CatalogSource)
-                || type == typeof(Scenarios.ReviewOrderStep)
-                || type == typeof(Scenarios.ReviewOrderHandler),
-        })
-            .AddHttpHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } })
-            .AddInMemoryProviders();
-        await using var target = builder.Build();
-        target.MapKaleido();
-
-        var clock = new RetryObservingClock(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
-        var destination = new LateTargetState();
+        var attempts = 0;
         using var consumer = Host.CreateDefaultBuilder()
             .UseDefaultServiceProvider((_, options) =>
             {
@@ -269,7 +234,6 @@ public sealed class LocalOutboundHttpFunctionalTests
             }))
             .ConfigureServices((context, services) =>
             {
-                services.AddSingleton<TimeProvider>(clock);
                 services.AddKaleido(context.Configuration, new()
                 {
                     ServiceName = "reader",
@@ -280,120 +244,24 @@ public sealed class LocalOutboundHttpFunctionalTests
                 foreach (var name in ClientNames)
                 {
                     services.Configure<HttpClientFactoryOptions>(name, options =>
-                        options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new LateTargetHandler(target, destination)));
+                        options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler =
+                            new UnavailableTargetHandler(() => Interlocked.Increment(ref attempts))));
                 }
             })
             .Build();
 
-        // The target is built but not started: a real outbound Registry read fails at the transport boundary.
-        await consumer.StartAsync(TestContext.Current.CancellationToken);
-        await destination.Unavailable.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await clock.Waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        using (var firstScope = consumer.Services.CreateScope())
-        {
-            var queries = firstScope.ServiceProvider.GetRequiredService<IKaleidoQueryableClientFactory>();
-            await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => queries.GetClient("catalog", "2")
-                .QuerySourceAsync<Scenarios.CatalogRecord>(nameof(Scenarios.CatalogSource), new QueryRequest(), TestContext.Current.CancellationToken));
-        }
+        var failure = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => consumer.StartAsync(TestContext.Current.CancellationToken));
 
-        await target.StartAsync(TestContext.Current.CancellationToken);
-        destination.Online = true;
-        clock.Advance(TimeSpan.FromSeconds(1) - TimeSpan.FromTicks(1));
-        Assert.Equal(0, destination.SuccessfulRegistryReads);
-        clock.Advance(TimeSpan.FromTicks(1));
-        await destination.HydratedRead.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-
-        using (var laterScope = consumer.Services.CreateScope())
-        {
-            var queries = laterScope.ServiceProvider.GetRequiredService<IKaleidoQueryableClientFactory>();
-            var result = await queries.GetClient("catalog", "2").QuerySourceAsync<Scenarios.CatalogRecord>(
-                nameof(Scenarios.CatalogSource), new QueryRequest(), TestContext.Current.CancellationToken);
-            Assert.Equal("one", Assert.Single(result.Results).Name);
-        }
-
-        Assert.Equal(1, destination.SuccessfulRegistryReads);
-        Assert.Equal(ExpectedRecoveredCalls, destination.Calls.Select(uri => uri.AbsoluteUri));
-        using var central = await target.GetTestClient().GetAsync("/registry/availability", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NotFound, central.StatusCode);
-        await consumer.StopAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(RegistryClientErrorCodes.RouteUnavailable, failure.Code);
+        Assert.Equal(1, attempts);
     }
 
-    private sealed class RetryObservingClock(DateTimeOffset start) : FakeTimeProvider(start)
+    private sealed class UnavailableTargetHandler(Action attempted) : HttpMessageHandler
     {
-        private readonly TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task Waiting => waiting.Task;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            if (dueTime == TimeSpan.FromSeconds(1))
-            {
-                waiting.TrySetResult();
-            }
-
-            return timer;
-        }
-    }
-
-    private sealed class LateTargetState
-    {
-        private int successfulRegistryReads;
-        private int online;
-
-        public bool Online
-        {
-            get => Volatile.Read(ref online) != 0;
-            set => Volatile.Write(ref online, value ? 1 : 0);
-        }
-
-        public ConcurrentQueue<Uri> Calls { get; } = new();
-
-        public TaskCompletionSource Unavailable { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource HydratedRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int SuccessfulRegistryReads => Volatile.Read(ref successfulRegistryReads);
-
-        public void RegistryReadSucceeded()
-        {
-            Interlocked.Increment(ref successfulRegistryReads);
-            HydratedRead.TrySetResult();
-        }
-    }
-
-    private sealed class LateTargetHandler(WebApplication target, LateTargetState state) : HttpMessageHandler
-    {
-        private HttpMessageInvoker? destination;
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var uri = request.RequestUri ?? throw new InvalidOperationException("A direct target URI is required.");
-            state.Calls.Enqueue(uri);
-            if (!state.Online)
-            {
-                state.Unavailable.TrySetResult();
-                throw new HttpRequestException("The direct target is not running yet.");
-            }
-
-            destination ??= new HttpMessageInvoker(target.GetTestServer().CreateHandler());
-            var response = await destination.SendAsync(request, cancellationToken);
-            if (uri.AbsolutePath == "/registry" && response.IsSuccessStatusCode)
-            {
-                state.RegistryReadSucceeded();
-            }
-
-            return response;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                destination?.Dispose();
-            }
-
-            base.Dispose(disposing);
+            attempted();
+            return Task.FromException<HttpResponseMessage>(new HttpRequestException("The direct target is unavailable."));
         }
     }
 

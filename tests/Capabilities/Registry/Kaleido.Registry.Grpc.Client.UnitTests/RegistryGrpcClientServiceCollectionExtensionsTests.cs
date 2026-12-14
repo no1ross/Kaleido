@@ -4,6 +4,7 @@ using Kaleido.Exceptions;
 using Kaleido.Grpc.Client;
 using Kaleido.Registry.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Registry.Grpc.Client.UnitTests;
 
@@ -27,10 +28,27 @@ public sealed class RegistryGrpcClientServiceCollectionExtensionsTests : SutFixt
 
         var targets = Assert.IsType<KaleidoDirectTargets>(Assert.Single(services, entry => entry.ServiceType == typeof(KaleidoDirectTargets)).ImplementationInstance);
         Assert.Equal("1", targets.Find("clinic", "1")?.ServiceVersion);
-        Assert.Single(services, entry => entry.ServiceType.Name == "IKaleidoRegistryTargetResolver");
+        Assert.Single(services, entry => entry.ServiceType.Name == "IKaleidoRegistryTargetResolver" && entry.ServiceKey is null);
+        Assert.Single(services, entry => entry.ServiceType.Name == "IKaleidoRegistryTargetResolver" && Equals(entry.ServiceKey, "grpc"));
         Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoGrpcResilience));
+        Assert.Single(services, entry => entry.ServiceType == typeof(IHostedService)
+            && entry.ImplementationType == typeof(KaleidoLocalRegistryGrpcWarmup));
         var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddLocalRegistryGrpcClient(channel));
         Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+    }
+
+    [Fact]
+    public void AddLocalRegistryGrpcClient_WithoutTargetsInstallsNoopWarmup()
+    {
+        var services = new ServiceCollection();
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.Setup(x => x.Services).Returns(services);
+        builder.Setup(x => x.Configuration).Returns(new ConfigurationBuilder().Build());
+
+        builder.Object.AddLocalRegistryGrpcClient(GrpcChannel.ForAddress);
+
+        Assert.Single(services, entry => entry.ServiceType == typeof(IHostedService)
+            && entry.ImplementationType == typeof(KaleidoLocalRegistryGrpcWarmup));
     }
 
     [Fact]
@@ -44,6 +62,7 @@ public sealed class RegistryGrpcClientServiceCollectionExtensionsTests : SutFixt
         var failure = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddLocalRegistryGrpcClient(GrpcChannel.ForAddress));
 
         Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, failure.Code);
+        Assert.DoesNotContain(services, entry => entry.ImplementationType == typeof(KaleidoLocalRegistryGrpcWarmup));
     }
 
     [Fact]

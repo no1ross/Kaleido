@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Kaleido.Contracts.Registry.V1;
@@ -14,12 +13,8 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
     IKaleidoCorrelationContextAccessor correlation,
     KaleidoServiceOptions ownService,
     KaleidoClientOptions options,
-    KaleidoLocalRegistryCacheState cache,
-    TimeProvider time) : IKaleidoRegistryTargetResolver
+    KaleidoLocalRegistryCacheState cache) : IKaleidoRegistryTargetResolver
 {
-    private static readonly TimeSpan RefreshAfter = TimeSpan.FromSeconds(30);
-    private const int CacheLimit = 128;
-
     public async Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion,
         IReadOnlyCollection<string> supportedTransports, CancellationToken cancellationToken)
     {
@@ -39,6 +34,13 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
                 $"Direct discovery requires one configured target for service '{serviceName}' version '{serviceVersion ?? "sole"}'.");
         }
 
+        if (string.Equals(matching[0].Transport, "grpc", StringComparison.Ordinal)
+            || !supportedTransports.Contains("http", StringComparer.OrdinalIgnoreCase))
+        {
+            throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
+                $"The direct target for '{serviceName}' cannot be resolved over HTTP.");
+        }
+
         var version = matching[0].ServiceVersion;
         var origin = new Uri(matching[0].BaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
         var key = $"/{serviceName.ToLowerInvariant()}/{version}|{origin.AbsoluteUri}";
@@ -46,24 +48,22 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
         await entry.Gate.WaitAsync(cancellationToken);
         try
         {
-            var cached = entry.Value;
-            if (cached is null || time.GetUtcNow() - cached.CheckedAt >= RefreshAfter)
+            var registry = entry.Value;
+            if (registry is null)
             {
-                cached = await FetchAsync(origin, serviceName, version, cached, cancellationToken);
-                entry.Value = cached;
-                EvictIfOverLimit(key);
+                registry = await FetchAsync(origin, serviceName, version, cancellationToken);
             }
 
-            var registry = cached.Registry;
             var published = registry.Routing[0];
-            var transport = selector.Select(published.Transports, supportedTransports);
-            if (transport is null || (string.Equals(transport.Transport, "http", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(transport.Http?.BasePath, "/", StringComparison.Ordinal)))
+            var transport = selector.Select(published.Transports, ["http"]);
+            if (transport is null || !string.Equals(transport.Transport, "http", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(transport.Http?.BasePath, "/", StringComparison.Ordinal))
             {
                 throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
-                    $"The local registry for '{serviceName}' version '{version}' did not publish the expected service route.");
+                    $"The local registry for '{serviceName}' version '{version}' did not publish the expected HTTP service route.");
             }
 
+            entry.Value = registry;
             return new KaleidoRegistryTarget(registry, new RegistryServiceAvailability
             {
                 Service = registry.Services[0].Id,
@@ -77,32 +77,14 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
         }
     }
 
-    private void EvictIfOverLimit(string key)
-    {
-        if (cache.Entries.Count > CacheLimit
-            && cache.Entries.Keys.FirstOrDefault(other => !string.Equals(other, key, StringComparison.Ordinal)) is { } evictedKey)
-        {
-            cache.Entries.TryRemove(evictedKey, out _);
-        }
-    }
-
-    private async Task<CachedLocalRegistryDocument> FetchAsync(Uri origin, string serviceName, string version, CachedLocalRegistryDocument? cached, CancellationToken cancellationToken)
+    private async Task<RegistryDocument> FetchAsync(Uri origin, string serviceName, string version, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "registry"));
         request.Headers.TryAddWithoutValidation(RegistryHttpContractHeaders.Version, RegistryContractNames.Version);
         KaleidoCallContext.MarkServiceOwn(request);
         request.Options.Set(KaleidoClientCallLoggingHandler.TargetService, serviceName);
         request.StampKaleidoCorrelation(correlation.Current, localServiceName: ownService.ServiceName);
-        if (cached?.ETag is { } etag)
-        {
-            request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Parse(etag));
-        }
-
         using var response = await SendAsync(request, serviceName, version, cancellationToken);
-        if (response.StatusCode == HttpStatusCode.NotModified && cached is not null)
-        {
-            return cached with { CheckedAt = time.GetUtcNow() };
-        }
 
         if (!response.IsSuccessStatusCode)
         {
@@ -131,7 +113,7 @@ internal sealed class KaleidoLocalRegistryTargetResolver(
         }
 
         ValidateDocument(registry, serviceName, version, status);
-        return new CachedLocalRegistryDocument(registry, response.Headers.ETag?.ToString(), time.GetUtcNow());
+        return registry;
     }
 
     private static void ValidateDocument(RegistryDocument registry, string serviceName, string version, string status)
@@ -186,7 +168,5 @@ internal sealed class KaleidoLocalRegistryCacheState
 internal sealed class KaleidoLocalRegistryCacheEntry
 {
     internal SemaphoreSlim Gate { get; } = new(1, 1);
-    internal CachedLocalRegistryDocument? Value { get; set; }
+    internal RegistryDocument? Value { get; set; }
 }
-
-internal sealed record CachedLocalRegistryDocument(RegistryDocument Registry, string? ETag, DateTimeOffset CheckedAt);

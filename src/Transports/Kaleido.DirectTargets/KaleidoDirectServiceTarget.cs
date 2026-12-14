@@ -1,6 +1,6 @@
 namespace Kaleido.DirectTargets;
 
-/// <summary>An approved direct-service origin for one exact service version, without a protocol preference.</summary>
+/// <summary>An approved direct-service origin and fixed transport for one exact service version.</summary>
 public sealed record KaleidoDirectServiceTarget
 {
     /// <summary>The canonical published service name.</summary>
@@ -11,4 +11,7 @@ public sealed record KaleidoDirectServiceTarget
 
     /// <summary>A deployment-configured HTTP(S) origin without a path, credentials, query or fragment; never a Registry-published VIP.</summary>
     public required string BaseUrl { get; init; }
+
+    /// <summary>The fixed transport (<c>http</c> or <c>grpc</c>) for Registry reads and capability calls; required when both adapters are installed.</summary>
+    public string? Transport { get; init; }
 }

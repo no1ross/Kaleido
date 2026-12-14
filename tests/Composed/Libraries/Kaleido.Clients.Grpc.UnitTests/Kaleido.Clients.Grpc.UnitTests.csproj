@@ -2,6 +2,7 @@
 	<ItemGroup>
 		<Compile Include="..\..\..\Shared\SutFixture.cs" />
 		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients.Grpc\Kaleido.Clients.Grpc.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients.Http\Kaleido.Clients.Http.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido.UnitTests" />

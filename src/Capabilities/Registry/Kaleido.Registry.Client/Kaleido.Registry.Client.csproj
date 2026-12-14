@@ -27,6 +27,9 @@
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client" />
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Process.Grpc.Client.FunctionalTests" />
+		<!-- Host-only mixed clients inspect the approved V1 target. -->
+		<InternalsVisibleTo Include="Kaleido.Clients.Hosting" />
+		<InternalsVisibleTo Include="Kaleido.Clients.Hosting.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Clients.Grpc" />
 		<InternalsVisibleTo Include="Kaleido.Clients.Grpc.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Http.Client" />

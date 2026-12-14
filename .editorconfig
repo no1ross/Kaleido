@@ -321,6 +321,11 @@ dotnet_diagnostic.MA0182.severity = none
 [src/Capabilities/Registry/Kaleido.Registry/IKaleidoRegistrySource.cs]
 dotnet_diagnostic.MA0182.severity = none
 
+; Host-only mixed direct client services are registered by their HTTP/gRPC composition friends;
+; MA0182 cannot see their cross-assembly DI use
+[src/Composed/Libraries/Kaleido.Clients.Hosting/{MixedClientRegistration.cs,MixedDirectRegistryTargetResolver.cs,ConfiguredProcessorClientFactory.cs,ConfiguredQueryableClientFactory.cs}]
+dotnet_diagnostic.MA0182.severity = none
+
 ; Shared HTTP failure mapping is consumed by the capability clients through InternalsVisibleTo
 [src/Transports/Http/Kaleido.Http.Client/Transport/KaleidoClientFailureExtensions.cs]
 dotnet_diagnostic.MA0182.severity = none

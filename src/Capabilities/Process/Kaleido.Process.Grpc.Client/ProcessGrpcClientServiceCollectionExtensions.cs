@@ -27,12 +27,6 @@ public static class ProcessGrpcClientServiceCollectionExtensions
                 "Register the explicit gRPC Registry resolver before Process gRPC clients.");
         }
 
-        if (builder.Services.Any(service => service.ServiceType == typeof(IKaleidoProcessorClientFactory)))
-        {
-            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "Only one explicit Process client transport may be registered.");
-        }
-
         Uri? gateway = null;
         if (builder.Configuration["Kaleido:BaseUrl"] is { } configured
             && (!Uri.TryCreate(configured, UriKind.Absolute, out gateway)
@@ -48,6 +42,7 @@ public static class ProcessGrpcClientServiceCollectionExtensions
         builder.AddGrpcClientCredentials().AddGrpcClientResilience().AddGrpcCorrelation().AddProcessGrpcWire()
             .AddGrpcChannelPool(ChannelPoolKey, createChannel);
         builder.Services.TryAddSingleton(new ProcessGrpcChannelFactory(gateway));
+        builder.Services.TryAddKeyedScoped<IKaleidoProcessorClientFactory, KaleidoGrpcProcessorClientFactory>("grpc");
         builder.Services.TryAddScoped<IKaleidoProcessorClientFactory, KaleidoGrpcProcessorClientFactory>();
         return builder;
     }

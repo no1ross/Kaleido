@@ -100,6 +100,7 @@ $libraries = @(
     "Kaleido.Hosting.Http",
     "Kaleido.Hosting.Grpc",
     "Kaleido.Clients",
+    "Kaleido.Clients.Hosting",
     "Kaleido.Clients.Http",
     "Kaleido.Clients.Grpc",
     "Kaleido.Mcp",

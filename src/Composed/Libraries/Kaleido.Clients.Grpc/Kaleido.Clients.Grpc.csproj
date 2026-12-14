@@ -4,7 +4,7 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="Grpc.Net.Client" />
-		<ProjectReference Include="..\Kaleido.Clients\Kaleido.Clients.csproj" />
+		<ProjectReference Include="..\Kaleido.Clients.Hosting\Kaleido.Clients.Hosting.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Grpc.Client\Kaleido.Process.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Grpc.Client\Kaleido.Queryable.Grpc.Client.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />

@@ -1,6 +1,5 @@
 using Kaleido.Contracts.Registry.V1;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Registry.Http.Client.UnitTests;
 
@@ -10,21 +9,31 @@ public sealed class KaleidoLocalRegistryWarmupTests : SutFixture
     private readonly Mock<IServiceScope> scope = new();
     private readonly Mock<IServiceProvider> provider = new();
     private readonly Mock<IKaleidoRegistryTargetResolver> resolver = new();
-    private readonly TimerObservingClock time = new(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
+    private readonly Mock<IServiceProviderIsKeyedService> keyedServices = new();
 
     public KaleidoLocalRegistryWarmupTests()
     {
+        provider.As<IKeyedServiceProvider>()
+            .Setup(x => x.GetRequiredKeyedService(typeof(IKaleidoRegistryTargetResolver), "http"))
+            .Returns(resolver.Object);
         scopes.Setup(x => x.CreateScope()).Returns(scope.Object);
         scope.Setup(x => x.ServiceProvider).Returns(provider.Object);
-        provider.Setup(x => x.GetService(typeof(IKaleidoRegistryTargetResolver))).Returns(resolver.Object);
     }
 
-    private KaleidoLocalRegistryWarmup CreateSut() => new(scopes.Object, new KaleidoClientOptions
+    private KaleidoLocalRegistryWarmup CreateSut(params KaleidoDirectTargetOptions[] targets) => new(scopes.Object, new KaleidoClientOptions
     {
-        Targets = [new KaleidoDirectTargetOptions { ServiceName = "member", ServiceVersion = "1", BaseUrl = "https://member.test/" }],
-    }, time, Mock.Of<ILogger<KaleidoLocalRegistryWarmup>>());
+        Targets = targets.Length == 0 ? [Target("member")] : targets,
+    }, keyedServices.Object);
 
-    private static KaleidoRegistryTarget Target()
+    private static KaleidoDirectTargetOptions Target(string name, string? transport = null) => new()
+    {
+        ServiceName = name,
+        ServiceVersion = "1",
+        BaseUrl = $"https://{name}.test/",
+        Transport = transport,
+    };
+
+    private static KaleidoRegistryTarget RegistryTarget()
     {
         var id = new ServiceReference { Name = "member", Version = "1" };
         var transport = new TransportRouteDefinition { Transport = "http", Http = new HttpRouteDefinition { BasePath = "/" } };
@@ -46,67 +55,109 @@ public sealed class KaleidoLocalRegistryWarmupTests : SutFixture
     }
 
     [Fact]
-    public async Task StartAsync_DoesNotWaitForADownTarget_AndRetriesUntilItCanBeRead()
+    public async Task StartAsync_WaitsForHttpCatalogBeforeCompleting()
     {
-        var attempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var attempts = 0;
-        resolver.Setup(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+        var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readFinished = new TaskCompletionSource<KaleidoRegistryTarget>(TaskCreationOptions.RunContinuationsAsynchronously);
+        resolver.Setup(x => x.ResolveAsync("member", "1", It.Is<IReadOnlyCollection<string>>(transports => transports.Count == 1 && transports.Contains("http")), It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
-                attempts++;
-                if (attempts == 1)
-                {
-                    attempted.TrySetResult();
-                    return Task.FromException<KaleidoRegistryTarget>(new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable, "down"));
-                }
-
-                recovered.TrySetResult();
-                return Task.FromResult(Target());
+                readStarted.SetResult();
+                return readFinished.Task;
             });
-        var sut = CreateSut();
+        var sut = CreateSut(Target("member", "http"));
 
-        await sut.StartAsync(TestContext.Current.CancellationToken);
-        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await time.Waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        time.Advance(TimeSpan.FromSeconds(1) - TimeSpan.FromTicks(1));
-        Assert.Equal(1, attempts);
-        time.Advance(TimeSpan.FromTicks(1));
-        await recovered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var startup = sut.StartAsync(TestContext.Current.CancellationToken);
+        await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(startup.IsCompleted);
+        readFinished.SetResult(RegistryTarget());
+        await startup;
         await sut.StopAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, attempts);
-    }
-
-    [Fact]
-    public async Task StopAsync_CancelsPendingRetry()
-    {
-        resolver.Setup(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable, "down"));
-        var sut = CreateSut();
-
-        await sut.StartAsync(TestContext.Current.CancellationToken);
-        await time.Waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await sut.StopAsync(TestContext.Current.CancellationToken);
-        time.Advance(TimeSpan.FromSeconds(1));
-
         resolver.Verify(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    private sealed class TimerObservingClock(DateTimeOffset start) : FakeTimeProvider(start)
+    [Fact]
+    public async Task StartAsync_FailedHttpReadFailsStartupWithoutRetry()
     {
-        private readonly TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable, "down");
+        resolver.Setup(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
+        var sut = CreateSut();
 
-        public Task Waiting => waiting.Task;
+        var actual = await Assert.ThrowsAsync<KaleidoRegistryClientException>(() => sut.StartAsync(TestContext.Current.CancellationToken));
 
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            if (dueTime == TimeSpan.FromSeconds(1))
+        Assert.Same(failure, actual);
+        resolver.Verify(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartAsync_SkipsGrpcTargetsEvenInMixedConfiguration()
+    {
+        keyedServices.Setup(x => x.IsKeyedService(typeof(IKaleidoRegistryTargetResolver), "grpc")).Returns(true);
+        resolver.Setup(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(RegistryTarget());
+        var sut = CreateSut(Target("member", "http"), Target("other", "grpc"));
+
+        await sut.StartAsync(TestContext.Current.CancellationToken);
+
+        resolver.Verify(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+        resolver.Verify(x => x.ResolveAsync("other", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartAsync_RejectsGrpcTargetWithoutGrpcAdapter()
+    {
+        var sut = CreateSut(Target("member", "grpc"));
+
+        var failure = await Assert.ThrowsAsync<KaleidoConfigurationException>(() => sut.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, failure.Code);
+        resolver.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task StartAsync_LimitsConcurrentReads()
+    {
+        var eighthStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<KaleidoRegistryTarget>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
+        resolver.Setup(x => x.ResolveAsync(It.IsAny<string>(), "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
             {
-                waiting.TrySetResult();
-            }
+                if (Interlocked.Increment(ref started) == 8)
+                {
+                    eighthStarted.SetResult();
+                }
 
-            return timer;
-        }
+                return release.Task;
+            });
+        var sut = CreateSut([.. Enumerable.Range(0, 9).Select(i => Target($"member{i}", "http"))]);
+
+        var startup = sut.StartAsync(TestContext.Current.CancellationToken);
+        await eighthStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(8, Volatile.Read(ref started));
+        Assert.False(startup.IsCompleted);
+        release.SetResult(RegistryTarget());
+        await startup;
+        Assert.Equal(9, started);
+    }
+
+    [Fact]
+    public async Task StartAsync_PropagatesCancellationToPendingReads()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        resolver.Setup(x => x.ResolveAsync("member", "1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, string? _, IReadOnlyCollection<string> _, CancellationToken token) =>
+            {
+                readStarted.SetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return RegistryTarget();
+            });
+        var startup = CreateSut().StartAsync(cancellation.Token);
+        await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => startup);
     }
 }

@@ -6,6 +6,7 @@ using Kaleido.Registry.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Registry.Grpc.Client;
 
@@ -20,8 +21,12 @@ public static class RegistryGrpcClientServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(createChannel);
-        if (builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistryTargetResolver)
-            || service.ServiceType == typeof(ICentralRegistrySource)))
+        if (builder.Services.Any(service => service.ServiceType == typeof(ICentralRegistrySource)
+            || service.ServiceType == typeof(RegistryGrpcClientTransportMarker)
+            || (service.ServiceType == typeof(IKaleidoRegistryTargetResolver)
+                && !Equals(service.ServiceKey, "http")
+                && !(service.ServiceKey is null && builder.Services.Any(other => other.ServiceType == typeof(IKaleidoRegistryTargetResolver)
+                    && Equals(other.ServiceKey, "http"))))))
         {
             throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
                 "A Registry client must explicitly choose one transport and either direct or central discovery.");
@@ -34,14 +39,18 @@ public static class RegistryGrpcClientServiceCollectionExtensions
                 "A direct gRPC Registry client supports no more than 128 explicitly configured service versions.");
         }
 
+        var validated = new KaleidoDirectTargets(configured);
+        builder.Services.TryAddSingleton(validated);
+
         builder.AddGrpcClientResilience();
         builder.Services.TryAddSingleton(new RegistryGrpcClientTransportMarker());
-        builder.Services.TryAddSingleton(new KaleidoDirectTargets(configured));
-        builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddSingleton<IKaleidoTransportSelector, KaleidoTransportSelector>();
         builder.Services.TryAddSingleton(new RegistryGrpcChannelFactory(createChannel));
         builder.Services.TryAddSingleton<KaleidoGrpcTargetCache>();
-        builder.Services.AddScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryGrpcTargetResolver>();
+        builder.Services.TryAddKeyedScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryGrpcTargetResolver>("grpc");
+        builder.Services.TryAddScoped<IKaleidoRegistryTargetResolver, KaleidoLocalRegistryGrpcTargetResolver>();
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoLocalRegistryGrpcWarmup>());
+
         return builder;
     }
 }

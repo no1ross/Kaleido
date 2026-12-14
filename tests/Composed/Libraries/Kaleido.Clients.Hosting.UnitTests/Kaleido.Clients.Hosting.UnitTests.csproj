@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<Compile Include="..\..\..\Shared\SutFixture.cs" />
+		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients.Hosting\Kaleido.Clients.Hosting.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido.UnitTests" />
+	</ItemGroup>
+</Project>

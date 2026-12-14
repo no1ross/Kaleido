@@ -1,4 +1,5 @@
 using Grpc.Net.Client;
+using Kaleido.Clients.Http;
 using Kaleido.Exceptions;
 using Kaleido.Grpc.Client;
 using Kaleido.Process.Client;
@@ -12,7 +13,7 @@ namespace Kaleido.Clients.Grpc.UnitTests;
 
 public sealed class KaleidoClientsGrpcServiceCollectionExtensionsTests : SutFixture
 {
-    private static Mock<IKaleidoBuilder> Builder(IServiceCollection services, bool direct = false)
+    private static Mock<IKaleidoBuilder> Builder(IServiceCollection services, bool direct = false, bool mixed = false)
     {
         var builder = new Mock<IKaleidoBuilder>();
         builder.Setup(x => x.Services).Returns(services);
@@ -22,6 +23,7 @@ public sealed class KaleidoClientsGrpcServiceCollectionExtensionsTests : SutFixt
                 ["Kaleido:Targets:0:ServiceName"] = "clinic",
                 ["Kaleido:Targets:0:ServiceVersion"] = "1",
                 ["Kaleido:Targets:0:BaseUrl"] = "https://clinic.internal/",
+                ["Kaleido:Targets:0:Transport"] = mixed ? "grpc" : null,
             }).Build()
             : new ConfigurationBuilder().Build();
         builder.Setup(x => x.Configuration).Returns(config);
@@ -37,11 +39,58 @@ public sealed class KaleidoClientsGrpcServiceCollectionExtensionsTests : SutFixt
 
         Assert.Same(builder.Object, builder.Object.AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress));
 
-        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoRegistryTargetResolver));
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoRegistryTargetResolver) && entry.ServiceKey is null);
         Assert.DoesNotContain(services, entry => entry.ServiceType == typeof(ICentralRegistrySource));
-        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoProcessorClientFactory));
-        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoQueryableClientFactory));
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoProcessorClientFactory) && entry.ServiceKey is null);
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoQueryableClientFactory) && entry.ServiceKey is null);
         Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AddHttpAndGrpcClients_BothOrdersKeepOneNeutralFactoryPerCapability(bool grpcFirst)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IKaleidoGrpcCredentials>());
+        var builder = Builder(services, direct: true, mixed: true);
+
+        if (grpcFirst)
+        {
+            builder.Object.AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress).AddHttpClients();
+        }
+        else
+        {
+            builder.Object.AddHttpClients().AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress);
+        }
+
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoRegistryTargetResolver) && entry.ServiceKey is null);
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoProcessorClientFactory) && entry.ServiceKey is null);
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoQueryableClientFactory) && entry.ServiceKey is null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MixedDirectClients_RequireAnExplicitTransportInEitherOrder(bool grpcFirst)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IKaleidoGrpcCredentials>());
+        var builder = Builder(services, direct: true);
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+        {
+            if (grpcFirst)
+            {
+                builder.Object.AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress).AddHttpClients();
+            }
+            else
+            {
+                builder.Object.AddHttpClients().AddGrpcClients(GrpcChannel.ForAddress, GrpcChannel.ForAddress);
+            }
+        });
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
     }
 
     [Fact]
@@ -97,7 +146,7 @@ public sealed class KaleidoClientsGrpcServiceCollectionExtensionsTests : SutFixt
         services.AddSingleton(new RegistryGrpcClientTransportMarker());
 
         Assert.Same(builder.Object, builder.Object.AddGrpcClients(GrpcChannel.ForAddress));
-        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoProcessorClientFactory));
-        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoQueryableClientFactory));
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoProcessorClientFactory) && entry.ServiceKey is null);
+        Assert.Single(services, entry => entry.ServiceType == typeof(IKaleidoQueryableClientFactory) && entry.ServiceKey is null);
     }
 }

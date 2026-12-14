@@ -14,7 +14,8 @@ public static class QueryableHttpClientServiceCollectionExtensions
     public static IKaleidoBuilder AddQueryableHttpClient(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoQueryableClientFactory)).Take(2).ToArray();
+        var existing = builder.Services.Where(service => service.ServiceType == typeof(IKaleidoQueryableClientFactory)
+            && service.ServiceKey is null).Take(2).ToArray();
         if (existing.Length > 0)
         {
             if (existing.Length == 1 && existing[0].ImplementationType == typeof(KaleidoQueryableClientFactory))
@@ -22,12 +23,17 @@ public static class QueryableHttpClientServiceCollectionExtensions
                 return builder;
             }
 
-            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "Only one explicit Queryable client transport may be registered.");
+            if (existing.Length != 1 || !builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistryTargetResolver)
+                && Equals(service.ServiceKey, "grpc")))
+            {
+                throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                    "Only the installed gRPC direct client can share a Queryable factory with HTTP.");
+            }
         }
 
         builder.AddKaleidoHttpClientPipeline(options);
         builder.AddKaleidoNamedClient(KaleidoQueryableClient.ClientName);
+        builder.Services.TryAddKeyedScoped<IKaleidoQueryableClientFactory, KaleidoQueryableClientFactory>("http");
         builder.Services.TryAddScoped<IKaleidoQueryableClientFactory, KaleidoQueryableClientFactory>();
         builder.Services.AddKeyedScoped<IKaleidoQueryableClient>(KeyedService.AnyKey,
             (provider, key) => provider.GetRequiredService<IKaleidoQueryableClientFactory>()

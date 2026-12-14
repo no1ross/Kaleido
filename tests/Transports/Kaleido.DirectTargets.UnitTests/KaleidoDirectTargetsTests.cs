@@ -21,6 +21,7 @@ public sealed class KaleidoDirectTargetsTests : SutFixture
 
         var selected = Assert.IsType<KaleidoDirectServiceTarget>(sut.Find("CLINIC", "1"));
         Assert.Equal("https://clinic.internal/", selected.BaseUrl);
+        Assert.Null(selected.Transport);
         Assert.Null(sut.Find("clinic", serviceVersion: null));
         Assert.Null(sut.Find("clinic", "3"));
         Assert.Same(selected, sut.Find("clinic", "1"));
@@ -36,6 +37,25 @@ public sealed class KaleidoDirectTargetsTests : SutFixture
         Assert.Equal("1", sut.Find("clinic", null)?.ServiceVersion);
         Assert.Null(sut.Find("other", null));
         Assert.Equal("https://clinic.internal/", sut.Find("clinic", "1")?.BaseUrl);
+    }
+
+    [Theory]
+    [InlineData("http", "http")]
+    [InlineData("GRPC", "grpc")]
+    public void Find_KeepsAnExplicitRegistryBootstrapTransport(string configured, string expected)
+    {
+        var selected = Assert.IsType<KaleidoDirectServiceTarget>(CreateSut([Target() with { Transport = configured }]).Find("clinic", "1"));
+
+        Assert.Equal(expected, selected.Transport);
+    }
+
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("")]
+    [InlineData("http,grpc")]
+    public void Constructor_RejectsUnknownRegistryBootstrapTransport(string value)
+    {
+        Assert.Throws<KaleidoConfigurationException>(() => CreateSut([Target() with { Transport = value }]));
     }
 
     [Theory]

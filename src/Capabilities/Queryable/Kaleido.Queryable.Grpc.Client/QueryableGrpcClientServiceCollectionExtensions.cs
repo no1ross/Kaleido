@@ -27,12 +27,6 @@ public static class QueryableGrpcClientServiceCollectionExtensions
                 "Register the gRPC Registry resolver before adding Queryable gRPC clients.");
         }
 
-        if (builder.Services.Any(service => service.ServiceType == typeof(IKaleidoQueryableClientFactory)))
-        {
-            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "Only one explicit Queryable client transport may be registered.");
-        }
-
         Uri? gateway = null;
         if (builder.Configuration["Kaleido:BaseUrl"] is { } configured
             && (!Uri.TryCreate(configured, UriKind.Absolute, out gateway)
@@ -49,6 +43,7 @@ public static class QueryableGrpcClientServiceCollectionExtensions
             .AddGrpcChannelPool(ChannelPoolKey, createChannel);
         builder.Services.TryAddSingleton(new QueryableGrpcChannelFactory(gateway));
         builder.Services.TryAddScoped<IQueryableGrpcWireMapper, QueryableGrpcWireMapper>();
+        builder.Services.TryAddKeyedScoped<IKaleidoQueryableClientFactory, KaleidoGrpcQueryableClientFactory>("grpc");
         builder.Services.TryAddScoped<IKaleidoQueryableClientFactory, KaleidoGrpcQueryableClientFactory>();
         return builder;
     }

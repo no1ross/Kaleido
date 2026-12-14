@@ -63,6 +63,7 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
                 ServiceName = target.ServiceName,
                 ServiceVersion = target.ServiceVersion,
                 BaseUrl = target.BaseUrl,
+                Transport = target.Transport,
             }));
         }
         catch (KaleidoConfigurationException exception) when (string.Equals(exception.Code, ConfigurationErrorCodes.InvalidOptions, StringComparison.Ordinal))
@@ -86,4 +87,7 @@ public sealed record KaleidoDirectTargetOptions
 
     /// <summary>The absolute http(s) origin without a path, query, fragment or embedded credentials.</summary>
     public required string BaseUrl { get; init; }
+
+    /// <summary>The fixed transport for direct Registry and capability calls (<c>http</c> or <c>grpc</c>); required when both adapters are installed.</summary>
+    public string? Transport { get; init; }
 }

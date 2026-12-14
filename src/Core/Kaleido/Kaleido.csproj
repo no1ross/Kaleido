@@ -82,6 +82,8 @@
 		<InternalsVisibleTo Include="Kaleido.Registry.Http" />
 		<!-- The OpenTelemetry provider lays its configuration section over the options from code with core's overlay (ADR 0030). -->
 		<InternalsVisibleTo Include="Kaleido.Observability.OpenTelemetry" />
+		<!-- Mixed direct client functional tests exercise scoped inbound caller credentials across transports. -->
+		<InternalsVisibleTo Include="Kaleido.Hosting.DualTransport.FunctionalTests" />
 		<!-- Tests beyond this package's own unit tests (src/Directory.Build.props). -->
 		<InternalsVisibleTo Include="Kaleido.Server.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Http.UnitTests" />

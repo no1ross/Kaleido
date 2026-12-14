@@ -1,4 +1,6 @@
 using Grpc.Net.Client;
+using Kaleido.Clients.Hosting;
+using Kaleido.DirectTargets;
 using Kaleido.Grpc.Client;
 using Kaleido.Process.Client;
 using Kaleido.Process.Grpc.Client;
@@ -6,6 +8,7 @@ using Kaleido.Queryable.Client;
 using Kaleido.Queryable.Grpc.Client;
 using Kaleido.Registry.Client;
 using Kaleido.Registry.Grpc.Client;
+using Microsoft.Extensions.Configuration;
 
 namespace Kaleido.Clients.Grpc;
 
@@ -24,16 +27,22 @@ public static class KaleidoClientsGrpcServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(createAppReaderChannel);
         ArgumentNullException.ThrowIfNull(createCallerChannel);
         RequireUnregisteredFactories(builder);
-        if (builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistryTargetResolver)))
+        if (builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistryTargetResolver)
+            && service.ServiceKey is null)
+            && !builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistryTargetResolver)
+                && Equals(service.ServiceKey, "http")))
         {
             throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "Direct gRPC clients cannot replace an existing Registry resolver; use the single-factory overload after explicit Registry registration.");
+                "Direct gRPC clients cannot replace an existing non-HTTP Registry resolver.");
         }
 
         RequireCredentials(builder);
-        return builder.AddLocalRegistryGrpcClient(createAppReaderChannel)
+        builder.AddLocalRegistryGrpcClient(createAppReaderChannel)
             .AddProcessGrpcClients(createCallerChannel)
             .AddQueryableGrpcClients(createCallerChannel);
+        var configured = builder.Configuration.GetSection("Kaleido:Targets").Get<KaleidoDirectServiceTarget[]>() ?? [];
+        MixedClientRegistration.EnableIfBoth(builder.Services, configured);
+        return builder;
     }
 
     /// <summary>Installs gRPC capability clients after explicit central participation or a separately registered direct gRPC resolver.</summary>
@@ -53,16 +62,24 @@ public static class KaleidoClientsGrpcServiceCollectionExtensions
         }
 
         RequireCredentials(builder);
-        return builder.AddProcessGrpcClients(createCallerChannel).AddQueryableGrpcClients(createCallerChannel);
+        builder.AddProcessGrpcClients(createCallerChannel).AddQueryableGrpcClients(createCallerChannel);
+        MixedClientRegistration.EnableIfBoth(builder.Services,
+            builder.Configuration.GetSection("Kaleido:Targets").Get<KaleidoDirectServiceTarget[]>() ?? []);
+        return builder;
     }
 
     private static void RequireUnregisteredFactories(IKaleidoBuilder builder)
     {
-        if (builder.Services.Any(service => service.ServiceType == typeof(IKaleidoProcessorClientFactory)
-            || service.ServiceType == typeof(IKaleidoQueryableClientFactory)))
+        foreach (var contract in new[] { typeof(IKaleidoProcessorClientFactory), typeof(IKaleidoQueryableClientFactory) })
         {
-            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "Process and Queryable clients must each select only one explicit transport.");
+            var existing = builder.Services.Where(service => service.ServiceType == contract && service.ServiceKey is null).ToArray();
+            var http = builder.Services.FirstOrDefault(service => service.ServiceType == contract && Equals(service.ServiceKey, "http"));
+            if (existing.Length > 1 || (existing.Length == 1 && (http is null
+                || existing[0].ImplementationType != http.KeyedImplementationType)))
+            {
+                throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                    "Only a registered HTTP direct client may be composed with gRPC clients.");
+            }
         }
     }
 

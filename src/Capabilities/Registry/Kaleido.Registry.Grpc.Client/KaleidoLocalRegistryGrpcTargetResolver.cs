@@ -11,11 +11,8 @@ internal sealed class KaleidoLocalRegistryGrpcTargetResolver(
     IKaleidoTransportSelector selector,
     RegistryGrpcChannelFactory channels,
     KaleidoGrpcTargetCache cache,
-    IKaleidoGrpcResilience resilience,
-    TimeProvider time) : IKaleidoRegistryTargetResolver
+    IKaleidoGrpcResilience resilience) : IKaleidoRegistryTargetResolver
 {
-    private static readonly TimeSpan RefreshAfter = TimeSpan.FromSeconds(30);
-
     public async Task<KaleidoRegistryTarget> ResolveAsync(string serviceName, string? serviceVersion,
         IReadOnlyCollection<string> supportedTransports, CancellationToken cancellationToken)
     {
@@ -29,6 +26,12 @@ internal sealed class KaleidoLocalRegistryGrpcTargetResolver(
         var configured = targets.Find(serviceName, serviceVersion)
             ?? throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
                 $"Direct gRPC discovery requires one configured target for service '{serviceName}' version '{serviceVersion ?? "sole"}'.");
+        if (string.Equals(configured.Transport, "http", StringComparison.Ordinal))
+        {
+            throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
+                $"The direct target for '{serviceName}' cannot be resolved over gRPC.");
+        }
+
         var origin = new Uri(configured.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
         var key = $"/{configured.ServiceName}/{configured.ServiceVersion}|{origin.AbsoluteUri}";
         var entry = cache.Entries.GetOrAdd(key, static _ => new KaleidoGrpcTargetCacheEntry());
@@ -43,20 +46,16 @@ internal sealed class KaleidoLocalRegistryGrpcTargetResolver(
                     new ServiceReference { Name = configured.ServiceName, Version = configured.ServiceVersion }, origin, resilience);
             }
 
-            if (entry.Document is null || time.GetUtcNow() - entry.CheckedAt >= RefreshAfter)
-            {
-                entry.Document = await entry.Reader.ReadAsync(cancellationToken);
-                entry.CheckedAt = time.GetUtcNow();
-            }
-
-            var document = entry.Document;
+            var document = entry.Document ?? await entry.Reader.ReadAsync(cancellationToken);
             var transport = selector.Select(document.Routing[0].Transports, ["grpc"]);
-            if (transport is null || transport.Http is not null)
+            if (transport is null || !string.Equals(transport.Transport, "grpc", StringComparison.OrdinalIgnoreCase)
+                || transport.Http is not null)
             {
                 throw new KaleidoRegistryClientException(RegistryClientErrorCodes.RouteUnavailable,
                     $"The local Registry for '{configured.ServiceName}' version '{configured.ServiceVersion}' did not publish a gRPC route.");
             }
 
+            entry.Document = document;
             return new KaleidoRegistryTarget(document, new RegistryServiceAvailability
             {
                 Service = document.Services[0].Id,
