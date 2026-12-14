@@ -1,6 +1,6 @@
 # Persistence
 
-Kaleido stores three concerns behind contracts owned by Process (`Kaleido.Process.Storage`), Eventing (`Kaleido.Storage`) and Process.Server (`Kaleido.Process.Server.Idempotency`) ([ADR 0044](../decisions/0044-process-server-idempotency-ownership.md)). The HTTP/SQLite adapters and this guide's compiled legacy sample have **not** been migrated to these contracts (#587); do not use the sample as a working new-contract integration or assume old replay rows are converted. Historical design: [ADR 0020](../decisions/0020-three-store-contracts.md), [ADR 0023](../decisions/0023-outbox-integration.md).
+Kaleido stores three concerns behind contracts owned by Process (`Kaleido.Process.Storage`), Eventing (`Kaleido.Storage`) and Process.Server (`Kaleido.Process.Server.Idempotency`) ([ADR 0044](../decisions/0044-process-server-idempotency-ownership.md)). The current HTTP/SQLite adapters implement these contracts and use opaque replay bytes; **old SQLite replay rows are not converted** (#587). The compiled consumer-authored example below implements the current contracts on its own schema and is exercised by functional tests; it is not a replacement for the SQLite reference provider. Historical design: [ADR 0020](../decisions/0020-three-store-contracts.md), [ADR 0023](../decisions/0023-outbox-integration.md).
 
 | Contract | Holds | Needed when |
 |---|---|---|
@@ -26,7 +26,7 @@ This heading is retained for existing links, but the former in-memory defaults a
 | In memory ([explicit Provider.InMemory](../../src/Providers/Kaleido.Provider.InMemory/README.md)) | `AddInMemoryProviders()` or an individual `AddInMemory*Provider()` | tests, local evaluation |
 
 The SQLite provider does not create its schema: the host does, once at startup
-(`EnsureCreatedAsync`, shown in the provider README), and it never migrates an existing database.
+(`EnsureCreatedAsync`, shown in the provider README), and it never migrates an existing database. Service-store files use WAL and a 10-second default SQLite busy/EF command timeout (configurable with a positive `Default Timeout` in the connection string) so local writers can wait briefly without replaying a handler. SQLite still has one writer and is not supported on a network share; use a server database for multiple machines. A named `Mode=Memory;Cache=Shared` connection string keeps the schema across scopes until the host is disposed; plain `:memory:` is private to each connection. The [SQLite README](../../src/Providers/Kaleido.Provider.SQLite/README.md#concurrent-service-stores-and-named-in-memory-databases) explains this and the separate authoritative Registry database.
 
 ## Atomicity: one database, one transaction
 
@@ -63,7 +63,7 @@ written without a transaction, and a failure to write them never fails the reque
 
 ## Your own stores on EF Core
 
-The following **legacy** EF Core example and its companion compiled source still use pre-migration contracts. They are retained for illustration of conditional saves and a shared, scoped `DbContext`, **not** as a currently compilable new Process/Process.Server adapter. Adapt their types, version requirements and idempotency contract in a later unit (#587); use your own schema and migrations.
+The following consumer-owned EF Core example and its compiled source implement the current Process and Eventing store contracts on a host-owned schema; Process.Server idempotency is a separate explicit store choice. The SQLite provider above is the ready-to-use reference choice; this recipe instead shows conditional saves, shared scoped `DbContext`/transactions and leased outbox delivery for a custom provider. Its compiled snippets and functional tests exercise the current contracts; a consumer still owns its schema and migrations.
 
 <!-- snippet: persistence-dbcontext -->
 ```csharp

@@ -1,5 +1,6 @@
 using Kaleido.Exceptions;
 using Kaleido.Storage;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,6 +49,36 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
         Assert.Single(services, x => x.ServiceType == typeof(SqliteKaleidoContextDbContext));
     }
 
+    [Fact]
+    public void AddSqliteProviders_BoundsTheDefaultBusyTimeout()
+    {
+        var services = new ServiceCollection();
+        CreateBuilder(services, new Dictionary<string, string?> { ["ConnectionStrings:orders"] = Database })
+            .AddSqliteProviders("orders");
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SqliteKaleidoContextDbContext>();
+
+        Assert.Equal(10, Assert.IsType<SqliteConnection>(db.Database.GetDbConnection()).DefaultTimeout);
+        Assert.Equal(10, db.Database.GetCommandTimeout());
+    }
+
+    [Fact]
+    public void AddSqliteProviders_RespectsAnExplicitBusyTimeout()
+    {
+        var services = new ServiceCollection();
+        CreateBuilder(services, new Dictionary<string, string?> { ["ConnectionStrings:orders"] = $"{Database};Default Timeout=2" })
+            .AddSqliteProviders("orders");
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SqliteKaleidoContextDbContext>();
+
+        Assert.Equal(2, Assert.IsType<SqliteConnection>(db.Database.GetDbConnection()).DefaultTimeout);
+        Assert.Equal(2, db.Database.GetCommandTimeout());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("  ")]
@@ -68,6 +99,36 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
     {
         var services = new ServiceCollection();
         var builder = CreateBuilder(services, new Dictionary<string, string?> { ["ConnectionStrings:orders"] = "NotAnOption=true" });
+
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.AddSqliteProviders("orders"));
+
+        Assert.Equal(SqliteErrorCodes.InvalidConnectionString, exception.Code);
+        Assert.Empty(services);
+    }
+
+    [Theory]
+    [InlineData("Data Source=orders.db;Default Timeout=0")]
+    [InlineData("Data Source=orders.db;Default Timeout=-1")]
+    public void AddSqliteProviders_WithAnUnboundedTimeout_FailsBeforeRegisteringAnything(string connectionString)
+    {
+        var services = new ServiceCollection();
+        var builder = CreateBuilder(services, new Dictionary<string, string?> { ["ConnectionStrings:orders"] = connectionString });
+
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.AddSqliteProviders("orders"));
+
+        Assert.Equal(SqliteErrorCodes.InvalidConnectionString, exception.Code);
+        Assert.Empty(services);
+    }
+
+    [Theory]
+    [InlineData("Data Source=orders.db;Mode=ReadOnly")]
+    [InlineData("Data Source=file:orders.db?mode=ro")]
+    [InlineData("Data Source=file:orders.db?immutable=1")]
+    [InlineData("Data Source=file:orders-test?mode=memory&cache=shared")]
+    public void AddSqliteProviders_WithAnUnsupportedMode_FailsBeforeRegisteringAnything(string connectionString)
+    {
+        var services = new ServiceCollection();
+        var builder = CreateBuilder(services, new Dictionary<string, string?> { ["ConnectionStrings:orders"] = connectionString });
 
         var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.AddSqliteProviders("orders"));
 
@@ -190,7 +251,9 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
 
         var dbContext = scope.ServiceProvider.GetRequiredService<SqliteKaleidoContextDbContext>();
         Assert.Equal("Microsoft.EntityFrameworkCore.Sqlite", dbContext.Database.ProviderName);
-        Assert.Equal(Database, dbContext.Database.GetConnectionString());
+        var connection = new SqliteConnectionStringBuilder(dbContext.Database.GetConnectionString());
+        Assert.Equal(":memory:", connection.DataSource);
+        Assert.Equal(10, connection.DefaultTimeout);
         Assert.IsType<SqliteProcessContextStore>(scope.ServiceProvider.GetRequiredService<IProcessContextStore>());
         Assert.IsType<SqliteKaleidoOutboxStore>(scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>());
         Assert.IsType<SqliteProcessIdempotencyStore>(scope.ServiceProvider.GetRequiredService<IProcessIdempotencyStore>());

@@ -173,7 +173,13 @@ public static class SqliteKaleidoServiceCollectionExtensions
         }
 
         builder.Services.AddSingleton(new SqliteKaleidoDatabase(connectionString));
-        builder.Services.AddDbContext<SqliteKaleidoContextDbContext>(options => options.UseSqlite(connectionString));
+        builder.Services.AddSingleton(_ => new SqliteDatabaseConnectionInterceptor(connectionString));
+        builder.Services.AddDbContext<SqliteKaleidoContextDbContext>((services, options) =>
+        {
+            var connection = services.GetRequiredService<SqliteDatabaseConnectionInterceptor>();
+            options.UseSqlite(connection.ConnectionString, sqlite => sqlite.CommandTimeout(connection.CommandTimeout))
+                .AddInterceptors(connection);
+        });
     }
 
     private static void Validate(string connectionString)
@@ -182,7 +188,12 @@ public static class SqliteKaleidoServiceCollectionExtensions
 
         try
         {
-            _ = new SqliteConnectionStringBuilder(connectionString);
+            var settings = new SqliteConnectionStringBuilder(connectionString);
+            if (settings.DefaultTimeout <= 0 || settings.Mode == SqliteOpenMode.ReadOnly || HasUnsupportedUriMode(settings.DataSource))
+            {
+                throw new KaleidoConfigurationException(SqliteErrorCodes.InvalidConnectionString,
+                    "The SQLite store requires a writable file or a named Mode=Memory;Cache=Shared database and a positive Default Timeout.");
+            }
         }
         catch (ArgumentException exception)
         {
@@ -191,6 +202,16 @@ public static class SqliteKaleidoServiceCollectionExtensions
                 "The SQLite Kaleido store connection string is invalid.",
                 exception);
         }
+    }
+
+    private static bool HasUnsupportedUriMode(string dataSource)
+    {
+        var queryStart = dataSource.IndexOf('?', StringComparison.Ordinal);
+        return queryStart >= 0 && dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            && dataSource[(queryStart + 1)..].Split('&').Any(parameter =>
+                string.Equals(parameter, "mode=memory", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parameter, "mode=ro", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parameter, "immutable=1", StringComparison.OrdinalIgnoreCase));
     }
 }
 
