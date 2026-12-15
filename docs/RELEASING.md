@@ -36,9 +36,9 @@ The repository cannot configure these; a tag run fails before publishing anythin
 Every run, from a clean checkout of the tag (or master, for a dry run):
 1. refuses, before anything is built, a commit that is not on master (a tag marks a merged commit;
    it is never merged itself), and a commit whose Build workflow has not passed on master: the full
-   gate (doc checks, whitespace, coverage floor, package-gate self-test, Sonar, Windows) ran on that
-   commit when it was merged, and the release reuses that result. A tag pushed before that run
-   finished fails here: wait for it, then re-run the release (#526);
+   Linux gate (doc checks, whitespace, coverage floor, package-gate self-test, Sonar and real
+   container tests) ran on that commit when it was merged, and the release reuses that result.
+   A tag pushed before that run finishes fails here: wait for it, then re-run the release (#526);
 2. restores, builds and tests the solution (`Kaleido.slnx`) in Release;
 3. packs the shipped packages and verifies them ([`tools/packaging/Test-PackageConsumer.ps1`](../tools/packaging/Test-PackageConsumer.ps1)):
    exactly the release set (the script's manifest of ids, one version, one symbols package per
