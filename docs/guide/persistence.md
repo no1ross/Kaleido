@@ -22,11 +22,13 @@ This heading is retained for existing links, but the former in-memory defaults a
 |---|---|---|
 | SQLite reference provider | `AddSqliteProviders("orders")` or individual `AddSqliteContextProvider`, `AddSqliteOutboxProvider`, `AddSqliteIdempotencyProvider` (one service database); `AddSqliteRegistryProvider` for the authority's separate database | samples, local development, a reference to copy ([README](../../src/Providers/Kaleido.Provider.SQLite/README.md)) |
 | Your own stores | `AddContextStore<T>()`, `AddOutboxStore<T>()`, `AddIdempotencyStore<T>()`, `AddTransactions<T>()` | production, on your database |
-| MongoDB provider (not implemented) | write your own store implementations using the same contracts until a provider exists | future option, not shipped |
+| MongoDB durable provider | `AddMongoProviders("orders", "orders_data")` for the service stores; `AddMongoRegistryProvider(uri, "registry_data")` for a separate authority database | production replica-set deployments ([README](../../src/Providers/Kaleido.Provider.MongoDB/README.md)) |
 | In memory ([explicit Provider.InMemory](../../src/Providers/Kaleido.Provider.InMemory/README.md)) | `AddInMemoryProviders()` or an individual `AddInMemory*Provider()` | tests, local evaluation |
 
 The SQLite provider does not create its schema: the host does, once at startup
 (`EnsureCreatedAsync`, shown in the provider README), and it never migrates an existing database. Service-store files use WAL and a 10-second default SQLite busy/EF command timeout (configurable with a positive `Default Timeout` in the connection string) so local writers can wait briefly without replaying a handler. SQLite still has one writer and is not supported on a network share; use a server database for multiple machines. A named `Mode=Memory;Cache=Shared` connection string keeps the schema across scopes until the host is disposed; plain `:memory:` is private to each connection. The [SQLite README](../../src/Providers/Kaleido.Provider.SQLite/README.md#concurrent-service-stores-and-named-in-memory-databases) explains this and the separate authoritative Registry database.
+
+MongoDB is the supported server-database choice for hosts on several machines. Service state, outbox and idempotency use one named database and a MongoDB **replica set** (required for state/outbox transactions); the authority's registration store is explicitly registered on its own database. Configure connection URIs from a secret provider and the host's TLS settings; no package selects a store or central Registry participation implicitly. An optional Redis tier caches derived Registry views only, never registrations or Process state.
 
 ## Atomicity: one database, one transaction
 

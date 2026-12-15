@@ -198,6 +198,20 @@ The reference provider owns its own code; core knows nothing about it.
 
 ---
 
+## `MongoDbErrorCodes` — MongoDB provider (`Kaleido.Provider.MongoDB`)
+
+| Constant | Code | Meaning |
+| --- | --- | --- |
+| `InvalidConnectionString` | `mongo_invalid_connection_string` | An explicit MongoDB URI is missing or invalid; no URI or credential is included in the error |
+| `MissingConnectionString` | `mongo_missing_connection_string` | `ConnectionStrings:{name}` for `AddMongoProviders` is missing or blank |
+| `InvalidDatabaseName` | `mongo_invalid_database_name` | A database name is invalid or an authority was configured on its service-store database |
+| `ConnectionStringMismatch` | `mongo_connection_string_mismatch` | Service stores or authority registrations on one host specify conflicting MongoDB database settings |
+| `InvalidStoredRecord` | `mongo_invalid_stored_record` | Stored Process/idempotency/Registry data cannot be read safely under its expected contract |
+| `RegistrationExpired` | `mongo_registry_registration_expired` | A late Registry instance attempted to resume a build whose retained capabilities expired; it must re-register its full build |
+| `TransactionAlreadyActive` | `mongo_transaction_already_active` | A Process scope attempted overlapping MongoDB transactions |
+
+---
+
 ## `OpenTelemetryErrorCodes` - OpenTelemetry provider (`Kaleido.Observability.OpenTelemetry`)
 
 | Constant | Code | Meaning |

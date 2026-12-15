@@ -80,6 +80,7 @@ $libraries = @(
     "Kaleido.Observability.OpenTelemetry",
     "Kaleido.Provider",
     "Kaleido.Provider.InMemory",
+    "Kaleido.Provider.MongoDB",
     "Kaleido.Provider.SQLite"
 )
 $analyzer = "Kaleido.Analyzers"

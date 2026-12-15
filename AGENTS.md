@@ -64,6 +64,7 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [Registry.Hosting](./src/Capabilities/Registry/Kaleido.Registry.Hosting/README.md) | service-local read and separate authority ASP.NET role | persistence, outbound clients |
 | [`Kaleido.Observability.OpenTelemetry`](./src/Observability/Observability.OpenTelemetry/README.md) | OpenTelemetry wiring | instrumentation emitted by core |
 | [`Kaleido.Provider.SQLite`](./src/Providers/Kaleido.Provider.SQLite/README.md) | reference Process/Eventing/Registry stores on SQLite | multi-node production guarantees |
+| [`Kaleido.Provider.MongoDB`](./src/Providers/Kaleido.Provider.MongoDB/README.md) | explicit production stores on a replica set | implicit provider choice or Redis cache |
 
 ## General contributor rules
 
