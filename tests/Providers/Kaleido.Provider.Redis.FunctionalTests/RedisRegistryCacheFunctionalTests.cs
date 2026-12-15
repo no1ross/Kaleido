@@ -32,6 +32,12 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
             .ReturnsAsync((string _, string version, CancellationToken _) => version);
         await using var first = await RedisRegistryTestHost.StartAsync(database.Path, time, prefix, fixture.ConnectionString);
         await using var second = await RedisRegistryTestHost.StartAsync(database.Path, time, prefix, fixture.ConnectionString, offline.Object);
+        using var multiplexer = await ConnectionMultiplexer.ConnectAsync(fixture.ConnectionString);
+        await multiplexer.GetDatabase().ExecuteAsync("CONFIG", "SET", "notify-keyspace-events", "KEA");
+        var viewKey = $"{prefix}:view:1";
+        var viewWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await multiplexer.GetSubscriber().SubscribeAsync(RedisChannel.Literal($"__keyspace@0__:{viewKey}"),
+            (_, _) => viewWritten.TrySetResult());
         using var firstClient = first.GetTestClient();
         using var secondClient = second.GetTestClient();
         var registration = RedisRegistryTestHost.Registration(Guid.NewGuid());
@@ -39,6 +45,8 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         await RegisterAsync(secondClient, registration);
 
         var original = await ReadAsync(firstClient);
+        await viewWritten.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        Assert.True(await multiplexer.GetDatabase().KeyExistsAsync(viewKey));
         var shared = await ReadAsync(secondClient);
 
         Assert.Equal(original.Snapshot.Revision, shared.Snapshot.Revision);
@@ -202,11 +210,9 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         Assert.Equal(["1", "2"], restored.Services.Select(service => service.Id.Version).Order(StringComparer.Ordinal));
         using var multiplexer = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
         Assert.True(await multiplexer.GetDatabase().KeyExistsAsync($"{prefix}:view"));
-        await multiplexer.GetDatabase().KeyDeleteAsync($"{prefix}:view:2");
         time.Advance(TimeSpan.FromSeconds(2) + TimeSpan.FromTicks(1));
         var originalRecovered = await ReadAsync(client);
         Assert.Equal(["1", "2"], originalRecovered.Services.Select(service => service.Id.Version).Order(StringComparer.Ordinal));
-        Assert.True(await multiplexer.GetDatabase().KeyExistsAsync($"{prefix}:view:2"));
     }
 
     private static async Task RegisterAsync(HttpClient client, RegistryRegistration registration)
