@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Explicit durable MongoDB stores for Process, Eventing, idempotency and the control Registry.</Description>
+    <PackageTags>kaleido;provider;mongodb;process;eventing;registry</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" />
+    <ProjectReference Include="..\Kaleido.Provider\Kaleido.Provider.csproj" />
+    <ProjectReference Include="..\..\Capabilities\Registry\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Kaleido" />
+    <Using Include="Kaleido.Eventing" />
+    <Using Include="Kaleido.Exceptions" />
+    <Using Include="Kaleido.Process" />
+    <Using Include="Kaleido.Process.Context" />
+    <Using Include="Kaleido.Process.Exceptions" />
+    <Using Include="Kaleido.Process.Server" />
+    <Using Include="Kaleido.Process.Server.Idempotency" />
+    <Using Include="Kaleido.Process.Storage" />
+    <Using Include="Kaleido.Registry.Server" />
+    <Using Include="Kaleido.Storage" />
+  </ItemGroup>
+</Project>

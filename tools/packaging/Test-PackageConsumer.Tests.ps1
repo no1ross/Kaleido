@@ -41,7 +41,7 @@ $expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventi
     "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Hosting",
     "Kaleido.Queryable", "Kaleido.Queryable.Json", "Kaleido.Queryable.Client", "Kaleido.Queryable.Hosting",
     "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Hosting",
-    "Kaleido.Hosting", "Kaleido.Hosting.AspNet", "Kaleido.Clients", "Kaleido.Mcp", "Kaleido.Observability.OpenTelemetry", "Kaleido.Provider", "Kaleido.Provider.InMemory", "Kaleido.Provider.SQLite"
+    "Kaleido.Hosting", "Kaleido.Hosting.AspNet", "Kaleido.Clients", "Kaleido.Mcp", "Kaleido.Observability.OpenTelemetry", "Kaleido.Provider", "Kaleido.Provider.InMemory", "Kaleido.Provider.MongoDB", "Kaleido.Provider.SQLite"
 $version = [regex]::Match((Get-ChildItem $feed -Filter "Kaleido.Transport.Contracts.*.nupkg" | Where-Object Name -match '^Kaleido\.Transport\.Contracts\.\d' | Select-Object -First 1).Name, '^Kaleido\.Transport\.Contracts\.(.+)\.nupkg$').Groups[1].Value
 
 function Invoke-Gate([string] $packages) {

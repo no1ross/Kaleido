@@ -1,0 +1,17 @@
+#nullable enable
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.ConnectionStringMismatch = "mongo_connection_string_mismatch" -> string!
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.InvalidConnectionString = "mongo_invalid_connection_string" -> string!
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.InvalidDatabaseName = "mongo_invalid_database_name" -> string!
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.InvalidStoredRecord = "mongo_invalid_stored_record" -> string!
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.MissingConnectionString = "mongo_missing_connection_string" -> string!
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.RegistrationExpired = "mongo_registry_registration_expired" -> string!
+const Kaleido.Provider.MongoDB.MongoDbErrorCodes.TransactionAlreadyActive = "mongo_transaction_already_active" -> string!
+Kaleido.Provider.MongoDB.IMongoKaleidoTransaction
+Kaleido.Provider.MongoDB.IMongoKaleidoTransaction.Current.get -> MongoDB.Driver.IClientSessionHandle?
+Kaleido.Provider.MongoDB.MongoDbErrorCodes
+Kaleido.Provider.MongoDB.MongoKaleidoServiceCollectionExtensions
+static Kaleido.Provider.MongoDB.MongoKaleidoServiceCollectionExtensions.AddMongoProviders(this Kaleido.IKaleidoBuilder! builder, string! connectionName, string! databaseName) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Provider.MongoDB.MongoKaleidoServiceCollectionExtensions.AddMongoContextProvider(this Kaleido.IKaleidoBuilder! builder, string! connectionString, string! databaseName) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Provider.MongoDB.MongoKaleidoServiceCollectionExtensions.AddMongoOutboxProvider(this Kaleido.IKaleidoBuilder! builder, string! connectionString, string! databaseName) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Provider.MongoDB.MongoKaleidoServiceCollectionExtensions.AddMongoIdempotencyProvider(this Kaleido.IKaleidoBuilder! builder, string! connectionString, string! databaseName) -> Kaleido.IKaleidoBuilder!
+static Kaleido.Provider.MongoDB.MongoKaleidoServiceCollectionExtensions.AddMongoRegistryProvider(this Kaleido.IKaleidoBuilder! builder, string! connectionString, string! databaseName) -> Kaleido.IKaleidoBuilder!
