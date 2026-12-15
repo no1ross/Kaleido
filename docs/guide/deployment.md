@@ -43,7 +43,7 @@ Kaleido maps its capability and Registry endpoints over ordinary ASP.NET Core HT
 | In-memory stores | each instance sees only its own processes and events: **not** for several instances |
 | An MCP form (a guided lookup, an answers or confirmation form) or an `answersToken` answered on another instance | the state is protected with ASP.NET Data Protection: the instances must share one key ring ([below](#mcp-on-several-instances-one-key-ring)), or the form is refused and the user searches again |
 | Local Registry on several service instances | each instance serves its own service version's catalog; no central store, registration or heartbeat is needed |
-| Optional central Registry on several nodes | the authority store is authoritative; each node's HybridCache keeps a short-lived merged view and revisioned capabilities. `IDistributedCache` is optional on the central registry host, with a store fallback if it fails ([registry cache](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#cache-kaleidoregistrycache)) |
+| Optional central Registry on several nodes | the durable authority store is authoritative; each node's HybridCache keeps short-lived merged views and immutable build capabilities. Explicit [`AddRedisCache("redis")`](../../src/Providers/Kaleido.Provider.Redis/README.md) on the central authority shares only derived views through Redis `IDistributedCache`; with no Redis, eviction or an outage, reads rebuild from the store. Choose one `KeyPrefix` per authority/environment and keep direct-target client catalogs local ([registry cache](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#cache-kaleidoregistrycache)) |
 
 ### MCP on several instances: one key ring
 
