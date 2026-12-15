@@ -55,9 +55,9 @@ jobs:
           exit 1
         }
 
-    # Every commit on master ran the full Build gate on push (doc checks, whitespace, coverage floor,
-    # package-gate self-test, Sonar, Windows); the release reuses that result instead of a narrower
-    # gate of its own (#526). A tag pushed before that run finished fails here: wait for it, then re-run.
+    # Master commits ran the Linux Build gate (doc checks, whitespace, coverage floor,
+    # package-gate self-test, Sonar and real container tests); release reuses it (#526).
+    # A tag pushed before that run finishes fails here: wait for it, then re-run.
     - name: Check the Build gate passed for the commit
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

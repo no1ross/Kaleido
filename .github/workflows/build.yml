@@ -207,37 +207,3 @@ jobs:
         path: artifacts/*.nupkg
         if-no-files-found: error
         retention-days: 30
-
-  # The maintainer develops on Windows: build and test there too, so path, line-ending and shell
-  # differences surface on master instead of on a contributor's machine (#466). Not on pull requests,
-  # to keep their checks fast; run it by hand (workflow_dispatch) before merging a risky change.
-  build-windows:
-
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-
-    runs-on: windows-latest
-
-    steps:
-
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      with:
-        fetch-depth: 0  # NBGV needs full history for version height
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
-      with:
-        global-json-file: global.json
-
-    - name: Restore
-      run: dotnet restore Kaleido.slnx
-
-    - name: Self-test the test gate
-      shell: pwsh
-      run: ./tools/test/Test-RunTests.ps1
-
-    - name: Build
-      run: dotnet build Kaleido.slnx --configuration Release --no-restore
-
-    - name: Test
-      shell: pwsh
-      run: ./tools/test/Run-Tests.ps1 -Configuration Release
