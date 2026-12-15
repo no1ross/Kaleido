@@ -13,6 +13,7 @@ public sealed class StoreRegistrySourceTests : SutFixture
     private readonly Dictionary<(string Service, string Version, string Build), RegistryDocument> capabilities = [];
     private readonly FakeTimeProvider time = new(Now);
     private RegistryStoreContents contents = new();
+    private long generation;
 
     public StoreRegistrySourceTests()
     {
@@ -21,8 +22,13 @@ public sealed class StoreRegistrySourceTests : SutFixture
             .ReturnsAsync((string service, string version, IReadOnlyCollection<string> builds, CancellationToken _) =>
                 builds.Where(build => capabilities.ContainsKey((service, version, build)))
                     .ToDictionary(build => build, build => capabilities[(service, version, build)], StringComparer.Ordinal));
-        cache.Setup(x => x.GetViewAsync(It.IsAny<Func<CancellationToken, Task<RegistryView>>>(), It.IsAny<CancellationToken>()))
-            .Returns((Func<CancellationToken, Task<RegistryView>> build, CancellationToken token) => build(token));
+        cache.Setup(x => x.GetViewAsync(It.IsAny<Func<long, CancellationToken, Task<RegistryView>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<long, CancellationToken, Task<RegistryView>> build, CancellationToken token) => build(Interlocked.Read(ref generation), token));
+        cache.Setup(x => x.InvalidateViewAsync(It.IsAny<CancellationToken>())).Returns((CancellationToken _) =>
+        {
+            Interlocked.Increment(ref generation);
+            return Task.CompletedTask;
+        });
         cache.Setup(x => x.GetCapabilitiesAsync(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<RegistryDocument>>>(), It.IsAny<CancellationToken>()))
             .Returns((string _, Func<CancellationToken, Task<RegistryDocument>> load, CancellationToken token) => load(token));
     }
@@ -222,6 +228,59 @@ public sealed class StoreRegistrySourceTests : SutFixture
         cache.Verify(x => x.GetCapabilitiesAsync($"{v1.ServiceName}@{v1.ServiceVersion}@{v1.BuildVersion}", It.IsAny<Func<CancellationToken, Task<RegistryDocument>>>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
         cache.Verify(x => x.GetCapabilitiesAsync($"{v2.ServiceName}@{v2.ServiceVersion}@{v2.BuildVersion}", It.IsAny<Func<CancellationToken, Task<RegistryDocument>>>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
         Assert.Equal(2, view.Services.Count);
+    }
+
+    [Fact]
+    public async Task OlderOverlappingBuild_CannotRegressTheCurrentSnapshotRevisions()
+    {
+        var old = Stored("radiology", "1", Entry([ProcessorWith("radiology", "OrderScanStep")], []));
+        var added = Stored("radiology", "2", Entry([ProcessorWith("radiology", "ReviewStep")], [], version: "2"));
+        var before = new RegistryStoreContents
+        {
+            Registrations = [old],
+            Instances = [Instance(old, Now)],
+            CurrentVersions = new Dictionary<string, string> { ["radiology"] = "1" },
+        };
+        var latest = new RegistryStoreContents
+        {
+            Registrations = [old, added],
+            Instances = [Instance(old, Now), Instance(added, Now)],
+            CurrentVersions = new Dictionary<string, string> { ["radiology"] = "2" },
+        };
+        var firstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource<RegistryStoreContents>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        store.Setup(x => x.ReadAsync(It.IsAny<CancellationToken>())).Returns((CancellationToken _) =>
+        {
+            if (Interlocked.Increment(ref reads) != 1)
+            {
+                return Task.FromResult(latest);
+            }
+
+            firstRead.TrySetResult();
+            return releaseFirst.Task;
+        });
+        var sut = CreateSut();
+
+        var older = sut.GetAsync(Cancel);
+        await firstRead.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        await sut.RefreshAsync(Cancel);
+        var current = await sut.GetAsync(Cancel);
+        var currentCapabilities = await sut.GetCapabilitiesAsync(Cancel);
+        var currentStatus = await sut.GetStatusAsync(Cancel);
+        var currentAvailability = await sut.GetAvailabilityAsync(Cancel);
+        releaseFirst.SetResult(before);
+        await older.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        var after = await sut.GetAsync(Cancel);
+        var afterCapabilities = await sut.GetCapabilitiesAsync(Cancel);
+        var afterStatus = await sut.GetStatusAsync(Cancel);
+        var afterAvailability = await sut.GetAvailabilityAsync(Cancel);
+
+        Assert.Equal(["1", "2"], after.Services.Select(service => service.Id.Version));
+        Assert.Equal(current.Snapshot.Revision, after.Snapshot.Revision);
+        Assert.Equal(currentCapabilities.Snapshot.Revision, afterCapabilities.Snapshot.Revision);
+        Assert.Equal(currentStatus.Snapshot.Revision, afterStatus.Snapshot.Revision);
+        Assert.Equal(currentAvailability.Snapshot.Revision, afterAvailability.Snapshot.Revision);
     }
 
     [Fact]

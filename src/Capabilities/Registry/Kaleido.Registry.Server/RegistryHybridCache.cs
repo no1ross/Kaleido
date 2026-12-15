@@ -7,7 +7,7 @@ namespace Kaleido.Registry.Server;
 
 internal interface IRegistryCache
 {
-    Task<RegistryView> GetViewAsync(Func<CancellationToken, Task<RegistryView>> build, CancellationToken cancellationToken);
+    Task<RegistryView> GetViewAsync(Func<long, CancellationToken, Task<RegistryView>> build, CancellationToken cancellationToken);
 
     Task<RegistryDocument> GetCapabilitiesAsync(string buildKey, Func<CancellationToken, Task<RegistryDocument>> load, CancellationToken cancellationToken);
 
@@ -22,10 +22,13 @@ internal sealed partial class RegistryHybridCache(HybridCache cache, KaleidoRegi
     private readonly HybridCacheEntryOptions _viewOptions = new() { Expiration = options.ViewTtl, LocalCacheExpiration = options.ViewLocalTtl ?? options.ViewTtl };
     private readonly HybridCacheEntryOptions _capabilityOptions = new() { Expiration = options.CapabilitiesTtl, LocalCacheExpiration = options.CapabilitiesLocalTtl ?? options.CapabilitiesTtl };
 
-    public async Task<RegistryView> GetViewAsync(Func<CancellationToken, Task<RegistryView>> build, CancellationToken cancellationToken) =>
-        await cache.GetOrCreateAsync(ViewKey(Interlocked.Read(ref _viewGeneration)), build,
-            static (factory, token) => new ValueTask<RegistryView>(factory(token)),
+    public async Task<RegistryView> GetViewAsync(Func<long, CancellationToken, Task<RegistryView>> build, CancellationToken cancellationToken)
+    {
+        var generation = Interlocked.Read(ref _viewGeneration);
+        return await cache.GetOrCreateAsync(ViewKey(generation), (build, generation),
+            static (state, token) => new ValueTask<RegistryView>(state.build(state.generation, token)),
             _viewOptions, cancellationToken: cancellationToken);
+    }
 
     public async Task<RegistryDocument> GetCapabilitiesAsync(string buildKey, Func<CancellationToken, Task<RegistryDocument>> load, CancellationToken cancellationToken) =>
         await cache.GetOrCreateAsync(_capabilityKeyPrefix + buildKey, load,

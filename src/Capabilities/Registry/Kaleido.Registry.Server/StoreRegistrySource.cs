@@ -27,6 +27,8 @@ internal sealed class StoreRegistrySource(
     private string _statusVersion = Guid.NewGuid().ToString("N");
     private string _availabilityVersion = Guid.NewGuid().ToString("N");
     private string _registryVersion = Guid.NewGuid().ToString("N");
+    private long _publishedGeneration = -1;
+    private RegistryView? _publishedView;
 
     public async Task<RegistryDocument> GetAsync(CancellationToken cancellationToken) =>
         (await ViewAsync(cancellationToken)).Contents;
@@ -44,7 +46,7 @@ internal sealed class StoreRegistrySource(
 
     private Task<RegistryView> ViewAsync(CancellationToken cancellationToken) => cache.GetViewAsync(BuildAsync, cancellationToken);
 
-    private async Task<RegistryView> BuildAsync(CancellationToken cancellationToken)
+    private async Task<RegistryView> BuildAsync(long generation, CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IKaleidoRegistryStore>();
@@ -53,30 +55,41 @@ internal sealed class StoreRegistrySource(
 
         var now = time.GetUtcNow();
         var (capabilities, statuses) = Build(contents, now, published);
-        var capabilitiesVersion = Version(ref _capabilityKey, ref _capabilityVersion, CapabilityKey(contents, now));
-        var statusVersion = Version(ref _statusKey, ref _statusVersion, StatusKey(statuses, includeInstances: true));
-        var availabilityVersion = Version(ref _availabilityKey, ref _availabilityVersion,
-            [capabilitiesVersion, options.HeartbeatInterval.Ticks.ToString(CultureInfo.InvariantCulture), .. StatusKey(statuses, includeInstances: false)]);
-        var registryVersion = Version(ref _registryKey, ref _registryVersion, [capabilitiesVersion, availabilityVersion]);
-        var revisioned = capabilities with { Snapshot = capabilities.Snapshot with { Revision = capabilitiesVersion } };
-        var status = new RegistryStatusDocument { Contract = Contract(), Services = statuses, Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = statusVersion } };
-        List<RegistryServiceAvailability> versions = [.. statuses.Select(x => new RegistryServiceAvailability
+        lock (_versionGate)
         {
-            Service = x.Service, IsCurrent = x.IsCurrent, Availability = x.Availability,
-        })];
-        var availability = new RegistryAvailabilityDocument
-        {
-            Contract = Contract(),
-            Services = versions,
-            AvailabilityIntervalMilliseconds = (long)options.HeartbeatInterval.TotalMilliseconds,
-            CapabilitiesRevision = capabilitiesVersion,
-            Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = availabilityVersion },
-        };
+            if (_publishedView is { } current && generation < _publishedGeneration)
+            {
+                return current;
+            }
 
-        var combined = revisioned.WithAvailability(availability);
-        return new RegistryView(revisioned,
-            combined with { Snapshot = combined.Snapshot with { Revision = registryVersion } },
-            status, availability);
+            var capabilitiesVersion = Version(ref _capabilityKey, ref _capabilityVersion, CapabilityKey(contents, now));
+            var statusVersion = Version(ref _statusKey, ref _statusVersion, StatusKey(statuses, includeInstances: true));
+            var availabilityVersion = Version(ref _availabilityKey, ref _availabilityVersion,
+                [capabilitiesVersion, options.HeartbeatInterval.Ticks.ToString(CultureInfo.InvariantCulture), .. StatusKey(statuses, includeInstances: false)]);
+            var registryVersion = Version(ref _registryKey, ref _registryVersion, [capabilitiesVersion, availabilityVersion]);
+            var revisioned = capabilities with { Snapshot = capabilities.Snapshot with { Revision = capabilitiesVersion } };
+            var status = new RegistryStatusDocument { Contract = Contract(), Services = statuses, Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = statusVersion } };
+            List<RegistryServiceAvailability> versions = [.. statuses.Select(x => new RegistryServiceAvailability
+            {
+                Service = x.Service, IsCurrent = x.IsCurrent, Availability = x.Availability,
+            })];
+            var availability = new RegistryAvailabilityDocument
+            {
+                Contract = Contract(),
+                Services = versions,
+                AvailabilityIntervalMilliseconds = (long)options.HeartbeatInterval.TotalMilliseconds,
+                CapabilitiesRevision = capabilitiesVersion,
+                Snapshot = new RegistrySnapshot { GeneratedAt = now, Revision = availabilityVersion },
+            };
+
+            var combined = revisioned.WithAvailability(availability);
+            var view = new RegistryView(revisioned,
+                combined with { Snapshot = combined.Snapshot with { Revision = registryVersion } },
+                status, availability);
+            _publishedGeneration = generation;
+            _publishedView = view;
+            return view;
+        }
     }
 
     private static RegistryContractDescriptor Contract() => new() { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version };
@@ -306,18 +319,15 @@ internal sealed class StoreRegistrySource(
         return [.. key];
     }
 
-    private string Version(ref string[] previous, ref string version, string[] current)
+    private static string Version(ref string[] previous, ref string version, string[] current)
     {
-        lock (_versionGate)
+        if (!previous.SequenceEqual(current, StringComparer.Ordinal))
         {
-            if (!previous.SequenceEqual(current, StringComparer.Ordinal))
-            {
-                previous = current;
-                version = Guid.NewGuid().ToString("N");
-            }
-
-            return version;
+            previous = current;
+            version = Guid.NewGuid().ToString("N");
         }
+
+        return version;
     }
 
     private static bool Is(string service, string version, string otherService, string otherVersion) =>
