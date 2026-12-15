@@ -99,7 +99,7 @@ internal sealed class MongoProcessIdempotencyStore(MongoKaleidoDatabase database
         & Builders<BsonDocument>.Filter.Gt("ExpiresUtc", time.GetUtcNow().UtcTicks);
 
     private static BsonDateTime ExpiryDate(DateTimeOffset expiry) =>
-        new((expiry.UtcTicks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond + 1);
+        new(((expiry.UtcTicks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond) + 1);
 
     private static IdempotencyRecord ToRecord(BsonDocument document)
     {
