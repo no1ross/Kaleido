@@ -1,0 +1,8 @@
+#nullable enable
+const Kaleido.Provider.Redis.RedisErrorCodes.ConflictingCache = "redis_conflicting_cache" -> string!
+const Kaleido.Provider.Redis.RedisErrorCodes.InvalidConnectionString = "redis_invalid_connection_string" -> string!
+const Kaleido.Provider.Redis.RedisErrorCodes.MissingConnectionString = "redis_missing_connection_string" -> string!
+const Kaleido.Provider.Redis.RedisErrorCodes.RequiresAuthority = "redis_requires_authority" -> string!
+Kaleido.Provider.Redis.RedisErrorCodes
+Kaleido.Provider.Redis.RedisKaleidoServiceCollectionExtensions
+static Kaleido.Provider.Redis.RedisKaleidoServiceCollectionExtensions.AddRedisCache(this Kaleido.IKaleidoBuilder! builder, string! connectionName) -> Kaleido.IKaleidoBuilder!

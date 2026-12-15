@@ -81,6 +81,7 @@ $libraries = @(
     "Kaleido.Provider",
     "Kaleido.Provider.InMemory",
     "Kaleido.Provider.MongoDB",
+    "Kaleido.Provider.Redis",
     "Kaleido.Provider.SQLite"
 )
 $analyzer = "Kaleido.Analyzers"

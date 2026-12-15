@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Testcontainers.Redis" />
+    <ProjectReference Include="..\..\..\src\Providers\Kaleido.Provider.Redis\Kaleido.Provider.Redis.csproj" />
+    <ProjectReference Include="..\..\..\src\Providers\Kaleido.Provider.SQLite\Kaleido.Provider.SQLite.csproj" />
+    <ProjectReference Include="..\..\..\src\Capabilities\Registry\Kaleido.Registry.Hosting\Kaleido.Registry.Hosting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Shared\Identity\*.cs" Link="Identity\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Kaleido.Provider.SQLite" />
+    <Using Include="Kaleido.Registry.Hosting" />
+    <Using Include="Kaleido.Registry.Server" />
+    <Using Include="Kaleido.Server" />
+    <Using Include="Kaleido.Transport.AspNet" />
+    <Using Include="Kaleido.Transport.Contracts" />
+  </ItemGroup>
+</Project>

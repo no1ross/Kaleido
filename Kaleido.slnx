@@ -72,6 +72,7 @@
     <Project Path="src/Providers/Kaleido.Provider/Kaleido.Provider.csproj" />
     <Project Path="src/Providers/Kaleido.Provider.InMemory/Kaleido.Provider.InMemory.csproj" />
     <Project Path="src/Providers/Kaleido.Provider.MongoDB/Kaleido.Provider.MongoDB.csproj" />
+    <Project Path="src/Providers/Kaleido.Provider.Redis/Kaleido.Provider.Redis.csproj" />
     <Project Path="src/Providers/Kaleido.Provider.SQLite/Kaleido.Provider.SQLite.csproj" />
   </Folder>
   <Folder Name="/src/Transports/">
@@ -161,6 +162,8 @@
   <Folder Name="/tests/Providers/">
     <Project Path="tests/Providers/Kaleido.Provider.MongoDB.FunctionalTests/Kaleido.Provider.MongoDB.FunctionalTests.csproj" />
     <Project Path="tests/Providers/Kaleido.Provider.MongoDB.UnitTests/Kaleido.Provider.MongoDB.UnitTests.csproj" />
+    <Project Path="tests/Providers/Kaleido.Provider.Redis.FunctionalTests/Kaleido.Provider.Redis.FunctionalTests.csproj" />
+    <Project Path="tests/Providers/Kaleido.Provider.Redis.UnitTests/Kaleido.Provider.Redis.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <File Path="tools/Directory.Packages.props" />

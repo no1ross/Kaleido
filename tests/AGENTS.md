@@ -38,6 +38,8 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Provider.SQLite.FunctionalTests` | Restart, replay, custom outbox transactions and guide stores |
 | `Kaleido.Provider.MongoDB.UnitTests` | Explicit registration, session fencing and store validation seams |
 | `Kaleido.Provider.MongoDB.FunctionalTests` | Testcontainers replica-set transactions, outbox/idempotency, shared service databases and Registry conformance |
+| `Kaleido.Provider.Redis.UnitTests` | Explicit authority-only Redis cache selection, named configuration and conflict guards |
+| `Kaleido.Provider.Redis.FunctionalTests` | Testcontainers Redis with two authority TestServers, durable store recovery, TTL, caller filtering and optional local-only startup |
 | `Kaleido.Observability.OpenTelemetry.UnitTests` | `src/Observability/Observability.OpenTelemetry` registration and telemetry names |
 | `Kaleido.Analyzers.UnitTests` | consumer `KAL2xxx` rules |
 | `Kaleido.Analyzers.Source.UnitTests` | contributor `KAL0xxx` rules |

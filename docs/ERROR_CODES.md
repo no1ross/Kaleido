@@ -212,6 +212,17 @@ The reference provider owns its own code; core knows nothing about it.
 
 ---
 
+## `RedisErrorCodes` — optional Registry cache provider (`Kaleido.Provider.Redis`)
+
+| Constant | Code | Meaning |
+| --- | --- | --- |
+| `MissingConnectionString` | `redis_missing_connection_string` | `ConnectionStrings:{name}` for `AddRedisCache(name)` is missing or blank |
+| `InvalidConnectionString` | `redis_invalid_connection_string` | Redis configuration is invalid or contains no endpoint; its value is not included in the error |
+| `RequiresAuthority` | `redis_requires_authority` | `AddRedisCache` was called without first configuring a central Registry authority |
+| `ConflictingCache` | `redis_conflicting_cache` | An existing different `IDistributedCache` or Redis configuration would be silently replaced |
+
+---
+
 ## `OpenTelemetryErrorCodes` - OpenTelemetry provider (`Kaleido.Observability.OpenTelemetry`)
 
 | Constant | Code | Meaning |
