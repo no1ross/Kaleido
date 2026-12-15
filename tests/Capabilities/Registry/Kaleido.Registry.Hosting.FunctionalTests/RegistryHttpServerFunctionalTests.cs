@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kaleido.Contracts.Registry.V1;
+using Kaleido.Exceptions;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
@@ -15,6 +16,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Time.Testing;
 
@@ -22,6 +24,29 @@ namespace Kaleido.Registry.Hosting.FunctionalTests;
 
 public sealed class RegistryHttpServerFunctionalTests
 {
+    [Fact]
+    public async Task ProductionAuthority_RejectsUnauthenticatedRegistration()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        builder.WebHost.UseTestServer();
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "registry",
+            ServiceVersion = "1",
+            Assemblies = [typeof(RegistryHttpServerFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        })
+            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+            .AddHttp()
+            .AddControlRegistry()
+            .AddInMemoryRegistryStore()
+            .AddRegistryHttpServer();
+        await using var app = builder.Build();
+
+        var error = Assert.Throws<KaleidoConfigurationException>(app.MapKaleidoControlRegistry);
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
+    }
+
     [Fact]
     public async Task StandaloneAuthority_RegistersAndPublishesTypedCapabilitiesWithoutAClient()
     {
@@ -891,7 +916,10 @@ public sealed class RegistryHttpServerFunctionalTests
     private static async Task<WebApplication> StartAsync(bool enforceAuthorization = false, KaleidoRegistryOptions? registryOptions = null, bool zeroTrust = false,
         bool superuserHandler = false, FakeTimeProvider? fakeTime = null, IKaleidoRegistryStore? overrideStore = null)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = enforceAuthorization || zeroTrust ? Environments.Production : Environments.Development,
+        });
         builder.WebHost.UseTestServer();
         if (fakeTime is not null)
         {

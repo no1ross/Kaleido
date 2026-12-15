@@ -303,7 +303,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 var database = Path.Combine(Path.GetTempPath(), "kaleido-consumer-" + Guid.NewGuid().ToString("N") + ".db");
 var connection = "Data Source=" + database;
 
-var registryBuilder = WebApplication.CreateBuilder(args);
+var registryBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, EnvironmentName = "Development" });
 var registryTime = new ManualTimeProvider();
 registryBuilder.Services.AddSingleton<TimeProvider>(registryTime);
 registryBuilder.Services.Configure<Microsoft.Extensions.Caching.Memory.MemoryCacheOptions>(options => options.Clock = registryTime);

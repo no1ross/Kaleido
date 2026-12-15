@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Hosting.AspNet.FunctionalTests;
 
@@ -299,7 +300,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     [Fact]
     public async Task ComposedAuthority_MapKaleidoMapsOnlyTheCentralRegistry()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
         builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -316,6 +317,25 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         using var client = app.GetTestClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/registry/status", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ProcessUrl, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ComposedAuthority_RejectsNoneOutsideDevelopment()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        builder.WebHost.UseTestServer();
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "registry",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddCentralRegistry(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+            .AddInMemoryRegistryStore();
+        await using var app = builder.Build();
+
+        var error = Assert.Throws<KaleidoConfigurationException>(app.MapKaleido);
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
     }
 
     [Theory]

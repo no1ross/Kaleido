@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Registry.Hosting.UnitTests;
 
@@ -13,9 +14,10 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
 {
     private static WebApplication CreateEndpoints(bool options = true, bool store = true)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.Services.AddRouting();
         builder.Services.AddSingleton(new KaleidoServiceOptions { ServiceName = "registry" });
+        builder.Services.AddSingleton(new Kaleido.Server.KaleidoServerOptions { AuthorizationMode = Kaleido.Server.KaleidoAuthorizationMode.None });
 
         if (options)
         {

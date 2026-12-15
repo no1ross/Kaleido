@@ -35,6 +35,8 @@ For deployments that **explicitly** call `AddRegistryHttpParticipation()`, confi
 
 Kaleido maps its capability and Registry endpoints over ordinary ASP.NET Core HTTP. The host configures its HTTP listener, TLS termination and any gateway; Kaleido does not create listeners or choose a provider. Pin a Process continuation to its published service version, use a fresh idempotency key for a new write, and share a durable idempotency store across instances. A managed router may use configured service/version-to-VIP mappings, but no instance address or VIP enters Registry V1.
 
+A central Registry authority using `AuthorizationMode.None` maps only in Development; other environments fail at startup with `invalid_options`. In production the host must configure app-only registrant and reader policies, validate each token's audience against the Registry API, use TLS (and mTLS where needed), and rotate short-lived service credentials. Kaleido does not install authentication middleware, choose an identity provider or manage the listener's certificates. Direct service-to-service hosts are not subject to this central-authority-only guard.
+
 | Concern | How it stays correct |
 | --- | --- |
 | Two calls for one process on two instances | the state is saved conditionally on its version: the second gets **409** `pro_process_conflict` and can retry on the new state |
