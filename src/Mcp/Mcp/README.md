@@ -23,9 +23,7 @@ builder.Services
     .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
     .AddHttp()
     .AddKaleidoClientHandler<TokenExchangeHandler>()  // issues a distinct token for the caller
-    .AddRegistryHttpParticipation(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
-    .AddProcessHttpClient()
-    .AddQueryableHttpClient()
+    .AddClients(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
     .AddMcp();
 
 app.UseAuthentication();
@@ -56,8 +54,7 @@ round count or both instruction settings at once fail startup with `mcp_invalid_
 silently overriding or ignoring the host identity: use `Kaleido:ServiceName` and
 `Kaleido:ServiceVersion` from `AddKaleido()` ([ADR 0051](../../../docs/decisions/0051-mcp-uses-service-identity.md)).
 
-Call `AddHttp()`, `AddKaleidoClientHandler<THandler>()`, `AddRegistryHttpParticipation()`,
-`AddProcessHttpClient()` and `AddQueryableHttpClient()` with a gateway `Kaleido:BaseUrl`
+Call `AddHttp()`, `AddKaleidoClientHandler<THandler>()` and BaseUrl-selected `AddClients()` with a gateway `Kaleido:BaseUrl`
 and `Kaleido:OnBehalfOfCalls = Exchange` **before** `AddMcp()`; otherwise startup fails with
 `mcp_missing_http`, `registry_not_configured`, `mcp_missing_clients` or
 `mcp_on_behalf_of_calls_not_exchanged`. A reader-only MCP host does not register local

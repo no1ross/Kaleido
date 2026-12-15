@@ -6,7 +6,6 @@ using Kaleido.Hosting.AspNet;
 using Kaleido.Transport.AspNet;
 using Kaleido.Mcp;
 using Kaleido.Provider.InMemory;
-using Kaleido.Registry.Client;
 using Kaleido.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -21,9 +20,9 @@ public static class OrdersService
     public static void AddOrders(IServiceCollection services, IConfiguration configuration) =>
         AddOrdersCore(services, configuration);
 
-    // Explicit central publication for the MCP reader recipe; the basic service does not need it.
+    // The MCP reader recipe also installs outbound clients; the basic service needs neither gateway nor clients.
     public static void AddOrdersWithCentralRegistry(IServiceCollection services, IConfiguration configuration) =>
-        AddOrdersCore(services, configuration).AddRegistryHttpParticipation().AddClients();
+        AddOrdersCore(services, configuration).AddClients();
 
     private static IKaleidoBuilder AddOrdersCore(IServiceCollection services, IConfiguration configuration)
     {
@@ -71,8 +70,7 @@ public static class OrdersService
             .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
             .AddHttp()
             .AddKaleidoClientHandler<TokenExchangeHandler>()
-            .AddRegistryHttpParticipation(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
-            .AddClients()
+            .AddClients(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
             .AddMcp();
         // end snippet
     }

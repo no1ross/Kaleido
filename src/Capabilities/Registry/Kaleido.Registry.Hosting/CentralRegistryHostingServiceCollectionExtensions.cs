@@ -19,10 +19,11 @@ public static class CentralRegistryHostingServiceCollectionExtensions
         KaleidoHttpServerOptions? httpOptions = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (builder.Services.Any(service => service.ServiceType == typeof(KaleidoHttpHostingRole)))
+        if (builder.Services.Any(service => service.ServiceType == typeof(KaleidoHttpHostingRole))
+            || builder.Services.Any(service => service.ServiceType == typeof(IKaleidoRegistrySource)))
         {
             throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
-                "A Kaleido HTTP host can register only one capability-service or central-authority role.");
+                "A Kaleido HTTP host can register only one capability-service, central-participant or central-authority role.");
         }
 
         builder.Services.AddSingleton(new KaleidoHttpHostingRole(IsAuthority: true));

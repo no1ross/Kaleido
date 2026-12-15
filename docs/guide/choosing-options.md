@@ -11,9 +11,9 @@ other.
 | Publish a Process/Queryable service over HTTP, no central authority | `AddHosting()` + explicit stores, then `MapKaleido()`; local `GET /registry` and capability routes stay on this service's origin | [Getting started](getting-started.md#4-publish-it-over-http) |
 | Let a trusted backend read the full local catalog | Configure `Kaleido:Registry:LocalReaderPolicy` as a host ASP.NET policy for app-only service credentials; user reads remain caller-filtered | [Local Registry listener](../../src/Capabilities/Registry/Kaleido.Registry.Hosting/README.md) |
 | Call known remote service versions directly (default) | `AddClients()` without central participation; configure each `(ServiceName, ServiceVersion, BaseUrl origin)` target in your purpose-built backend, read its own Registry with service credentials, then invoke published relative paths as the actual caller. Pin Process versions and hand-offs; no generic browser UI or YARP host is provided | [Deployment](deployment.md#several-instances) |
-| Opt into central Registry reads/registration over HTTP | Explicit `AddRegistryHttpParticipation()` with gateway `Kaleido:BaseUrl` and credentials; local Registry still exists | [Registry HTTP client](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md) |
-| Call by central current version (optional) | `AddClients()` + explicit `AddRegistryHttpParticipation()`; start the host to hydrate the central Registry; never fall back to direct reads on an outage | [Queryable HTTP client](../../src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md) |
-| Publish to AI agents (optional current preview) | `AddHttp()` + `AddClients()` + `AddRegistryHttpParticipation()` + `AddMcp()` with token exchange; the reader-only MCP host currently needs central discovery | [MCP README](../../src/Mcp/Mcp/README.md) |
+| Opt into central Registry reads/registration over HTTP | Configure gateway `Kaleido:BaseUrl` and credentials: `AddHosting()` publishes callable capabilities, while `AddClients()` hydrates outbound clients; local Registry still exists | [Registry HTTP client](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md) |
+| Call by central current version (optional) | `AddClients()` with `Kaleido:BaseUrl`; start the host to hydrate the central Registry; never fall back to direct reads on an outage | [Queryable HTTP client](../../src/Capabilities/Queryable/Kaleido.Queryable.Client/README.md) |
+| Publish to AI agents (optional current preview) | `AddHttp()` + BaseUrl-selected `AddClients()` + `AddMcp()` with token exchange; the reader-only MCP host currently needs central discovery but does not register an empty service | [MCP README](../../src/Mcp/Mcp/README.md) |
 | Publish several services to agents in one place (optional) | One reader-only MCP host: caller-filtered central Registry discovery supplies tools, while hydrated metadata and Process results drive pinned continuations | [MCP guide](getting-started.md#6-publish-it-to-ai-agents-mcp) |
 
 ## Optional central registry
@@ -24,7 +24,7 @@ No central authority is needed for direct HTTP services or known-target clients.
 | --- | --- | --- |
 | Host the control registry over HTTP | `AddCentralRegistry(options)` + explicit `AddRegistryStore<T>()` + `MapKaleido()` | [HTTP hosting](../../src/Composed/Hosts/Kaleido.Hosting.AspNet/README.md) |
 | Share cached views across registry nodes | register `IDistributedCache` on the registry host; tune `Kaleido:Registry:Cache` | [Registry cache](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#cache-kaleidoregistrycache) |
-| Participate as a service or Registry reader | `AddRegistryHttpParticipation()` with gateway `Kaleido:BaseUrl` | [Participant README](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md) |
+| Participate as a service or Registry reader | Configure `Kaleido:BaseUrl` with `AddHosting()` for publishers or `AddClients()` for readers; explicit `AddRegistryHttpParticipation()` remains available | [Participant README](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md) |
 
 ## Process state
 

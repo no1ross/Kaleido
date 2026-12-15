@@ -1,4 +1,6 @@
 using Kaleido.Eventing;
+using Kaleido.Registry.Client;
+using Kaleido.Transport.Client.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Hosting.AspNet;
@@ -6,7 +8,7 @@ namespace Kaleido.Hosting.AspNet;
 /// <summary>Composes local HTTP capability hosts without choosing stores.</summary>
 public static class KaleidoHostingServiceCollectionExtensions
 {
-    /// <summary>Registers the local capabilities, HTTP adapters and this service version's local registry in one call.</summary>
+    /// <summary>Registers local capabilities and HTTP adapters; a capability publisher with a configured BaseUrl also joins the central Registry.</summary>
     /// <param name="builder">A configured service builder.</param>
     /// <param name="options">Owner-specific registration options; each owner applies its configuration overlay.</param>
     /// <returns>The same builder.</returns>
@@ -33,6 +35,13 @@ public static class KaleidoHostingServiceCollectionExtensions
         if (queryable)
         {
             builder.AddQueryableHttpBindings();
+        }
+
+        var clients = builder.Services.LastOrDefault(service => service.ServiceType == typeof(KaleidoClientOptions))?.ImplementationInstance as KaleidoClientOptions;
+        if ((process || queryable) && (clients?.BaseUrl is not null
+            || (clients is null && builder.Configuration["Kaleido:BaseUrl"] is not null)))
+        {
+            builder.AddRegistryHttpParticipation();
         }
 
         builder.Services.AddSingleton(new KaleidoHostingSelection(process, queryable));

@@ -36,6 +36,7 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>());
         Assert.Contains(provider.GetServices<IHostedService>(), service => service.GetType().Name == "CentralRegistrySync");
         Assert.Contains(provider.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
+        Assert.False(provider.GetRequiredService<ControlRegistryRegistrar>().Publishes);
         Assert.Contains("ready", Assert.Single(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value.Registrations).Tags);
         Assert.NotEmpty(provider.GetServices<IHttpMessageHandlerBuilderFilter>());
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(KaleidoHttpRegistryClient.ClientName);
@@ -144,12 +145,44 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     }
 
     [Fact]
+    public void AddRegistryHttpParticipation_RejectsDirectTargetsWithoutReplacingLocalResolution()
+    {
+        var builder = Builder(new()
+        {
+            ["Kaleido:Targets:0:ServiceName"] = "member",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "https://member.test/",
+        });
+        builder.AddLocalRegistryHttpClient();
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => builder.AddRegistryHttpParticipation());
+
+        Assert.Equal(HttpClientErrorCodes.MissingBaseUrl, error.Code);
+        Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(ICentralRegistrySource));
+    }
+
+    [Fact]
     public void AddRegistryHttpParticipation_RejectsEmbeddedCredentialsWithoutEchoingThem()
     {
         var settings = new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "http://user:secret@gateway.internal/" };
         var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(settings).AddRegistryHttpParticipation());
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
         Assert.DoesNotContain("secret", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddRegistryHttpParticipation_RejectsAnExistingAuthoritySource()
+    {
+        var builder = Builder(Gateway);
+        builder.Services.AddSingleton(Mock.Of<IKaleidoRegistrySource>());
+        var original = builder.Services.Single(x => x.ServiceType == typeof(IKaleidoRegistrySource));
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => builder.AddRegistryHttpParticipation());
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, error.Code);
+        Assert.Same(original, builder.Services.Single(x => x.ServiceType == typeof(IKaleidoRegistrySource)));
+        Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IHostedService)
+            && x.ImplementationType?.Name is "CentralRegistrySync" or "ControlRegistryRegistrar");
     }
 
     [Fact]

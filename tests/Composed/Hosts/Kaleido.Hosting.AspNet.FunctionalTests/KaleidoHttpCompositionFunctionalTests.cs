@@ -1,12 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kaleido.Clients;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Exceptions;
+using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
+using Kaleido.Transport.Client.Registration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -295,6 +299,130 @@ public sealed class KaleidoHttpCompositionFunctionalTests
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry", TestContext.Current.CancellationToken)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/processes/execute", TestContext.Current.CancellationToken)).StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task ComposedPublisher_WithBaseUrlParticipatesWithoutAddClients()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kaleido:BaseUrl"] = "https://gateway.test/",
+        });
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "clinic",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = type => type.Namespace == typeof(Scenarios.ReviewOrderStep).Namespace,
+        }).AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } })
+            .AddInMemoryProviders();
+        await using var app = builder.Build();
+
+        Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "CentralRegistrySync");
+        Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
+    }
+
+    [Fact]
+    public async Task ComposedPublisher_CodeSuppliedBaseUrlParticipatesWithoutAddClients()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "clinic",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = type => type.Namespace == typeof(Scenarios.ReviewOrderStep).Namespace,
+        }).AddKaleidoHttpClientPipeline(new() { BaseUrl = "https://gateway.test/" })
+            .AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } })
+            .AddInMemoryProviders();
+        await using var app = builder.Build();
+
+        Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "CentralRegistrySync");
+        Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ComposedPublisher_BaseUrlAndClientsInEitherOrderStartOneParticipant(bool hostingFirst)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://gateway.test/" });
+        var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "clinic",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = type => type.Namespace == typeof(Scenarios.ReviewOrderStep).Namespace,
+        });
+        if (hostingFirst)
+        {
+            kaleido.AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }).AddClients().AddRegistryHttpParticipation();
+        }
+        else
+        {
+            kaleido.AddClients().AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } }).AddRegistryHttpParticipation();
+        }
+
+        await using var app = builder.Build();
+        Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "CentralRegistrySync");
+        Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ComposedAuthority_RejectsCentralClientParticipationInEitherOrder(bool authorityFirst)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://gateway.test/" });
+        var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "registry",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        });
+        if (authorityFirst)
+        {
+            kaleido.AddCentralRegistry(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None });
+            Assert.Throws<KaleidoConfigurationException>(() => kaleido.AddClients());
+            Assert.DoesNotContain(builder.Services, service => service.ServiceType == typeof(IHostedService) && service.ImplementationType?.Name == "CentralRegistrySync");
+        }
+        else
+        {
+            kaleido.AddClients();
+            var source = builder.Services.Single(service => service.ServiceType.Name == "IKaleidoRegistrySource");
+            Assert.Throws<KaleidoConfigurationException>(() => kaleido.AddCentralRegistry(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None }));
+            Assert.Same(source, builder.Services.Single(service => service.ServiceType.Name == "IKaleidoRegistrySource"));
+        }
+    }
+
+    [Fact]
+    public void ComposedAuthority_DirectTargetClientsKeepTheAuthoritySource()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kaleido:Targets:0:ServiceName"] = "orders",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "https://orders.internal/",
+        });
+        var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "registry",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        });
+        kaleido.AddCentralRegistry(serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None }).AddClients();
+
+        Assert.Contains(builder.Services, service => service.ServiceType.Name == "IKaleidoRegistrySource");
+        Assert.DoesNotContain(builder.Services, service => service.ServiceType == typeof(IHostedService) && service.ImplementationType?.Name == "CentralRegistrySync");
     }
 
     [Fact]

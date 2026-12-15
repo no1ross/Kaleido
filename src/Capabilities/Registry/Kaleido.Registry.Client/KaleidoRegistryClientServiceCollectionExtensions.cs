@@ -14,9 +14,15 @@ public static class KaleidoRegistryClientServiceCollectionExtensions
     public static IKaleidoBuilder AddRegistryClient(this IKaleidoBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.AddLocalRegistry();
-
         var services = builder.Services;
+        if (services.Any(x => x.ServiceType == typeof(IKaleidoRegistrySource))
+            && !services.Any(x => x.ServiceType == typeof(ICentralRegistrySource)))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                "A central Registry authority cannot also participate as a Registry client.");
+        }
+
+        builder.AddLocalRegistry();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<CentralRegistrySource>();
         services.TryAddSingleton<ICentralRegistrySource>(provider => provider.GetRequiredService<CentralRegistrySource>());

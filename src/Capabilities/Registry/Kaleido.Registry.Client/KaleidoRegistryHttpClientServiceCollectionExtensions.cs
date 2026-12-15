@@ -66,13 +66,21 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
         return builder;
     }
 
-    /// <summary>Explicitly opts a service into Registry hydration and HTTP publication/heartbeat when it has callable capabilities.</summary>
+    /// <summary>Explicitly opts into central Registry hydration and, when this host has callable capabilities, publication and heartbeat over a configured BaseUrl.</summary>
     /// <param name="builder">The host builder.</param>
     /// <param name="options">Gateway client settings from code; configuration overrides them.</param>
     /// <returns>The same builder.</returns>
     public static IKaleidoBuilder AddRegistryHttpParticipation(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return builder.AddRegistryClient().AddRegistryHttpClient(options);
+        builder.AddRegistryHttpClient(options);
+        var settings = builder.Services.Last(x => x.ServiceType == typeof(KaleidoClientOptions)).ImplementationInstance as KaleidoClientOptions;
+        if (settings?.BaseUrl is null)
+        {
+            throw new KaleidoConfigurationException(HttpClientErrorCodes.MissingBaseUrl,
+                "Configure Kaleido:BaseUrl for central Registry participation.");
+        }
+
+        return builder.AddRegistryClient();
     }
 }

@@ -85,6 +85,20 @@ public sealed class RegistryPublicationIntegrationTests
     }
 
     [Fact]
+    public async Task ComposedPublisher_WithBaseUrlRegistersWithoutOutboundClients()
+    {
+        await using var authority = await StartAuthorityAsync();
+        var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var publisher = await StartPublisherAsync(authority, registered, composed: true);
+        await registered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        using var response = await authority.GetTestClient().GetAsync("/registry/capabilities", TestContext.Current.CancellationToken);
+        var catalog = Assert.IsType<RegistryDocument>(await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal("catalog", Assert.Single(catalog.Services).Id.Name);
+        await publisher.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task AHeartbeatAfterTheAuthorityLosesAnInstance_ReRegistersTheRunningPublisher()
     {
         var time = new HeartbeatClock(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
@@ -311,7 +325,7 @@ public sealed class RegistryPublicationIntegrationTests
 
     private static async Task<WebApplication> StartPublisherAsync(WebApplication authority, TaskCompletionSource<bool> registered,
         FakeTimeProvider? time = null, LocalHealth? health = null, TaskCompletionSource<bool>? heartbeat = null, TaskCompletionSource<bool>? refreshed = null,
-        TaskCompletionSource<bool>? readsDrained = null, TaskCompletionSource<bool>? reRegistered = null)
+        TaskCompletionSource<bool>? readsDrained = null, TaskCompletionSource<bool>? reRegistered = null, bool composed = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -331,26 +345,41 @@ public sealed class RegistryPublicationIntegrationTests
         var outbox = new Mock<IKaleidoOutboxStore>();
         outbox.Setup(x => x.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         builder.Services.AddSingleton(outbox.Object);
-        builder.Services.AddKaleido(builder.Configuration, new()
+        var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "catalog",
             ServiceVersion = "1",
             Assemblies = [typeof(RegistryPublicationIntegrationTests).Assembly],
             TypeFilter = type => type == typeof(CatalogSource) || type == typeof(CatalogView),
-        })
-            .AddRegistryHttpParticipation()
-            .AddEventing()
-            .AddQueryable()
-            .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
-            .AddHttp()
-            .AddQueryableHttpBindings();
+        });
+        if (composed)
+        {
+            kaleido.AddHosting(new() { Server = new() { AuthorizationMode = KaleidoAuthorizationMode.None } });
+        }
+        else
+        {
+            kaleido.AddRegistryHttpParticipation()
+                .AddEventing()
+                .AddQueryable()
+                .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.None })
+                .AddHttp()
+                .AddQueryableHttpBindings();
+        }
         builder.Services.Configure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("kaleido-registry", options =>
             options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new ObserveRegistrationHandler(registered, heartbeat, refreshed, readsDrained, reRegistered)
             {
                 InnerHandler = authority.GetTestServer().CreateHandler(),
             }));
         var app = builder.Build();
-        app.MapQueryable();
+        if (composed)
+        {
+            app.MapKaleido();
+        }
+        else
+        {
+            app.MapQueryable();
+        }
+
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
     }

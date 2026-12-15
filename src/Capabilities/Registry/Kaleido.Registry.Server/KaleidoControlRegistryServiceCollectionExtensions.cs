@@ -31,6 +31,11 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
     public static IKaleidoBuilder AddControlRegistry(this IKaleidoBuilder builder, KaleidoRegistryOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        if (builder.Services.Any(x => x.ServiceType == typeof(IKaleidoRegistrySource)))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.DuplicateRegistration,
+                "A central Registry authority cannot also participate as a Registry client.");
+        }
 
         var registryOptions = builder.BindOptions(options).Snapshot();
 
