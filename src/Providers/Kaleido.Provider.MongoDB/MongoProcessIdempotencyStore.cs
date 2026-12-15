@@ -129,9 +129,7 @@ internal sealed class MongoProcessIdempotencyStore(MongoKaleidoDatabase database
 
         var format = OptionalString(document, "ReplayFormat");
         var payload = OptionalPayload(document);
-        if ((state == IdempotencyState.Completed) != (format is not null && payload is not null)
-            || (state != IdempotencyState.Completed && (format is not null || payload is not null))
-            || (state == IdempotencyState.Completed && string.IsNullOrWhiteSpace(format)))
+        if (!ValidReplay(state, format, payload))
         {
             throw InvalidRecord();
         }
@@ -149,6 +147,11 @@ internal sealed class MongoProcessIdempotencyStore(MongoKaleidoDatabase database
             Replay = format is null || payload is null ? null : new IdempotencyReplay(format, payload),
         };
     }
+
+    private static bool ValidReplay(IdempotencyState state, string? format, byte[]? payload) =>
+        state == IdempotencyState.Completed
+            ? !string.IsNullOrWhiteSpace(format) && payload is not null
+            : format is null && payload is null;
 
     private static string RequiredString(BsonDocument document, string field)
     {

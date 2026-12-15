@@ -124,6 +124,20 @@ public sealed class MongoKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
     }
 
     [Theory]
+    [InlineData("mongodb://localhost:27017/?connectTimeoutMS=not-a-number")]
+    [InlineData("mongodb://localhost:27017/?retryWrites=neither")]
+    public void ContextProvider_RejectsInvalidMongoOptionValues(string uri)
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<KaleidoConfigurationException>(() =>
+            CreateBuilder(services).AddMongoContextProvider(uri, "orders"));
+
+        Assert.Equal(MongoDbErrorCodes.InvalidConnectionString, exception.Code);
+        Assert.Empty(services);
+    }
+
+    [Theory]
     [MemberData(nameof(ServiceRegistrations))]
     public void ServiceRegistrations_RejectInvalidUriWithoutExposingSecrets(string registration)
     {

@@ -25,17 +25,19 @@ internal sealed class MongoProcessTransaction(IClientSessionHandle session, IMon
 
     public async ValueTask DisposeAsync()
     {
-        try
+        using (session)
         {
-            if (!_committed && !_commitUncertain && session.IsInTransaction)
+            try
             {
-                await session.AbortTransactionAsync(CancellationToken.None);
+                if (!_committed && !_commitUncertain && session.IsInTransaction)
+                {
+                    await session.AbortTransactionAsync(CancellationToken.None);
+                }
             }
-        }
-        finally
-        {
-            current.Clear(session);
-            session.Dispose();
+            finally
+            {
+                current.Clear(session);
+            }
         }
     }
 }

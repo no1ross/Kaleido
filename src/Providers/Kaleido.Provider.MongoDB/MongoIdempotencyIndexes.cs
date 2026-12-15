@@ -15,7 +15,7 @@ internal sealed class MongoIdempotencyIndexes(MongoKaleidoDatabase database) : I
 
     public async Task EnsureAsync(CancellationToken cancellationToken)
     {
-        if (_created)
+        if (Volatile.Read(ref _created))
         {
             return;
         }
@@ -33,7 +33,7 @@ internal sealed class MongoIdempotencyIndexes(MongoKaleidoDatabase database) : I
                 Builders<BsonDocument>.IndexKeys.Ascending("ExpiresAt"),
                 new CreateIndexOptions { Name = "idempotency_expiry", ExpireAfter = TimeSpan.Zero });
             await collection.Indexes.CreateOneAsync(index, cancellationToken: cancellationToken);
-            _created = true;
+            Volatile.Write(ref _created, value: true);
         }
         finally
         {

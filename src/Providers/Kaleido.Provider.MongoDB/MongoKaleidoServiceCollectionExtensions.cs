@@ -161,7 +161,7 @@ public static class MongoKaleidoServiceCollectionExtensions
             _ = MongoClientSettings.FromConnectionString(connectionString);
             return true;
         }
-        catch (Exception)
+        catch (MongoConfigurationException)
         {
             return false;
         }

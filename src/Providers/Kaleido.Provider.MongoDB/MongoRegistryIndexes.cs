@@ -15,7 +15,7 @@ internal sealed class MongoRegistryIndexes(MongoRegistryDatabase registryDatabas
 
     public async Task EnsureAsync(CancellationToken cancellationToken)
     {
-        if (_created)
+        if (Volatile.Read(ref _created))
         {
             return;
         }
@@ -52,7 +52,7 @@ internal sealed class MongoRegistryIndexes(MongoRegistryDatabase registryDatabas
                 Builders<BsonDocument>.IndexKeys.Ascending("inactive").Ascending("inactiveExpiresAtTicks"),
                 new CreateIndexOptions { Name = "registry_inactive_sweep" });
             await registrations.Indexes.CreateOneAsync(sweep, cancellationToken: cancellationToken);
-            _created = true;
+            Volatile.Write(ref _created, value: true);
         }
         finally
         {

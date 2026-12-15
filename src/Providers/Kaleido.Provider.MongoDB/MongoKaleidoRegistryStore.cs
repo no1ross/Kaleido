@@ -110,9 +110,9 @@ internal sealed class MongoKaleidoRegistryStore(MongoRegistryDatabase registryDa
         await indexes.EnsureAsync(cancellationToken);
         var expired = Builders<BsonDocument>.Filter.Eq("inactive", value: true)
             & Builders<BsonDocument>.Filter.Lte("inactiveExpiresAtTicks", time.GetUtcNow().UtcTicks);
-        foreach (var registration in await Registrations.Find(expired).ToListAsync(cancellationToken))
+        foreach (var id in (await Registrations.Find(expired).ToListAsync(cancellationToken))
+            .Select(registration => registration["_id"].AsBsonDocument))
         {
-            var id = registration["_id"].AsBsonDocument;
             await RetireAsync(id, cancellationToken);
             await Registrations.DeleteOneAsync(Builders<BsonDocument>.Filter.Eq("_id", id) & expired, cancellationToken);
         }
@@ -143,22 +143,12 @@ internal sealed class MongoKaleidoRegistryStore(MongoRegistryDatabase registryDa
 
     public async Task<string> GetOrSetCurrentVersionAsync(string serviceName, string serviceVersion, CancellationToken cancellationToken)
     {
-        var key = Key(serviceName);
-        try
-        {
-            await CurrentVersions.InsertOneAsync(new BsonDocument
-            {
-                ["_id"] = key,
-                ["serviceName"] = serviceName,
-                ["serviceVersion"] = serviceVersion,
-            }, cancellationToken: cancellationToken);
-        }
-        catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
-        {
-        }
-
-        var current = await CurrentVersions.Find(Builders<BsonDocument>.Filter.Eq("_id", key))
-            .FirstAsync(cancellationToken);
+        var current = await CurrentVersions.FindOneAndUpdateAsync(
+            Builders<BsonDocument>.Filter.Eq("_id", Key(serviceName)),
+            Builders<BsonDocument>.Update.SetOnInsert("serviceName", serviceName)
+                .SetOnInsert("serviceVersion", serviceVersion),
+            new FindOneAndUpdateOptions<BsonDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After },
+            cancellationToken);
         return current["serviceVersion"].AsString;
     }
 
@@ -175,6 +165,10 @@ internal sealed class MongoKaleidoRegistryStore(MongoRegistryDatabase registryDa
         }
         catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
         {
+            if (!await Watch.Find(filter).AnyAsync(cancellationToken))
+            {
+                throw;
+            }
         }
 
         var stage = new BsonDocument("$set", new BsonDocument

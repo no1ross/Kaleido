@@ -15,7 +15,7 @@ internal sealed class MongoOutboxIndexes(MongoKaleidoDatabase database) : IMongo
 
     public async Task EnsureAsync(CancellationToken cancellationToken)
     {
-        if (_created)
+        if (Volatile.Read(ref _created))
         {
             return;
         }
@@ -42,7 +42,7 @@ internal sealed class MongoOutboxIndexes(MongoKaleidoDatabase database) : IMongo
                 Builders<BsonDocument>.IndexKeys.Descending("seenUtc"),
                 new CreateIndexOptions { Name = "outbox_relay_seen" });
             await relays.Indexes.CreateOneAsync(seen, cancellationToken: cancellationToken);
-            _created = true;
+            Volatile.Write(ref _created, value: true);
         }
         finally
         {
