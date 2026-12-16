@@ -38,8 +38,8 @@ public static class KaleidoHostingServiceCollectionExtensions
         }
 
         var clients = builder.Services.LastOrDefault(service => service.ServiceType == typeof(KaleidoClientOptions))?.ImplementationInstance as KaleidoClientOptions;
-        if ((process || queryable) && (clients?.BaseUrl is not null
-            || (clients is null && builder.Configuration["Kaleido:BaseUrl"] is not null)))
+        var baseUrl = clients is null ? builder.Configuration["Kaleido:BaseUrl"] : clients.BaseUrl;
+        if ((process || queryable) && baseUrl is not null)
         {
             builder.AddRegistryHttpParticipation();
         }
