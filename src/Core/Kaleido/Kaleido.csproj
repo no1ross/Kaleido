@@ -60,6 +60,8 @@
 		<InternalsVisibleTo Include="Kaleido.Queryable.Client" />
 		<InternalsVisibleTo Include="Kaleido.Queryable.Client.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Server" />
+		<!-- The optional authority router validates and overlays its host-owned destinations. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Router" />
 		<!-- Provider outbox leases use this host's internal instance identity, never a public caller-supplied id. -->
 		<InternalsVisibleTo Include="Kaleido.Provider.SQLite" />
 		<InternalsVisibleTo Include="Kaleido.Provider.MongoDB" />

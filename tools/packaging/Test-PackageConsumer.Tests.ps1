@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Path $work | Out-Null
 $expected = "Kaleido", "Kaleido.Analyzers", "Kaleido.Contracts", "Kaleido.Eventing", "Kaleido.Server", "Kaleido.Transport.Contracts", "Kaleido.Transport.Client", "Kaleido.Transport.AspNet",
     "Kaleido.Process", "Kaleido.Process.Server", "Kaleido.Process.Client", "Kaleido.Process.Hosting",
     "Kaleido.Queryable", "Kaleido.Queryable.Json", "Kaleido.Queryable.Client", "Kaleido.Queryable.Hosting",
-    "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Hosting",
+    "Kaleido.Registry", "Kaleido.Registry.Server", "Kaleido.Registry.Client", "Kaleido.Registry.Hosting", "Kaleido.Registry.Router",
     "Kaleido.Hosting", "Kaleido.Hosting.AspNet", "Kaleido.Clients", "Kaleido.Mcp", "Kaleido.Observability.OpenTelemetry", "Kaleido.Provider", "Kaleido.Provider.InMemory", "Kaleido.Provider.MongoDB", "Kaleido.Provider.Redis", "Kaleido.Provider.SQLite"
 $version = [regex]::Match((Get-ChildItem $feed -Filter "Kaleido.Transport.Contracts.*.nupkg" | Where-Object Name -match '^Kaleido\.Transport\.Contracts\.\d' | Select-Object -First 1).Name, '^Kaleido\.Transport\.Contracts\.(.+)\.nupkg$').Groups[1].Value
 

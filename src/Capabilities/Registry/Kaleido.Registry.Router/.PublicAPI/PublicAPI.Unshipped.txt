@@ -1,0 +1,33 @@
+#nullable enable
+Kaleido.Registry.Router.KaleidoRegistryRouterEndpointRouteBuilderExtensions
+Kaleido.Registry.Router.KaleidoRegistryRouterServiceCollectionExtensions
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.<Clone>$() -> Kaleido.Registry.Router.KaleidoRegistryRouterOptions!
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.Equals(Kaleido.Registry.Router.KaleidoRegistryRouterOptions? other) -> bool
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.KaleidoRegistryRouterOptions() -> void
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.RefreshInterval.get -> System.TimeSpan
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.RefreshInterval.init -> void
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.Targets.get -> System.Collections.Generic.IReadOnlyList<Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions!>!
+Kaleido.Registry.Router.KaleidoRegistryRouterOptions.Targets.init -> void
+override Kaleido.Registry.Router.KaleidoRegistryRouterOptions.Equals(object? obj) -> bool
+override Kaleido.Registry.Router.KaleidoRegistryRouterOptions.GetHashCode() -> int
+override Kaleido.Registry.Router.KaleidoRegistryRouterOptions.ToString() -> string!
+static Kaleido.Registry.Router.KaleidoRegistryRouterOptions.operator !=(Kaleido.Registry.Router.KaleidoRegistryRouterOptions? left, Kaleido.Registry.Router.KaleidoRegistryRouterOptions? right) -> bool
+static Kaleido.Registry.Router.KaleidoRegistryRouterOptions.operator ==(Kaleido.Registry.Router.KaleidoRegistryRouterOptions? left, Kaleido.Registry.Router.KaleidoRegistryRouterOptions? right) -> bool
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.<Clone>$() -> Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions!
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.BaseUrl.get -> string!
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.BaseUrl.init -> void
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.Equals(Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions? other) -> bool
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.KaleidoRegistryRouterTargetOptions() -> void
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.ServiceName.get -> string!
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.ServiceName.init -> void
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.ServiceVersion.get -> string!
+Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.ServiceVersion.init -> void
+override Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.Equals(object? obj) -> bool
+override Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.GetHashCode() -> int
+override Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.ToString() -> string!
+static Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.operator !=(Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions? left, Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions? right) -> bool
+static Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions.operator ==(Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions? left, Kaleido.Registry.Router.KaleidoRegistryRouterTargetOptions? right) -> bool
+static Kaleido.Registry.Router.KaleidoRegistryRouterEndpointRouteBuilderExtensions.MapKaleidoRegistryRouter(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Kaleido.Registry.Router.KaleidoRegistryRouterServiceCollectionExtensions.AddCentralRegistryRouter(this Kaleido.IKaleidoBuilder! builder, Kaleido.Registry.Router.KaleidoRegistryRouterOptions? routerOptions = null, Kaleido.Registry.Server.KaleidoRegistryOptions? registryOptions = null, Kaleido.Server.KaleidoServerOptions? serverOptions = null, Kaleido.Transport.AspNet.KaleidoHttpServerOptions? httpOptions = null) -> Kaleido.IKaleidoBuilder!

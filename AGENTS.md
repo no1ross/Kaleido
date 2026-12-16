@@ -61,7 +61,7 @@ Project READMEs explain behavior, the [architecture map](./docs/architecture/REA
 | [`Kaleido.Mcp`](./src/Mcp/Mcp/README.md) | caller-filtered MCP tools, forms, schemas and invocation | transport or client internals |
 | [`Kaleido.Registry`](./src/Capabilities/Registry/Kaleido.Registry/README.md) | local V1 composition and validation | public data DTOs, authority, ASP.NET |
 | [Registry.Server](./src/Capabilities/Registry/Kaleido.Registry.Server/README.md), [Client](./src/Capabilities/Registry/Kaleido.Registry.Client/README.md) | neutral authority state; explicit participation and HTTP calls | capability runtime or ASP.NET |
-| [Registry.Hosting](./src/Capabilities/Registry/Kaleido.Registry.Hosting/README.md) | service-local read and separate authority ASP.NET role | persistence, outbound clients |
+| [Registry.Hosting](./src/Capabilities/Registry/Kaleido.Registry.Hosting/README.md), [Router](./src/Capabilities/Registry/Kaleido.Registry.Router/README.md) | local/authority HTTP; optional YARP | stores, outbound calls |
 | [`Kaleido.Observability.OpenTelemetry`](./src/Observability/Observability.OpenTelemetry/README.md) | OpenTelemetry wiring | instrumentation emitted by core |
 | [`Kaleido.Provider.SQLite`](./src/Providers/Kaleido.Provider.SQLite/README.md) | local reference stores | multi-node use |
 | [`Kaleido.Provider.MongoDB`](./src/Providers/Kaleido.Provider.MongoDB/README.md) | replica-set stores | implicit selection or cache |

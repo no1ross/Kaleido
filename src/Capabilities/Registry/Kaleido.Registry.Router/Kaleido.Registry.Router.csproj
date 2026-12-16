@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Optional combined central Registry authority and YARP HTTP router.</Description>
+		<PackageTags>kaleido;registry;router;yarp;aspnetcore</PackageTags>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<ProjectReference Include="..\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
+		<ProjectReference Include="..\Kaleido.Registry.Hosting\Kaleido.Registry.Hosting.csproj" />
+		<ProjectReference Include="..\..\..\Composed\Hosts\Kaleido.Hosting.AspNet\Kaleido.Hosting.AspNet.csproj" />
+		<ProjectReference Include="..\..\..\Transports\Kaleido.Transport.Contracts\Kaleido.Transport.Contracts.csproj" />
+		<PackageReference Include="Yarp.ReverseProxy" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Kaleido" />
+		<Using Include="Kaleido.Exceptions" />
+		<Using Include="Kaleido.Registry" />
+		<Using Include="Kaleido.Registry.Hosting" />
+		<Using Include="Kaleido.Registry.Server" />
+		<Using Include="Kaleido.Server" />
+		<Using Include="Kaleido.Transport.AspNet" />
+		<Using Include="Kaleido.Transport.Contracts" />
+	</ItemGroup>
+	<ItemGroup>
+		<!-- The combined TestServer exercises deterministic authority-to-router refresh without wall-clock waits. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Router.FunctionalTests" />
+	</ItemGroup>
+</Project>

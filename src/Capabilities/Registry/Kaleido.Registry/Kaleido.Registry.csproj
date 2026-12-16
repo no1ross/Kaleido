@@ -34,6 +34,9 @@
 		<InternalsVisibleTo Include="Kaleido.Mcp.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Mcp.FunctionalTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Server" />
+		<!-- The optional router reads only the authority's internal unfiltered Registry source; its unit tests mock that seam. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Router" />
+		<InternalsVisibleTo Include="Kaleido.Registry.Router.UnitTests" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Hosting" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Hosting.UnitTests" />
 		<!-- Central HTTP listener and its fixtures use the internal publication/source seams. -->

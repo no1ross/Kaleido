@@ -222,7 +222,7 @@ The current MCP adapter requires central Registry discovery: this is a separate,
 recipe, not a prerequisite for the first Orders service. For this recipe, run a
 [central registry host](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#a-registry-host)
 and configure the gateway URL as `Kaleido:BaseUrl` on the publisher and reader. The gateway routes
-`/registry` to the authority and the Orders service's published HTTP routes to the Orders host.
+`/registry` to the authority and the Orders service's published HTTP routes to the Orders host. It can be an externally managed router or the optional [combined Registry/YARP host](../../src/Capabilities/Registry/Kaleido.Registry.Router/README.md) with trusted service/version/VIP configuration; the publisher and reader use the same BaseUrl signal either way.
 Call `OrdersService.AddOrdersWithCentralRegistry(services, configuration)` instead of `AddOrders()`
 for the publisher; it reuses the same service configuration and adds
 `AddClients()`; `AddHosting()` already selects participation from BaseUrl. Its `MapOrders()` still maps the local endpoints.
