@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Time.Testing;
 
@@ -159,7 +160,7 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
 
     private async Task<WebApplication> StartAsync(string path, IDistributedCache? distributed = null, IKaleidoRegistryStore? overrideStore = null)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<TimeProvider>(time);
         if (distributed is not null)

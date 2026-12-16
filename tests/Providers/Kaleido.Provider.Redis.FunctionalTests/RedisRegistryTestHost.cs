@@ -6,6 +6,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Kaleido.Provider.Redis.FunctionalTests;
@@ -29,7 +30,10 @@ internal static class RedisRegistryTestHost
     public static async Task<WebApplication> StartAsync(string path, FakeTimeProvider time, string prefix,
         string? redis = null, IKaleidoRegistryStore? overrideStore = null, bool enforceAuthorization = false)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = enforceAuthorization ? Environments.Production : Environments.Development,
+        });
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<TimeProvider>(time);
         builder.Services.Configure<MemoryCacheOptions>(options => options.Clock = new RedisRegistryClock(time));

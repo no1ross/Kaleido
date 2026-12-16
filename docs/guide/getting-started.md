@@ -225,7 +225,7 @@ and configure the gateway URL as `Kaleido:BaseUrl` on the publisher and reader. 
 `/registry` to the authority and the Orders service's published HTTP routes to the Orders host.
 Call `OrdersService.AddOrdersWithCentralRegistry(services, configuration)` instead of `AddOrders()`
 for the publisher; it reuses the same service configuration and adds
-`AddRegistryHttpParticipation().AddClients()`. Its `MapOrders()` still maps the local endpoints.
+`AddClients()`; `AddHosting()` already selects participation from BaseUrl. Its `MapOrders()` still maps the local endpoints.
 The reader-only MCP host presents the central Registry's caller-filtered tools and invokes published
 Process/Queryable clients with exchanged user credentials; it can present several registered services
 without registering local runtimes ([MCP README](../../src/Mcp/Mcp/README.md)).
@@ -249,12 +249,11 @@ services.AddKaleido(configuration, new()
     .AddServer(new() { AuthorizationMode = KaleidoAuthorizationMode.Authenticated })
     .AddHttp()
     .AddKaleidoClientHandler<TokenExchangeHandler>()
-    .AddRegistryHttpParticipation(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
-    .AddClients()
+    .AddClients(new() { OnBehalfOfCalls = KaleidoOnBehalfOfCalls.Exchange })
     .AddMcp();
 ```
 
-`AddMcp()` requires generic HTTP, Registry participation and both capability clients; it also
+`AddMcp()` requires generic HTTP, BaseUrl-selected Registry hydration and both capability clients; it also
 refuses to start unless `Kaleido:OnBehalfOfCalls` is `Exchange`
 (`mcp_on_behalf_of_calls_not_exchanged`). Authenticate the MCP endpoint with the host's JWT scheme
 and provide a handler that exchanges the user's token, not one that forwards it unchanged. Anonymous

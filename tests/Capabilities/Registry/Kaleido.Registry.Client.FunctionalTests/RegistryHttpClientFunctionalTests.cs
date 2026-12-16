@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Registry.Client.FunctionalTests;
 
@@ -174,7 +175,10 @@ public sealed class RegistryHttpClientFunctionalTests
 
     private static async Task<WebApplication> StartAuthorityAsync(bool enforceAuthorization = false)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = enforceAuthorization ? Environments.Production : Environments.Development,
+        });
         builder.WebHost.UseTestServer();
         if (enforceAuthorization)
         {

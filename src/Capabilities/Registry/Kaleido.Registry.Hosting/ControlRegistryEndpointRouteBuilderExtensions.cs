@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Registry.Hosting;
 
@@ -39,8 +40,9 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
     /// <param name="endpoints">The host's endpoints.</param>
     /// <returns>The route group of the registry's endpoints.</returns>
     /// <exception cref="KaleidoConfigurationException">
-    /// <c>AddControlRegistry()</c> was not called (<see cref="ConfigurationErrorCodes.InvalidOptions"/>), or no
-    /// registry store was chosen (<see cref="ConfigurationErrorCodes.StoresNotChosen"/>).
+    /// <c>AddControlRegistry()</c> was not called, or <c>AuthorizationMode.None</c> was selected outside
+    /// Development (<see cref="ConfigurationErrorCodes.InvalidOptions"/>), or no registry store was chosen
+    /// (<see cref="ConfigurationErrorCodes.StoresNotChosen"/>).
     /// </exception>
     public static RouteGroupBuilder MapKaleidoControlRegistry(this IEndpointRouteBuilder endpoints)
     {
@@ -55,6 +57,13 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             throw new KaleidoConfigurationException(
                 ConfigurationErrorCodes.StoresNotChosen,
                 "The control registry has no store. Register a durable one (e.g. AddSqliteRegistryStore, or AddRegistryStore<T>()), or choose memory explicitly with AddInMemoryRegistryStore() (development and tests).");
+        }
+
+        if (services.GetRequiredService<KaleidoServerOptions>().AuthorizationMode == KaleidoAuthorizationMode.None
+            && !services.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                "The central registry cannot use AuthorizationMode None outside Development.");
         }
 
         var group = endpoints.MapGroup(ControlRegistryContractUrls.Registry)

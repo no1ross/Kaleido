@@ -26,13 +26,13 @@ public sealed class RegistryHybridCacheTests : SutFixture
     public async Task AView_UsesTheConfiguredKeyAndBothLifetimes()
     {
         var expected = new RegistryView(RegistryTestData.Entry([], []), RegistryTestData.Entry([], []), new RegistryStatusDocument { Contract = Contract, Snapshot = Snapshot }, new RegistryAvailabilityDocument { Contract = Contract, Snapshot = Snapshot, AvailabilityIntervalMilliseconds = 1000 });
-        cache.Setup(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryView>>, RegistryView>(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<RegistryView>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryView>>, CancellationToken, ValueTask<RegistryView>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
+        cache.Setup(x => x.GetOrCreateAsync<(Func<long, CancellationToken, Task<RegistryView>>, long), RegistryView>(It.IsAny<string>(), It.IsAny<(Func<long, CancellationToken, Task<RegistryView>>, long)>(), It.IsAny<Func<(Func<long, CancellationToken, Task<RegistryView>>, long), CancellationToken, ValueTask<RegistryView>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
             .Returns(new ValueTask<RegistryView>(expected));
 
-        var result = await CreateSut().GetViewAsync(_ => Task.FromResult(expected), Cancel);
+        var result = await CreateSut().GetViewAsync((_, _) => Task.FromResult(expected), Cancel);
 
         Assert.Same(expected, result);
-        cache.Verify(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryView>>, RegistryView>("tenant:registry:view", It.IsAny<Func<CancellationToken, Task<RegistryView>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryView>>, CancellationToken, ValueTask<RegistryView>>>(),
+        cache.Verify(x => x.GetOrCreateAsync<(Func<long, CancellationToken, Task<RegistryView>>, long), RegistryView>("tenant:registry:view", It.IsAny<(Func<long, CancellationToken, Task<RegistryView>>, long)>(), It.IsAny<Func<(Func<long, CancellationToken, Task<RegistryView>>, long), CancellationToken, ValueTask<RegistryView>>>(),
             It.Is<HybridCacheEntryOptions>(entry => entry.Expiration == options.ViewTtl && entry.LocalCacheExpiration == options.ViewLocalTtl),
             It.IsAny<IEnumerable<string>?>(), Cancel), Times.Once);
     }
@@ -41,18 +41,22 @@ public sealed class RegistryHybridCacheTests : SutFixture
     public async Task InvalidatedView_UsesANewKeySoAnOlderBuildCannotRepopulateIt()
     {
         var expected = new RegistryView(RegistryTestData.Entry([], []), RegistryTestData.Entry([], []), new RegistryStatusDocument { Contract = Contract, Snapshot = Snapshot }, new RegistryAvailabilityDocument { Contract = Contract, Snapshot = Snapshot, AvailabilityIntervalMilliseconds = 1000 });
-        cache.Setup(x => x.GetOrCreateAsync<Func<CancellationToken, Task<RegistryView>>, RegistryView>(It.IsAny<string>(), It.IsAny<Func<CancellationToken, Task<RegistryView>>>(), It.IsAny<Func<Func<CancellationToken, Task<RegistryView>>, CancellationToken, ValueTask<RegistryView>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
+        cache.Setup(x => x.GetOrCreateAsync<(Func<long, CancellationToken, Task<RegistryView>>, long), RegistryView>(It.IsAny<string>(), It.IsAny<(Func<long, CancellationToken, Task<RegistryView>>, long)>(), It.IsAny<Func<(Func<long, CancellationToken, Task<RegistryView>>, long), CancellationToken, ValueTask<RegistryView>>>(), It.IsAny<HybridCacheEntryOptions>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
             .Returns(new ValueTask<RegistryView>(expected));
         cache.Setup(x => x.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
         var sut = CreateSut();
 
-        await sut.GetViewAsync(_ => Task.FromResult(expected), Cancel);
+        await sut.GetViewAsync((_, _) => Task.FromResult(expected), Cancel);
         await sut.InvalidateViewAsync(Cancel);
-        await sut.GetViewAsync(_ => Task.FromResult(expected), Cancel);
+        await sut.GetViewAsync((_, _) => Task.FromResult(expected), Cancel);
 
         var keys = cache.Invocations.Where(x => x.Method.Name == "GetOrCreateAsync").Select(x => (string)x.Arguments[0]).ToArray();
         Assert.Equal(2, keys.Length);
         Assert.NotEqual(keys[0], keys[1]);
+        var generations = cache.Invocations.Where(x => x.Method.Name == "GetOrCreateAsync")
+            .Select(x => ((Func<long, CancellationToken, Task<RegistryView>>, long))x.Arguments[1])
+            .Select(state => state.Item2).ToArray();
+        Assert.Equal([0L, 1L], generations);
     }
 
     [Fact]

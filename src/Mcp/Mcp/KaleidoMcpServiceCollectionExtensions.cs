@@ -132,7 +132,7 @@ public static class KaleidoMcpServiceCollectionExtensions
         {
             throw new KaleidoConfigurationException(
                 ConfigurationErrorCodes.RegistryNotConfigured,
-                "AddMcp() needs the central Registry client and its hydrated copy: call AddRegistryHttpParticipation() before AddMcp(). A reader-only MCP host publishes no empty service.");
+                "AddMcp() needs the central Registry client and its hydrated copy: configure Kaleido:BaseUrl with AddClients() or call AddRegistryHttpParticipation() before AddMcp(). A reader-only MCP host publishes no empty service.");
         }
 
         if (!services.Any(x => x.ServiceType == typeof(IKaleidoProcessorClientFactory))

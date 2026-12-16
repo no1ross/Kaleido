@@ -49,6 +49,19 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void AddControlRegistry_RejectsAnExistingParticipantSource()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IKaleidoRegistrySource>());
+        var original = services.Single(x => x.ServiceType == typeof(IKaleidoRegistrySource));
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() => Builder(services).AddControlRegistry());
+
+        Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, error.Code);
+        Assert.Same(original, services.Single(x => x.ServiceType == typeof(IKaleidoRegistrySource)));
+    }
+
+    [Fact]
     public void AddControlRegistry_RegistersHybridCache()
     {
         var services = new ServiceCollection();

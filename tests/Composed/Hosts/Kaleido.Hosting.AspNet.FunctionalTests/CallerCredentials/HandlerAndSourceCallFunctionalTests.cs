@@ -15,6 +15,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Hosting.AspNet.FunctionalTests.CallerCredentials;
 
@@ -161,7 +162,7 @@ public sealed class HandlerAndSourceCallFunctionalTests
 
     private static async Task<WebApplication> StartAuthorityAsync()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
         builder.Services.AddKaleido(builder.Configuration, new()
         {

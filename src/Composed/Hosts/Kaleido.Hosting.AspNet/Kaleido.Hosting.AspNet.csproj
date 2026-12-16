@@ -9,6 +9,7 @@
 		<ProjectReference Include="..\..\..\Capabilities\Process\Kaleido.Process.Hosting\Kaleido.Process.Hosting.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Queryable\Kaleido.Queryable.Hosting\Kaleido.Queryable.Hosting.csproj" />
 		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Hosting\Kaleido.Registry.Hosting.csproj" />
+		<ProjectReference Include="..\..\..\Capabilities\Registry\Kaleido.Registry.Client\Kaleido.Registry.Client.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<Using Include="Kaleido" />

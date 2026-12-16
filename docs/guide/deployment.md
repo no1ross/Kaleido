@@ -31,9 +31,11 @@ flowchart LR
 
 For the default no-central setup, deploy each version's service behind its own stable BaseUrl origin (a load balancer can serve a pool). Each service maps local `GET /registry`, `/processes/...` and `/queryable/...` on its own origin; the Registry lists only that service's version and its published relative bindings, and remains available without central participation. A purpose-built orchestration/API backend explicitly configures `(ServiceName, ServiceVersion, BaseUrl origin)` for every known target, reads each local Registry with service credentials, and executes the published paths as the actual caller. Keep an older version's origin reachable while its processes or pinned hand-offs need it. The backend owns its target configuration and routing; Kaleido does not ship a generic browser UI or YARP host.
 
-For deployments that **explicitly** call `AddRegistryHttpParticipation()`, configure the gateway BaseUrl and service credentials for central registration/read. The optional central authority publishes logical routes and status across services, never instance addresses; it does not replace any local Registry. Central-mode clients do not silently fall back to local discovery during an outage ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)). The current preview MCP reader uses this optional central setup.
+For central deployments, configure `Kaleido:BaseUrl` and service credentials for central registration/read. `AddHosting()` participates when it publishes callable capabilities, and `AddClients()` hydrates the central Registry for outbound calls; individually registered hosts can still call `AddRegistryHttpParticipation()` explicitly. The optional central authority publishes logical routes and status across services, never instance addresses; it does not replace any local Registry. Central-mode clients do not silently fall back to local discovery during an outage ([ADR 0053](../decisions/0053-versioned-local-registry-and-optional-central-participation.md)). The current preview MCP reader uses this optional central setup.
 
 Kaleido maps its capability and Registry endpoints over ordinary ASP.NET Core HTTP. The host configures its HTTP listener, TLS termination and any gateway; Kaleido does not create listeners or choose a provider. Pin a Process continuation to its published service version, use a fresh idempotency key for a new write, and share a durable idempotency store across instances. A managed router may use configured service/version-to-VIP mappings, but no instance address or VIP enters Registry V1.
+
+A central Registry authority using `AuthorizationMode.None` maps only in Development; other environments fail at startup with `invalid_options`. In production the host must configure app-only registrant and reader policies, validate each token's audience against the Registry API, use TLS (and mTLS where needed), and rotate short-lived service credentials. Kaleido does not install authentication middleware, choose an identity provider or manage the listener's certificates. Direct service-to-service hosts are not subject to this central-authority-only guard.
 
 | Concern | How it stays correct |
 | --- | --- |
@@ -83,13 +85,13 @@ The [SQLite reference provider](../../src/Providers/Kaleido.Provider.SQLite/READ
 | Check | Registered by |
 | --- | --- |
 | The outbox (`kaleido-outbox`): a relay was seen draining it within `Kaleido:Events:RelaySeenWithin`, and no backlog (oldest due event within `BacklogMaxAge`, at most `BacklogMaxCount` due); `Degraded` otherwise (`OutboxHealthFailureStatus`) | `AddKaleido()`, every service ([Events and the outbox](events-and-outbox.md#is-a-relay-running)) |
-| Initial registration and central read (`kaleido-registration`), optional | Explicit `AddRegistryHttpParticipation()` only; publishers register then read, reader-only hosts read without publishing ([participant README](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md)) |
+| Initial registration and central read (`kaleido-registration`), optional | BaseUrl-selected `AddHosting()` publishers or `AddClients()` readers, and explicit `AddRegistryHttpParticipation()` hosts; readers never publish an empty service ([participant README](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md)) |
 | Central Registry store (`kaleido-registry-store`) and expected versions (`kaleido-registry-completeness`), optional | `AddControlRegistry()` on the separate authority host only |
 | Your database | you (the SQLite provider registers none) |
 
 <!-- snippet: deployment-health -->
 ```csharp
-// AddRegistryHttpParticipation() adds kaleido-registration; no client probes another service.
+// BaseUrl-selected participation adds kaleido-registration; no client probes another service.
 // Your database is yours to check.
 services.AddHealthChecks()
     .AddDbContextCheck<OrdersDbContext>("orders-database");

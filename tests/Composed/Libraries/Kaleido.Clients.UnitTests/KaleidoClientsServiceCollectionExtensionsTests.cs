@@ -1,3 +1,5 @@
+using Kaleido.Exceptions;
+using Kaleido.Transport.Client.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -6,8 +8,8 @@ namespace Kaleido.Clients.UnitTests;
 
 public sealed class KaleidoClientsServiceCollectionExtensionsTests : Kaleido.UnitTests.SutFixture
 {
-    private static IKaleidoBuilder Builder() =>
-        new ServiceCollection().AddKaleido(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    private static IKaleidoBuilder Builder(Dictionary<string, string?>? settings = null) =>
+        new ServiceCollection().AddKaleido(new ConfigurationBuilder().AddInMemoryCollection(settings ?? new Dictionary<string, string?>
         {
             ["Kaleido:BaseUrl"] = "https://gateway.internal",
         }).Build(), new()
@@ -18,7 +20,7 @@ public sealed class KaleidoClientsServiceCollectionExtensionsTests : Kaleido.Uni
         });
 
     [Fact]
-    public void AddClients_RegistersAllThreeWithoutJoiningTheCentralRegistry()
+    public void AddClients_BaseUrlHydratesTheCentralRegistryWithoutPublishingAnEmptyService()
     {
         var builder = Builder().AddClients();
 
@@ -27,7 +29,47 @@ public sealed class KaleidoClientsServiceCollectionExtensionsTests : Kaleido.Uni
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKaleidoProcessorClientFactory>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKaleidoQueryableClientFactory>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKaleidoRegistryClient>());
-        Assert.DoesNotContain(provider.GetServices<IHostedService>(), host => host.GetType().Name is "ControlRegistryRegistrar" or "CentralRegistrySync");
+        Assert.Single(provider.GetServices<IHostedService>(), host => host.GetType().Name == "ControlRegistryRegistrar");
+        Assert.Single(provider.GetServices<IHostedService>(), host => host.GetType().Name == "CentralRegistrySync");
+    }
+
+    [Fact]
+    public void AddClients_CodeSuppliedBaseUrlSelectsCentralHydration()
+    {
+        var builder = Builder([]).AddClients(new KaleidoClientOptions { BaseUrl = "https://gateway.internal" });
+
+        using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        Assert.Single(provider.GetServices<IHostedService>(), host => host.GetType().Name == "CentralRegistrySync");
+        Assert.DoesNotContain(provider.GetServices<IHostedService>(), host => host.GetType().Name == "KaleidoLocalRegistryWarmup");
+    }
+
+    [Fact]
+    public void AddClients_DirectTargetsWarmLocalRegistryWithoutCentralParticipation()
+    {
+        var builder = Builder(new()
+        {
+            ["Kaleido:Targets:0:ServiceName"] = "orders",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "https://orders.internal/",
+        }).AddClients();
+
+        using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        Assert.Single(provider.GetServices<IHostedService>(), host => host.GetType().Name == "KaleidoLocalRegistryWarmup");
+        Assert.DoesNotContain(provider.GetServices<IHostedService>(), host => host.GetType().Name is "CentralRegistrySync" or "ControlRegistryRegistrar");
+    }
+
+    [Fact]
+    public void AddClients_RejectsBaseUrlWithDirectTargets()
+    {
+        var builder = Builder(new()
+        {
+            ["Kaleido:BaseUrl"] = "https://gateway.internal/",
+            ["Kaleido:Targets:0:ServiceName"] = "orders",
+            ["Kaleido:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Targets:0:BaseUrl"] = "https://orders.internal/",
+        });
+
+        Assert.Throws<KaleidoConfigurationException>(() => builder.AddClients());
     }
 
     [Theory]
