@@ -93,6 +93,7 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            return;
         }
     }
 
@@ -103,7 +104,11 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
         {
             updated = configuration.BindOptions(codeOptions).Snapshot();
         }
-        catch (Exception)
+        catch (KaleidoConfigurationException)
+        {
+            updated = null;
+        }
+        catch (KaleidoFrameworkException)
         {
             updated = null;
         }
