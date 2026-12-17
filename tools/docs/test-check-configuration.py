@@ -138,6 +138,20 @@ public sealed record OtherOptions : IKaleidoOptions
         self.assertTrue(any("Unknown configuration sample key" in p[2] for p in
                             checker.check(self.sources, self.document, {"profile.json": sample})))
 
+    def test_generic_record_does_not_shadow_a_configured_record(self):
+        self.sources["src/Test/Options.cs"] += '''
+public record RootOptions<T>
+{
+    public T Value { get; init; }
+}
+'''
+        self.assertEqual([], self.problems())
+
+    def test_unsupported_dictionary_key_fails_closed(self):
+        self.sources["src/Test/Options.cs"] = self.sources["src/Test/Options.cs"].replace(
+            "public NestedOptions Nested", "public IReadOnlyDictionary<int, string> Counters { get; init; }\n    public NestedOptions Nested")
+        self.assertTrue(any("Unsupported configuration dictionary" in message for message in self.problems()))
+
     def test_code_only_and_positional_records(self):
         self.sources = {"src/Test/Options.cs": '''
 public sealed record KaleidoServiceOptions : IKaleidoOptions

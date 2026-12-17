@@ -16,13 +16,11 @@ DOC = "docs/CONFIGURATION.md"
 EXAMPLES = "docs/guide/examples"
 SAMPLES = ("kaleido-settings.jsonc", "direct-service.json", "central-participant.json",
            "authority.json", "combined-router.json", "mcp-reader.json", "local-development.json")
-TYPE = re.compile(r"\b(?:public|internal)\s+(?:sealed\s+)?record\s+(\w+)(?:\s*\([^;]*?\))?\s*(?::\s*([^\{]+))?\s*\{", re.S)
-PROPERTY = re.compile(r"\bpublic\s+(?!static\b)([\w<>, ?]+?)\s+(\w+)\s*\{\s*get\s*;\s*(?:init|set)\s*;\s*\}")
+TYPE = re.compile(r"\b(?:public|internal) +(?:sealed +)?record +([A-Za-z_]\w*)")
 POSITIONAL = re.compile(r"\bpublic\s+(?:sealed\s+)?record\s+(\w+)\s*\(([^)]*)\)")
 PATH = re.compile(r'IKaleidoOptions\.ConfigurationPath\s*=>\s*(?:"([^"]+)"|(SectionName))')
 SECTION = re.compile(r'\bconst\s+string\s+SectionName\s*=\s*"([^"]+)"')
-DIRECT = re.compile(r'\b(?:builder\.)?[Cc]onfiguration\s*\[\s*(\$?"[^"\n]+")\s*\]')
-INDEXED = re.compile(r'\b(?:builder\.)?[Cc]onfiguration\s*\[\s*([^\]\n]+)\s*\]')
+INDEXER = re.compile(r'\b(?:builder\.)?[Cc]onfiguration\s*\[')
 GET_VALUE = re.compile(r'\b(?:builder\.)?[Cc]onfiguration\.GetValue(?:<[^>]+>)?\(\s*"([^"]+)"')
 SECTION_VALUE = re.compile(r'\b(?:builder\.)?[Cc]onfiguration\.GetSection\(\s*"([^"]+)"\s*\)\.Value')
 ROW = re.compile(r'^\|\s*`([^`|]+)`\s*\|')
@@ -38,15 +36,33 @@ def tracked_files():
 
 def blocks(text):
     for match in TYPE.finditer(text):
-        start, depth = match.end(), 1
-        for index in range(start, len(text)):
+        start = text.find("{", match.end())
+        if start < 0:
+            continue
+        header = text[match.end():start]
+        if ";" in header or header.lstrip().startswith("<"):
+            continue
+        bases = header.rsplit(":", 1)[1].strip() if ":" in header else ""
+        depth = 1
+        for index in range(start + 1, len(text)):
             if text[index] == "{":
                 depth += 1
             elif text[index] == "}":
                 depth -= 1
                 if not depth:
-                    yield match.group(1), match.group(2) or "", text[start:index]
+                    yield match.group(1), bases, text[start + 1:index]
                     break
+
+
+def properties(body):
+    for line in body.splitlines():
+        declaration, separator, accessor = line.strip().partition("{")
+        words = declaration.split()
+        if not separator or len(words) < 3 or words[0] != "public":
+            continue
+        methods = accessor.partition("}")[0].replace(" ", "")
+        if methods.startswith(("get;init;", "get;set;")):
+            yield " ".join(words[1:-1]), words[-1]
 
 
 def inventory(sources):
@@ -56,12 +72,12 @@ def inventory(sources):
             if name in records:
                 findings.append((path, 1, f"Record {name} is ambiguous; configuration inventory cannot resolve it."))
                 continue
-            properties = [(kind.strip(), key) for kind, key in PROPERTY.findall(body)]
+            members = list(properties(body))
             positional = POSITIONAL.search(text[:text.find(body)])
             if positional and positional.group(1) == name:
-                properties += [(part.rsplit(" ", 1)[0].strip(), part.rsplit(" ", 1)[1].strip())
+                members += [(part.rsplit(" ", 1)[0].strip(), part.rsplit(" ", 1)[1].strip())
                                for part in positional.group(2).split(",") if " " in part.strip()]
-            records[name] = (bases, properties, path)
+            records[name] = (bases, members, path)
             if "IKaleidoOptions" in bases:
                 match = PATH.search(body)
                 section = SECTION.search(body)
@@ -82,14 +98,18 @@ def inventory(sources):
 
     def walk(kind, prefix, owner, stack):
         kind = kind.rstrip("?").strip()
-        dictionary = re.match(r"(?:IReadOnlyDictionary|IDictionary|Dictionary)<string,\s*(.+)>$", kind)
-        collection = re.match(r"(?:IReadOnlyList|IReadOnlyCollection|IEnumerable|List|\w+\[)\s*<(.+)>$", kind)
-        if kind.endswith("[]"):
-            collection = (kind[:-2],)
-        if dictionary:
-            walk(dictionary.group(1), prefix + ":{name}", owner, stack)
-        elif collection:
-            walk(collection[0] if isinstance(collection, tuple) else collection.group(1), prefix + ":[]", owner, stack)
+        name, opening, remainder = kind.partition("<")
+        member = remainder[:-1].strip() if opening and kind.endswith(">") else None
+        if name in ("IReadOnlyDictionary", "IDictionary", "Dictionary") and member is not None:
+            key, separator, value = member.partition(",")
+            if not separator or key.strip() != "string":
+                findings.append((records[owner][2], 1, f"Unsupported configuration dictionary {kind}."))
+                return
+            walk(value.strip(), prefix + ":{name}", owner, stack)
+        elif name in ("IReadOnlyList", "IReadOnlyCollection", "IEnumerable", "List") and member is not None:
+            walk(member, prefix + ":[]", owner, stack)
+        elif kind.endswith("[]"):
+            walk(kind[:-2], prefix + ":[]", owner, stack)
         elif kind in records:
             if kind in stack:
                 findings.append((records[kind][2], 1, f"Recursive configuration record {kind}."))
@@ -114,26 +134,25 @@ def inventory(sources):
         for number, line in enumerate(text.splitlines(), 1):
             if path.endswith(("OtlpExportSettings.cs", "KaleidoOptionsConfigurationExtensions.cs")):
                 continue
-            for indexed in INDEXED.finditer(line):
-                if not DIRECT.fullmatch(indexed.group(0)):
-                    findings.append((path, number, "Unresolved direct IConfiguration reader; add a source-derived key rule."))
             for match in (*GET_VALUE.finditer(line), *SECTION_VALUE.finditer(line)):
                 key = match.group(1)
                 claims.setdefault(key.casefold(), [(key, f"direct reader {path}:{number}")])
-            for match in DIRECT.finditer(line):
-                literal = match.group(1)
-                if literal.startswith('$"'):
-                    key = re.sub(r"\{[^{}]+\}", "{name}", literal[2:-1])
-                else:
-                    key = literal[1:-1]
+            for indexed in INDEXER.finditer(line):
+                end = line.find("]", indexed.end())
+                if end < 0:
+                    findings.append((path, number, "Unresolved direct IConfiguration reader; add a source-derived key rule."))
+                    continue
+                literal = line[indexed.end():end].strip()
+                if not (literal.startswith(('"', '$"')) and literal.endswith('"') and literal.count('"') == 2):
+                    findings.append((path, number, "Unresolved direct IConfiguration reader; add a source-derived key rule."))
+                    continue
+                key = re.sub(r"\{[^{}]+\}", "{name}", literal[2:-1]) if literal.startswith('$"') else literal[1:-1]
                 if not key or "{" in key and "{name}" not in key:
                     findings.append((path, number, "Unresolved direct IConfiguration key."))
                     continue
                 if key.startswith("ConnectionStrings:"):
                     continue
-                canonical = key.casefold()
-                if canonical not in claims:
-                    claims[canonical] = [(key, f"direct reader {path}:{number}")]
+                claims.setdefault(key.casefold(), [(key, f"direct reader {path}:{number}")])
     for entries in claims.values():
         if len(entries) > 1:
             owners = ", ".join(owner for _, owner in entries)
