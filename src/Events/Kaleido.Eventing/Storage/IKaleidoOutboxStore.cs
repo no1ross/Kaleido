@@ -82,11 +82,20 @@ public interface IKaleidoOutboxStore
     Task RecordRelayAsync(KaleidoOutboxRelay relay, CancellationToken cancellationToken);
 
     /// <summary>
-    /// What the outbox health check needs, at <paramref name="now"/>: when a relay was last seen, how many
-    /// entries are due (not parked, <see cref="KaleidoOutboxEvent.NextAttemptUtc"/> reached), and when the
-    /// oldest due one occurred.
+    /// What the outbox health check needs, at <paramref name="now"/>: when a relay was last seen, whether
+    /// the due backlog exceeds <paramref name="backlogMaxCount"/>, and when the oldest due entry occurred
+    /// if the backlog is within the limit. Due excludes parked and future entries.
     /// </summary>
-    Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    /// <remarks>
+    /// Count only up to the threshold plus one due entries (without an unbounded count). When more than
+    /// the threshold are due, <see cref="KaleidoOutboxStatus.OldestDueUtc"/> is null; otherwise find the
+    /// oldest among at most the threshold due entries. At <see cref="int.MaxValue"/>, avoid overflow
+    /// while still detecting an additional entry.
+    /// </remarks>
+    /// <param name="now">The time at which entries are considered due.</param>
+    /// <param name="backlogMaxCount">The positive maximum acceptable due backlog.</param>
+    /// <param name="cancellationToken">Cancels the status read.</param>
+    Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -117,7 +126,7 @@ public sealed record KaleidoOutboxStatus
     /// <summary>When any relay was last seen draining this outbox; <see langword="null"/> when none ever was.</summary>
     public DateTimeOffset? LastRelaySeenUtc { get; init; }
 
-    /// <summary>The entries that are due: not parked, and their next attempt reached.</summary>
+    /// <summary>The number of due entries, capped at the configured backlog threshold plus one.</summary>
     public long DueCount { get; init; }
 
     /// <summary>When the oldest due entry occurred; <see langword="null"/> when none is due.</summary>

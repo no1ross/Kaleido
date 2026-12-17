@@ -23,8 +23,9 @@ public sealed class KaleidoRegistryRouterServiceCollectionExtensionsTests : SutF
 
         Assert.Single(builder.Services, service => service.ServiceType == typeof(IProxyConfigProvider));
         Assert.Single(builder.Services, service => service.ServiceType == typeof(RegistryRouterProxyConfigProvider));
-        Assert.Single(builder.Services, service => service.ServiceType == typeof(IHostedService)
-            && service.ImplementationFactory is not null);
+        Assert.Single(builder.Services, service => service.ServiceType == typeof(Kaleido.Registry.Server.IRegistryHealthExpectations));
+        Assert.Equal(2, builder.Services.Count(service => service.ServiceType == typeof(IHostedService)
+            && service.ImplementationFactory is not null));
         Assert.Contains(builder.Services, service => service.ServiceType.Name == "StoreRegistrySource");
         Assert.DoesNotContain(builder.Services, service => service.ServiceType.Name == "CentralRegistrySync");
     }
@@ -38,6 +39,7 @@ public sealed class KaleidoRegistryRouterServiceCollectionExtensionsTests : SutF
             Assert.Throws<KaleidoConfigurationException>(() => builder.AddCentralRegistryRouter()).Code);
         Assert.Single(builder.Services, service => service.ServiceType == typeof(IProxyConfigProvider));
         Assert.Single(builder.Services, service => service.ServiceType == typeof(RegistryRouterProxyConfigProvider));
+        Assert.Single(builder.Services, service => service.ServiceType == typeof(Kaleido.Registry.Server.IRegistryHealthExpectations));
     }
 
     [Fact]

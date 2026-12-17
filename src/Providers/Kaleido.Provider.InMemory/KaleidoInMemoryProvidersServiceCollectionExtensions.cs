@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Kaleido.Provider.InMemory;
@@ -50,6 +51,16 @@ public static class KaleidoInMemoryProvidersServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(builder);
         Require<TService, TStore>(builder, what, code);
         builder.Services.TryAddSingleton<TService, TStore>();
+        var name = typeof(TService) == typeof(IProcessContextStore) ? "kaleido-memory-context"
+            : typeof(TService) == typeof(IKaleidoOutboxStore) ? "kaleido-memory-outbox"
+            : "kaleido-memory-idempotency";
+        if (!builder.Services.Any(x => x.ImplementationInstance is MemoryHealthCheckSelection marker && string.Equals(marker.Name, name, StringComparison.Ordinal)))
+        {
+            builder.Services.AddSingleton(new MemoryHealthCheckSelection(name));
+            builder.Services.AddHealthChecks().AddCheck<InMemoryStoreHealthCheckOfT<TService>>(name,
+                tags: ["kaleido", "provider", "memory", "ready"], timeout: TimeSpan.FromSeconds(2));
+        }
+
         return builder;
     }
 
@@ -65,3 +76,5 @@ public static class KaleidoInMemoryProvidersServiceCollectionExtensions
         }
     }
 }
+
+internal sealed record MemoryHealthCheckSelection(string Name);

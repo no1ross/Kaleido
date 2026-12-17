@@ -56,7 +56,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
         {
             throw new KaleidoConfigurationException(
                 ConfigurationErrorCodes.StoresNotChosen,
-                "The control registry has no store. Register a durable one (e.g. AddSqliteRegistryStore, or AddRegistryStore<T>()), or choose memory explicitly with AddInMemoryRegistryStore() (development and tests).");
+                "The control registry has no store. Register a durable one (e.g. AddSqliteRegistryProvider, or AddRegistryStore<T>()), or choose memory explicitly with AddInMemoryRegistryStore() (development and tests).");
         }
 
         if (services.GetRequiredService<KaleidoServerOptions>().AuthorizationMode == KaleidoAuthorizationMode.None

@@ -225,7 +225,7 @@ public sealed class InMemoryKaleidoOutboxStoreTests
         var notDue = Event() with { OccurredUtc = now.AddMinutes(-4), NextAttemptUtc = now.AddMinutes(1) };
         await store.AddAsync([oldest, Event(), notDue], CancellationToken.None);
 
-        var status = await store.GetStatusAsync(now, CancellationToken.None);
+        var status = await store.GetStatusAsync(now, 10, CancellationToken.None);
 
         Assert.Equal(now.AddMinutes(-1), status.LastRelaySeenUtc);
         Assert.Equal(2, status.DueCount);
@@ -233,9 +233,25 @@ public sealed class InMemoryKaleidoOutboxStoreTests
     }
 
     [Fact]
+    public async Task GetStatusAsync_CapsCountAndSkipsOldestWhenOverThreshold()
+    {
+        var store = CreateSut();
+        var now = time.GetUtcNow();
+        await store.AddAsync([Event() with { OccurredUtc = now.AddHours(-1) }, Event(), Event()], CancellationToken.None);
+
+        var over = await store.GetStatusAsync(now, 1, CancellationToken.None);
+        var within = await store.GetStatusAsync(now, int.MaxValue, CancellationToken.None);
+
+        Assert.Equal(2, over.DueCount);
+        Assert.Null(over.OldestDueUtc);
+        Assert.Equal(3, within.DueCount);
+        Assert.Equal(now.AddHours(-1), within.OldestDueUtc);
+    }
+
+    [Fact]
     public async Task GetStatusAsync_WithNoRelayAndNothingDue_ReportsNone()
     {
-        var status = await CreateSut().GetStatusAsync(time.GetUtcNow(), CancellationToken.None);
+        var status = await CreateSut().GetStatusAsync(time.GetUtcNow(), 10, CancellationToken.None);
 
         Assert.Null(status.LastRelaySeenUtc);
         Assert.Equal(0, status.DueCount);

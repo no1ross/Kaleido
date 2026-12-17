@@ -27,5 +27,6 @@ public sealed class RedisRegistryWithoutRedisFunctionalTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var document = await response.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
         Assert.Equal("orders", Assert.Single(Assert.Single(Assert.IsType<RegistryDocument>(document).Services).Queryables).Id);
+        await app.StopAsync(TestContext.Current.CancellationToken);
     }
 }

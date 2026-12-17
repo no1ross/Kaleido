@@ -82,12 +82,16 @@ The [SQLite reference provider](../../src/Providers/Kaleido.Provider.SQLite/READ
 
 ## Health
 
-| Check | Registered by |
-| --- | --- |
-| The outbox (`kaleido-outbox`): a relay was seen draining it within `Kaleido:Events:RelaySeenWithin`, and no backlog (oldest due event within `BacklogMaxAge`, at most `BacklogMaxCount` due); `Degraded` otherwise (`OutboxHealthFailureStatus`) | `AddKaleido()`, every service ([Events and the outbox](events-and-outbox.md#is-a-relay-running)) |
-| Initial registration and central read (`kaleido-registration`), optional | BaseUrl-selected `AddHosting()` publishers or `AddClients()` readers, and explicit `AddRegistryHttpParticipation()` hosts; readers never publish an empty service ([participant README](../../src/Capabilities/Registry/Kaleido.Registry.Client/README.md)) |
-| Central Registry store (`kaleido-registry-store`) and expected versions (`kaleido-registry-completeness`), optional | `AddControlRegistry()` on the separate authority host only |
-| Your database | you (the SQLite provider registers none) |
+| Check | Registered by | What it checks / readiness |
+| --- | --- | --- |
+| Kaleido service-store database | Each explicit SQLite/MongoDB service database provider, once per underlying DB context even when context, outbox and idempotency stores share it; independently held in-memory stores report local in-process status. | Small read-only provider-owned operation, not a full payload or migration. Required service stores have the `ready` tag. In-memory status does not imply durability. |
+| Registry authority store (`kaleido-registry-store`) | The explicitly selected central Registry provider (SQLite, MongoDB, in-memory or a host-owned provider). | Its own database/store only, with a bounded provider-specific read, not the entire Registry. This is authority `ready`; no instance or other service affects it. |
+| Outbox behavior (`kaleido-outbox`) | `AddKaleido()` on a service ([Events and the outbox](events-and-outbox.md#is-a-relay-running)). | Relay last seen within `Kaleido:Events:RelaySeenWithin`, and due backlog below `BacklogMaxAge` / at most `BacklogMaxCount`. The due count is exact through that threshold and capped at threshold + 1 above it (`dueCountCapped` indicates the cap); `OutboxHealthFailureStatus` chooses Degraded or Unhealthy. Separate from store connectivity, not a `ready` tag. |
+| Initial registration and central read (`kaleido-registration`) | BaseUrl-selected `AddHosting()` publishers or `AddClients()` readers, or explicit `AddRegistryHttpParticipation()`. | In-memory flags only: first successful registration/read. Has `ready`; later authority/downstream outages do not evict an otherwise useful participant. |
+| Participant dependencies (`kaleido-dependencies`) | Outbound direct/central client composition. | No health-triggered HTTP. Direct mode reports startup-verified target catalogs and actual-call/circuit last-observed state; central mode mirrors the complete authority availability/partial state already received at its authority-supplied cadence. Unavailable dependencies can be Unhealthy without making the service unready; no `ready` tag. |
+| Central completeness (`kaleido-registry-completeness`) | `AddControlRegistry()` on the dedicated authority host. | The authority's latest background-refreshed summary of missing/Available/Degraded/Unknown/Unavailable registered versions and instance heartbeats, including missing configured expected versions or combined-router approvals. No probe-time full view rebuild or service fan-out; non-ready. Full per-instance detail stays at authorized `/registry/status`. |
+| Optional Redis cache | Explicit `AddRedisCache()` on a central authority. | Bounded read of derived cache only; failure does not make authoritative store unready. Non-ready. |
+| Your application's own database | You. | A business database outside Kaleido's selected providers needs its own host-owned check. |
 
 <!-- snippet: deployment-health -->
 ```csharp
@@ -100,9 +104,13 @@ services.AddHealthChecks()
 <!-- snippet: deployment-health-map -->
 ```csharp
 app.MapHealthChecks("/health");
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+});
 ```
 
-There are no downstream client health probes. In the direct-target setup, the backend handles target availability and failures; no central heartbeat determines readiness. In optional central mode, the authority's service-version heartbeat supplies availability, and an outage after a participant's first read does not pull that host out of readiness.
+`/health` includes dependency failures and may be Unhealthy while the participant can still serve unrelated work; `/health/ready` selects only checks tagged `ready`. Health callbacks never call another service. Direct mode reports the last observed outcome and per-authority circuit for explicitly configured targets, not a fresh reachability claim. In central mode the authority's heartbeat supplies availability; the participant reports the full held Registry status without polling on health requests. Outages after its first read do not undo registration readiness. Provider checks are bounded reads of each selected datastore; they do not create a database or inspect full event/Registry payloads. Kaleido logs only check-name/status transitions (Warning for non-Healthy, Information on recovery), not every probe or a provider's exception, response detail or credentials. Protect any custom health response that exposes infrastructure details.
 
 ## What to monitor
 

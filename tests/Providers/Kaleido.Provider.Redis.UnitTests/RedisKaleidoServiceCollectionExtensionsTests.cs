@@ -4,6 +4,8 @@ using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Kaleido.Provider.Redis.UnitTests;
 
@@ -13,6 +15,7 @@ public sealed class RedisKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
     {
         if (authority)
         {
+            services.AddLogging();
             services.AddSingleton(new KaleidoRegistryOptions());
         }
 
@@ -92,6 +95,7 @@ public sealed class RedisKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
         builder.AddRedisCache("cache").AddRedisCache("cache");
 
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDistributedCache));
+        Assert.Single(CacheChecks(services));
     }
 
     [Fact]
@@ -132,6 +136,39 @@ public sealed class RedisKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
 
         Assert.Equal(RedisErrorCodes.ConflictingCache, exception.Code);
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDistributedCache));
+    }
+
+    [Fact]
+    public void AddRedisCache_CheckIsNonReadyAndAbsentOnConflict()
+    {
+        var services = new ServiceCollection();
+        var builder = CreateBuilder(services, "localhost:6379");
+        builder.AddRedisCache("cache");
+
+        var check = Assert.Single(CacheChecks(services));
+        Assert.DoesNotContain("ready", check.Tags);
+        Assert.Contains("cache", check.Tags);
+        Assert.Equal(TimeSpan.FromSeconds(2), check.Timeout);
+        Assert.Equal(HealthStatus.Degraded, check.FailureStatus);
+        Assert.Throws<KaleidoConfigurationException>(() => builder.AddRedisCache("other"));
+        Assert.Single(CacheChecks(services));
+
+        var rejected = new ServiceCollection();
+        rejected.AddDistributedMemoryCache();
+        Assert.Throws<KaleidoConfigurationException>(() => CreateBuilder(rejected, "localhost:6379").AddRedisCache("cache"));
+        Assert.Empty(CacheChecks(rejected));
+    }
+
+    private static HealthCheckRegistration[] CacheChecks(IServiceCollection services)
+    {
+        if (!services.Any(x => x.ServiceType == typeof(IConfigureOptions<HealthCheckServiceOptions>)))
+        {
+            return [];
+        }
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        return [.. provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+            .Where(x => x.Name == "kaleido-redis-cache")];
     }
 
     [Fact]

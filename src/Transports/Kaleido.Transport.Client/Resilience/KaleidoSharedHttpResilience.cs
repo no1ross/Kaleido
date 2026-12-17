@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
+using Polly.CircuitBreaker;
 
 namespace Kaleido.Transport.Client.Resilience;
 
@@ -7,7 +8,8 @@ internal static class KaleidoSharedHttpResilience
 {
     internal static ResiliencePipelineBuilder<HttpResponseMessage> AddSafeResilience(
         this ResiliencePipelineBuilder<HttpResponseMessage> pipeline,
-        KaleidoResilienceOptions options)
+        KaleidoResilienceOptions options,
+        CircuitBreakerStateProvider circuit)
     {
         pipeline.AddTimeout(options.TotalTimeout);
         if (options.MaxRetryAttempts > 0)
@@ -32,6 +34,7 @@ internal static class KaleidoSharedHttpResilience
             MinimumThroughput = options.CircuitBreakerMinimumThroughput,
             SamplingDuration = options.CircuitBreakerSamplingDuration,
             BreakDuration = options.CircuitBreakerBreakDuration,
+            StateProvider = circuit,
         });
         return pipeline.AddTimeout(options.AttemptTimeout);
     }

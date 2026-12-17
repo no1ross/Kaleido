@@ -4,13 +4,15 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Kaleido.Provider.SQLite.UnitTests;
 
 public sealed class SqliteKaleidoServiceCollectionExtensionsTests
     : Kaleido.UnitTests.SutFixture
 {
-    private const string Database = "Data Source=:memory:";
+    private const string Database = "Data Source=kaleido-health-unit;Mode=Memory;Cache=Shared";
 
     public static TheoryData<string> Registrations() => [nameof(SqliteKaleidoServiceCollectionExtensions.AddSqliteContextProvider), nameof(SqliteKaleidoServiceCollectionExtensions.AddSqliteOutboxProvider), nameof(SqliteKaleidoServiceCollectionExtensions.AddSqliteIdempotencyProvider)];
 
@@ -30,6 +32,15 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
             configuration ?? new Dictionary<string, string?>()).Build());
         return mock.Object;
     }
+
+    private static IKaleidoBuilder CreateConfiguredBuilder(IServiceCollection services) =>
+        services.AddKaleido(new ConfigurationBuilder().Build(), new()
+        {
+            ServiceName = "test-svc",
+            ServiceVersion = "1",
+            Assemblies = [typeof(SqliteKaleidoServiceCollectionExtensionsTests).Assembly],
+            TypeFilter = _ => false,
+        });
 
     private static Type? Registered<TService>(IServiceCollection services) =>
         services.LastOrDefault(x => x.ServiceType == typeof(TService))?.ImplementationType;
@@ -77,6 +88,27 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
 
         Assert.Equal(2, Assert.IsType<SqliteConnection>(db.Database.GetDbConnection()).DefaultTimeout);
         Assert.Equal(2, db.Database.GetCommandTimeout());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrivateMemoryCannotSupportIndependentProviderHealthProbe(bool authority)
+    {
+        var builder = CreateBuilder(new ServiceCollection());
+        var exception = Assert.Throws<KaleidoConfigurationException>(() =>
+        {
+            if (authority)
+            {
+                builder.AddSqliteRegistryProvider("Data Source=:memory:");
+            }
+            else
+            {
+                builder.AddSqliteOutboxProvider("Data Source=:memory:");
+            }
+        });
+
+        Assert.Equal(SqliteErrorCodes.InvalidConnectionString, exception.Code);
     }
 
     [Theory]
@@ -209,14 +241,41 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
         Assert.Single(services, x => x.ServiceType == typeof(SqliteKaleidoContextDbContext));
     }
 
+    [Theory]
+    [MemberData(nameof(Registrations))]
+    public void EachServiceChoice_RegistersOneReadyDatabaseCheck(string registration)
+    {
+        var services = new ServiceCollection();
+        Register(CreateConfiguredBuilder(services), registration, Database);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        var check = Assert.Single(provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations);
+        Assert.Equal("kaleido-sqlite", check.Name);
+        Assert.Contains("ready", check.Tags);
+    }
+
+    [Fact]
+    public void RepeatedChoices_SharingOneDatabase_RegisterOnlyOneCheck()
+    {
+        var services = new ServiceCollection();
+        var builder = CreateConfiguredBuilder(services);
+        builder.AddSqliteOutboxProvider(Database).AddSqliteContextProvider(Database).AddSqliteIdempotencyProvider(Database);
+        builder.AddSqliteOutboxProvider(Database);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        Assert.Single(provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations);
+    }
+
     [Fact]
     public void ARegistrationWithAnotherConnectionString_Fails()
     {
-        var builder = CreateBuilder(new ServiceCollection()).AddSqliteContextProvider(Database);
+        var builder = CreateConfiguredBuilder(new ServiceCollection()).AddSqliteContextProvider(Database);
 
         var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.AddSqliteOutboxProvider("Data Source=other.db"));
 
         Assert.Equal(SqliteErrorCodes.ConnectionStringMismatch, exception.Code);
+        using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        Assert.Single(provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations);
     }
 
     [Fact]
@@ -228,10 +287,12 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
         var exception = Assert.Throws<KaleidoConfigurationException>(() => CreateBuilder(services).AddSqliteContextProvider(Database));
 
         Assert.Equal(ConfigurationErrorCodes.ConflictingStore, exception.Code);
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(SqliteKaleidoDatabase));
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(SqliteKaleidoContextDbContext));
     }
 
     [Fact]
-    public void WhenResolved_TheStoresAndTransactionsShareTheRequestsDbContext_WithoutADatabaseHealthCheck()
+    public void WhenResolved_TheStoresAndTransactionsShareTheRequestsDbContext_WithOneDatabaseHealthCheck()
     {
         var services = new ServiceCollection();
         services.AddKaleido(new ConfigurationBuilder().Build(), new()
@@ -252,16 +313,15 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
         var dbContext = scope.ServiceProvider.GetRequiredService<SqliteKaleidoContextDbContext>();
         Assert.Equal("Microsoft.EntityFrameworkCore.Sqlite", dbContext.Database.ProviderName);
         var connection = new SqliteConnectionStringBuilder(dbContext.Database.GetConnectionString());
-        Assert.Equal(":memory:", connection.DataSource);
+        Assert.Equal(new SqliteConnectionStringBuilder(Database).DataSource, connection.DataSource);
         Assert.Equal(10, connection.DefaultTimeout);
         Assert.IsType<SqliteProcessContextStore>(scope.ServiceProvider.GetRequiredService<IProcessContextStore>());
         Assert.IsType<SqliteKaleidoOutboxStore>(scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>());
         Assert.IsType<SqliteProcessIdempotencyStore>(scope.ServiceProvider.GetRequiredService<IProcessIdempotencyStore>());
         Assert.IsType<SqliteProcessTransactions>(scope.ServiceProvider.GetRequiredService<IProcessTransactions>());
 
-        // The provider adds no database check of its own; the only check is Kaleido's outbox check (#552).
-        var checks = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckServiceOptions>>().Value.Registrations;
-        Assert.Equal(["kaleido-outbox"], checks.Select(x => x.Name));
+        var checks = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Equal(["kaleido-outbox", "kaleido-sqlite"], checks.Select(x => x.Name));
     }
 
     // #553: the control registry's store, in the registry host's own database (no process store with it).
@@ -270,7 +330,7 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
     {
         var services = new ServiceCollection();
 
-        CreateBuilder(services).AddSqliteRegistryProvider("Data Source=registry.db");
+        CreateConfiguredBuilder(services).AddSqliteRegistryProvider("Data Source=registry.db");
 
         Assert.Equal(typeof(SqliteKaleidoRegistryStore), Registered<IKaleidoRegistryStore>(services));
         Assert.Null(Registered<IProcessContextStore>(services));
@@ -279,6 +339,9 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
         var context = scope.ServiceProvider.GetRequiredService<SqliteKaleidoRegistryDbContext>();
         Assert.Equal("Data Source=registry.db", context.Database.GetConnectionString());
         Assert.IsType<SqliteKaleidoRegistryStore>(scope.ServiceProvider.GetRequiredService<IKaleidoRegistryStore>());
+        var check = Assert.Single(provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations);
+        Assert.Equal("kaleido-registry-store", check.Name);
+        Assert.Contains("ready", check.Tags);
     }
 
     [Theory]

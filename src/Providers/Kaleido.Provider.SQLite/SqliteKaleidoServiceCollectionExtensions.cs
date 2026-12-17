@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Kaleido.Provider.SQLite;
 
@@ -24,8 +25,8 @@ namespace Kaleido.Provider.SQLite;
 /// schema once at startup, e.g.
 /// <c>scope.ServiceProvider.GetRequiredService&lt;SqliteKaleidoContextDbContext&gt;().Database.EnsureCreatedAsync()</c>.
 /// <c>EnsureCreated</c> never changes an existing database: a database created before a schema change
-/// must be recreated or migrated. No health check is registered; a host that wants one adds it, e.g.
-/// <c>services.AddHealthChecks().AddDbContextCheck&lt;SqliteKaleidoContextDbContext&gt;("kaleido-sqlite")</c>.
+/// must be recreated or migrated. The first SQLite service-store choice registers one bounded
+/// readiness check for the shared database and its selected table.
 /// </para>
 /// </remarks>
 /// <example>
@@ -75,7 +76,15 @@ public static class SqliteKaleidoServiceCollectionExtensions
     /// </exception>
     public static IKaleidoBuilder AddSqliteContextProvider(this IKaleidoBuilder builder, string connectionString)
     {
-        AddDatabase(builder, connectionString);
+        EnsureChoice<IProcessContextStore, SqliteProcessContextStore>(builder.Services, ConfigurationErrorCodes.ConflictingStore);
+        if (builder.Services.LastOrDefault(x => x.ServiceType == typeof(IProcessTransactions)) is { } transactions
+            && transactions.ImplementationType != typeof(SqliteProcessTransactions)
+            && !string.Equals(transactions.ImplementationType?.FullName, "Kaleido.Process.Storage.NoProcessTransactions", StringComparison.Ordinal))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.ConflictingStore,
+                "Another transaction implementation has already been selected.");
+        }
+        AddDatabase(builder, connectionString, "ProcessContexts", "TargetProcessorVersion");
         builder.Services.TryAddScoped<ISqliteKaleidoTransaction, SqliteProcessTransaction>();
 
         return builder
@@ -99,7 +108,8 @@ public static class SqliteKaleidoServiceCollectionExtensions
     /// </exception>
     public static IKaleidoBuilder AddSqliteOutboxProvider(this IKaleidoBuilder builder, string connectionString)
     {
-        AddDatabase(builder, connectionString);
+        EnsureChoice<IKaleidoOutboxStore, SqliteKaleidoOutboxStore>(builder.Services, ConfigurationErrorCodes.ConflictingOutbox);
+        AddDatabase(builder, connectionString, "OutboxEvents", "ServiceVersion");
 
         return builder.AddOutboxStore<SqliteKaleidoOutboxStore>();
     }
@@ -117,7 +127,8 @@ public static class SqliteKaleidoServiceCollectionExtensions
     /// </exception>
     public static IKaleidoBuilder AddSqliteIdempotencyProvider(this IKaleidoBuilder builder, string connectionString)
     {
-        AddDatabase(builder, connectionString);
+        EnsureChoice<IProcessIdempotencyStore, SqliteProcessIdempotencyStore>(builder.Services, ConfigurationErrorCodes.ConflictingStore);
+        AddDatabase(builder, connectionString, "IdempotentResults", "ReplayFormat");
 
         return builder.AddIdempotencyStore<SqliteProcessIdempotencyStore>();
     }
@@ -139,18 +150,27 @@ public static class SqliteKaleidoServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         Validate(connectionString);
+        EnsureChoice<IKaleidoRegistryStore, SqliteKaleidoRegistryStore>(builder.Services, ConfigurationErrorCodes.ConflictingStore);
 
         builder.Services.TryAdd(ServiceDescriptor.Scoped(
             typeof(DbContextOptions<SqliteKaleidoRegistryDbContext>),
             _ => new DbContextOptionsBuilder<SqliteKaleidoRegistryDbContext>().UseSqlite(connectionString).Options));
         builder.Services.TryAddScoped<SqliteKaleidoRegistryDbContext>();
 
-        return builder.AddRegistryStore<SqliteKaleidoRegistryStore>();
+        var selected = builder.AddRegistryStore<SqliteKaleidoRegistryStore>();
+        if (!builder.Services.Any(x => x.ServiceType == typeof(SqliteRegistryHealthCheckRegistration)))
+        {
+            builder.Services.AddSingleton(new SqliteRegistryHealthCheckRegistration());
+            RegisterHealthCheck(builder.Services, "kaleido-registry-store", connectionString,
+                () => [("RegistryRegistrations", "BuildVersion")], ["kaleido", "registry", "ready"]);
+        }
+
+        return selected;
     }
 
     // One database for every SQLite store: the first call registers the DbContext, the others must name
     // the same database.
-    private static void AddDatabase(IKaleidoBuilder builder, string connectionString)
+    private static void AddDatabase(IKaleidoBuilder builder, string connectionString, string selectedTable, string selectedColumn)
     {
         ArgumentNullException.ThrowIfNull(builder);
         Validate(connectionString);
@@ -169,10 +189,17 @@ public static class SqliteKaleidoServiceCollectionExtensions
                     "The SQLite Kaleido stores were registered with different connection strings. They share one database: pass the same connection string to each.");
             }
 
+            if (!registered.Checks.Contains((selectedTable, selectedColumn)))
+            {
+                registered.Checks = [.. registered.Checks, (selectedTable, selectedColumn)];
+            }
+
             return;
         }
 
-        builder.Services.AddSingleton(new SqliteKaleidoDatabase(connectionString));
+        var database = new SqliteKaleidoDatabase(connectionString) { Checks = [(selectedTable, selectedColumn)] };
+        builder.Services.AddSingleton(database);
+        RegisterHealthCheck(builder.Services, "kaleido-sqlite", connectionString, () => database.Checks, ["kaleido", "sqlite", "ready"]);
         builder.Services.AddSingleton(_ => new SqliteDatabaseConnectionInterceptor(connectionString));
         builder.Services.AddDbContext<SqliteKaleidoContextDbContext>((services, options) =>
         {
@@ -182,6 +209,21 @@ public static class SqliteKaleidoServiceCollectionExtensions
         });
     }
 
+    private static void EnsureChoice<TService, TImplementation>(IServiceCollection services, string errorCode)
+    {
+        if (services.LastOrDefault(x => x.ServiceType == typeof(TService)) is { } existing
+            && existing.ImplementationType != typeof(TImplementation))
+        {
+            throw new KaleidoConfigurationException(errorCode, "Another store has already been selected.");
+        }
+    }
+
+    private static void RegisterHealthCheck(IServiceCollection services, string name, string connectionString,
+        Func<IReadOnlyCollection<(string Table, string Column)>> checks, string[] tags) =>
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            name, _ => new SqliteDatabaseHealthCheck(connectionString, checks()),
+            HealthStatus.Unhealthy, tags, TimeSpan.FromSeconds(2)));
+
     private static void Validate(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -189,7 +231,9 @@ public static class SqliteKaleidoServiceCollectionExtensions
         try
         {
             var settings = new SqliteConnectionStringBuilder(connectionString);
-            if (settings.DefaultTimeout <= 0 || settings.Mode == SqliteOpenMode.ReadOnly || HasUnsupportedUriMode(settings.DataSource))
+            if (settings.DefaultTimeout <= 0 || settings.Mode == SqliteOpenMode.ReadOnly
+                || string.Equals(settings.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase)
+                || HasUnsupportedUriMode(settings.DataSource))
             {
                 throw new KaleidoConfigurationException(SqliteErrorCodes.InvalidConnectionString,
                     "The SQLite store requires a writable file or a named Mode=Memory;Cache=Shared database and a positive Default Timeout.");
@@ -216,4 +260,9 @@ public static class SqliteKaleidoServiceCollectionExtensions
 }
 
 // The database the SQLite stores were registered on (one per service).
-internal sealed record SqliteKaleidoDatabase(string ConnectionString);
+internal sealed record SqliteKaleidoDatabase(string ConnectionString)
+{
+    internal IReadOnlyCollection<(string Table, string Column)> Checks { get; set; } = [];
+}
+
+internal sealed record SqliteRegistryHealthCheckRegistration;

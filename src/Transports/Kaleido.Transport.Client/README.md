@@ -6,7 +6,7 @@ This ASP.NET-free project owns shared **outbound HTTP client infrastructure** be
 
 ## Resilience
 
-The named `IHttpClientFactory` pipeline bounds total and per-attempt timeouts, retries transient GET/HEAD failures and uses a circuit breaker. It never retries an ordinary POST. Only [`Kaleido.Process.Client`](../../Capabilities/Process/Kaleido.Process.Client/README.md) owns Process-specific keyed POST retries for transient failures or in-progress `409` with `Retry-After`. A changed destination must not silently receive credentials: automatic redirects are disabled for all named Kaleido clients.
+The named `IHttpClientFactory` pipeline bounds total and per-attempt timeouts, retries transient GET/HEAD failures and uses a circuit breaker. It never retries an ordinary POST. Only [`Kaleido.Process.Client`](../../Capabilities/Process/Kaleido.Process.Client/README.md) owns Process-specific keyed POST retries for transient failures or in-progress `409` with `Retry-After`. A changed destination must not silently receive credentials: automatic redirects are disabled for all named Kaleido clients. The existing per-authority breaker and final actual-call outcomes also update a passive, in-memory dependency-status seam; Registry.Client can report it without a probe-time request. Caller authorization errors are not treated as remote outages.
 
 ## What a call carries: the caller's token, or the service's own (#574)
 

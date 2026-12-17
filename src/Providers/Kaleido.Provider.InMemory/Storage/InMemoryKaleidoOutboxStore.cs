@@ -102,17 +102,40 @@ internal sealed partial class InMemoryKaleidoOutboxStore : IKaleidoOutboxStore
         return Task.CompletedTask;
     }
 
-    public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(backlogMaxCount);
+        cancellationToken.ThrowIfCancellationRequested();
+
         lock (_lock)
         {
-            var due = _outbox.Values.Where(x => !x.Event.IsParked && x.Event.NextAttemptUtc <= now).ToList();
+            long count = 0;
+            DateTimeOffset? oldest = null;
+            foreach (var entry in _outbox.Values)
+            {
+                if (entry.Event.IsParked || entry.Event.NextAttemptUtc > now)
+                {
+                    continue;
+                }
+
+                count++;
+                if (count > backlogMaxCount)
+                {
+                    oldest = null;
+                    break;
+                }
+
+                if (oldest is null || entry.Event.OccurredUtc < oldest)
+                {
+                    oldest = entry.Event.OccurredUtc;
+                }
+            }
 
             return Task.FromResult(new KaleidoOutboxStatus
             {
                 LastRelaySeenUtc = _relays.Count == 0 ? null : _relays.Values.Max(x => x.SeenUtc),
-                DueCount = due.Count,
-                OldestDueUtc = due.Count == 0 ? null : due.Min(x => x.Event.OccurredUtc),
+                DueCount = count,
+                OldestDueUtc = oldest,
             });
         }
     }

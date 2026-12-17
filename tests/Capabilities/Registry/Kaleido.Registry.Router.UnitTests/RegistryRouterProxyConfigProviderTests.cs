@@ -230,6 +230,9 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         await sut.RefreshAsync(TestContext.Current.CancellationToken);
         var routeId = Assert.Single(sut.GetConfig().Routes).RouteId;
         Assert.True(sut.ApprovedRoute(routeId, "https://catalog.test/"));
+        var health = (Kaleido.Registry.Server.IRegistryHealthExpectations)sut;
+        Assert.True(health.IsValid);
+        Assert.Equal(("catalog", "1"), Assert.Single(health.ApprovedServices));
 
         configuration["Kaleido:Registry:Router:Targets:0:BaseUrl"] = "https://replacement.test/";
         ((IConfigurationRoot)configuration).Reload();
@@ -245,6 +248,7 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         configuration["Kaleido:Registry:Router:Targets:0:ServiceVersion"] = "2";
         ((IConfigurationRoot)configuration).Reload();
         Assert.Empty(sut.GetConfig().Routes);
+        Assert.Equal(("catalog", "2"), Assert.Single(health.ApprovedServices));
         configuration["Kaleido:Registry:Router:Targets:0:ServiceVersion"] = "1";
         configuration["Kaleido:Registry:Router:Targets:0:ServiceName"] = "other";
         ((IConfigurationRoot)configuration).Reload();
@@ -258,6 +262,8 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         configuration["Kaleido:Registry:Router:Targets:0:BaseUrl"] = "https://user:secret@replacement.test/";
         ((IConfigurationRoot)configuration).Reload();
         Assert.Empty(sut.GetConfig().Routes);
+        Assert.Empty(health.ApprovedServices);
+        Assert.False(health.IsValid);
         Assert.False(sut.ApprovedRoute(routeId, "https://replacement.test/"));
         await sut.StopAsync(TestContext.Current.CancellationToken);
     }

@@ -1,6 +1,8 @@
 using Kaleido.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Kaleido.Provider.MongoDB.UnitTests;
 
@@ -35,6 +37,15 @@ public sealed class MongoKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
 
     private static Type? Registered<T>(IServiceCollection services) =>
         services.LastOrDefault(x => x.ServiceType == typeof(T))?.ImplementationType;
+
+    private static void AddProbeHostDependencies(IServiceCollection services)
+    {
+        services.AddOptions();
+        services.AddLogging();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(new KaleidoServiceOptions { ServiceName = "orders", ServiceVersion = "1" });
+        services.AddSingleton(new KaleidoRegistryOptions());
+    }
 
     [Fact]
     public void AddMongoProviders_RegistersAllServiceStoresOnOneDatabase()
@@ -86,6 +97,8 @@ public sealed class MongoKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
     public void ContextProvider_ExposesTheSameSessionWithinAScope()
     {
         var services = new ServiceCollection();
+        services.AddOptions();
+        services.AddLogging();
         CreateBuilder(services).AddMongoContextProvider(Uri, "orders");
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         using var scope = provider.CreateScope();
@@ -308,6 +321,49 @@ public sealed class MongoKaleidoServiceCollectionExtensionsTests : Kaleido.UnitT
         Assert.Equal(MongoDbErrorCodes.ConnectionStringMismatch, exception.Code);
         Assert.DoesNotContain("sensitive-marker", exception.Message, StringComparison.Ordinal);
         Assert.Single(services, x => x.ServiceType == typeof(MongoRegistryDatabase));
+    }
+
+    [Fact]
+    public void HealthChecks_OnePerDatabase_AcrossAggregateAndRepeatedSelections()
+    {
+        var services = new ServiceCollection();
+        AddProbeHostDependencies(services);
+        var builder = CreateBuilder(services, Uri);
+        builder.AddMongoProviders("service", "orders").AddMongoContextProvider(Uri, "orders")
+            .AddMongoRegistryProvider(Uri, "control").AddMongoRegistryProvider(Uri, "control");
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        var registrations = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+
+        Assert.Single(registrations, x => x.Name == "kaleido-mongo-store");
+        Assert.Single(registrations, x => x.Name == "kaleido-registry-store");
+        Assert.Contains("ready", Assert.Single(registrations, x => x.Name == "kaleido-registry-store").Tags);
+    }
+
+    [Fact]
+    public void RegistryHealthCheck_DoesNotReplaceAHostOwnedCheck()
+    {
+        var services = new ServiceCollection();
+        AddProbeHostDependencies(services);
+        services.AddHealthChecks().AddCheck("kaleido-registry-store", () => HealthCheckResult.Healthy());
+        CreateBuilder(services).AddMongoRegistryProvider(Uri, "control");
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+        Assert.Equal(2, provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+            .Count(x => x.Name == "kaleido-registry-store"));
+    }
+
+    [Fact]
+    public void RejectedSelection_DoesNotLeaveAHealthCheck()
+    {
+        var services = new ServiceCollection();
+        services.AddOptions();
+        services.AddLogging();
+        services.AddHealthChecks();
+        services.AddScoped(_ => Mock.Of<IProcessContextStore>());
+        Assert.Throws<KaleidoConfigurationException>(() => CreateBuilder(services).AddMongoContextProvider(Uri, "orders"));
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        Assert.DoesNotContain(provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations,
+            x => x.Name == "kaleido-mongo-store");
     }
 
     [Fact]

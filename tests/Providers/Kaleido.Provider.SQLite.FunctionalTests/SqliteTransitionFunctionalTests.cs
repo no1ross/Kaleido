@@ -172,7 +172,7 @@ public sealed class SqliteTransitionFunctionalTests : IDisposable
         public Task CompleteEventAsync(Guid eventId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task FailEventAsync(Guid eventId, DateTimeOffset? retryAtUtc, string errorMessage, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RecordRelayAsync(KaleidoOutboxRelay relay, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public async Task AddAsync(IReadOnlyCollection<KaleidoOutboxEvent> entries, CancellationToken cancellationToken = default)
         {

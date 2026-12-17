@@ -18,11 +18,10 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
     /// Settings come from <c>Kaleido:Registry:Authority</c> (<see cref="KaleidoRegistryOptions"/>);
     /// <see cref="KaleidoRegistryOptions.RegistrantPolicy"/> and <see cref="KaleidoRegistryOptions.ReaderPolicy"/>
     /// are required unless <c>AuthorizationMode</c> is <c>None</c>. Call <c>AddHttp()</c>
-    /// too, and choose a store: <c>AddSqliteRegistryStore</c>, <see cref="AddRegistryStore{TStore}"/>, or
-    /// <see cref="AddInMemoryRegistryStore"/>. Health checks: <c>kaleido-registry-store</c> (tagged
-    /// <c>ready</c>: the registry's readiness depends only on its store) and
-    /// <c>kaleido-registry-completeness</c> (Degraded while an expected version is missing or has no ready
-    /// instance).
+    /// too, and choose a store: <c>AddSqliteRegistryProvider</c>, <see cref="AddRegistryStore{TStore}"/>, or
+    /// <see cref="AddInMemoryRegistryStore"/>. The chosen store registers its own
+    /// <c>kaleido-registry-store</c> readiness check; the authority registers a non-ready
+    /// <c>kaleido-registry-completeness</c> check for logical service/version availability.
     /// </remarks>
     /// <param name="builder">The Kaleido builder.</param>
     /// <param name="options">Code-supplied Registry settings; the Registry configuration section overrides them.</param>
@@ -70,16 +69,17 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
         services.TryAddSingleton<IRegistryRegistrants, RegistryRegistrants>();
         services.TryAddScoped<IControlRegistry, ControlRegistry>();
 
-        // One full registry per host, built from the store: the registry service, the status endpoint and
-        // the completeness check share it.
+        // The authority builds one cached view for endpoints and background health sampling.
         services.TryAddSingleton<StoreRegistrySource>();
         services.Replace(ServiceDescriptor.Singleton<IKaleidoRegistrySource>(x => x.GetRequiredService<StoreRegistrySource>()));
         services.TryAddSingleton<IRegistryStatusReader>(x => x.GetRequiredService<StoreRegistrySource>());
+        services.TryAddSingleton<IRegistryHealthView>(x => x.GetRequiredService<StoreRegistrySource>());
 
         services.AddHostedService<RegistryHousekeeping>();
+        services.TryAddSingleton<RegistryCompletenessHealthCheck>();
+        services.AddHostedService(x => x.GetRequiredService<RegistryCompletenessHealthCheck>());
         services.AddHealthChecks()
-            .AddCheck<RegistryStoreHealthCheck>(RegistryStoreHealthCheck.Name, failureStatus: null, tags: ["kaleido", "registry", "ready"])
-            .AddCheck<RegistryCompletenessHealthCheck>(RegistryCompletenessHealthCheck.Name, failureStatus: null, tags: ["kaleido", "registry"]);
+            .AddCheck<RegistryCompletenessHealthCheck>(RegistryCompletenessHealthCheck.Name, failureStatus: null, tags: ["kaleido", "registry"], timeout: TimeSpan.FromSeconds(2));
 
         return builder;
     }
@@ -99,6 +99,12 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
 
         EnsureNoOtherStore(builder.Services, typeof(InMemoryKaleidoRegistryStore));
         builder.Services.TryAddSingleton<IKaleidoRegistryStore, InMemoryKaleidoRegistryStore>();
+        if (!builder.Services.Any(x => x.ServiceType == typeof(RegistryStoreHealthCheck)))
+        {
+            builder.Services.AddSingleton<RegistryStoreHealthCheck>();
+            builder.Services.AddHealthChecks()
+                .AddCheck<RegistryStoreHealthCheck>(RegistryStoreHealthCheck.Name, failureStatus: null, tags: ["kaleido", "registry", "ready"], timeout: TimeSpan.FromSeconds(2));
+        }
 
         return builder;
     }

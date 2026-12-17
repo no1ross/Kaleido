@@ -1,6 +1,8 @@
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Kaleido.Provider.InMemory.UnitTests;
 
@@ -106,6 +108,7 @@ public sealed class KaleidoInMemoryProvidersServiceCollectionExtensionsTests : K
 
         Assert.Equal(typeof(InMemoryProcessContextStore), Single<IProcessContextStore>(builder.Services).ImplementationType);
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IProcessIdempotencyStore) || x.ServiceType == typeof(IKaleidoOutboxStore));
+        Assert.Equal(["kaleido-memory-context"], CheckNames(builder.Services));
     }
 
     [Fact]
@@ -115,6 +118,7 @@ public sealed class KaleidoInMemoryProvidersServiceCollectionExtensionsTests : K
 
         Assert.Equal(typeof(InMemoryProcessIdempotencyStore), Single<IProcessIdempotencyStore>(builder.Services).ImplementationType);
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IProcessContextStore) || x.ServiceType == typeof(IKaleidoOutboxStore));
+        Assert.Equal(["kaleido-memory-idempotency"], CheckNames(builder.Services));
     }
 
     [Fact]
@@ -124,6 +128,7 @@ public sealed class KaleidoInMemoryProvidersServiceCollectionExtensionsTests : K
 
         Assert.Equal(typeof(InMemoryKaleidoOutboxStore), Single<IKaleidoOutboxStore>(builder.Services).ImplementationType);
         Assert.DoesNotContain(builder.Services, x => x.ServiceType == typeof(IProcessContextStore) || x.ServiceType == typeof(IProcessIdempotencyStore));
+        Assert.Equal(["kaleido-memory-outbox"], CheckNames(builder.Services));
     }
 
     [Fact]
@@ -139,6 +144,49 @@ public sealed class KaleidoInMemoryProvidersServiceCollectionExtensionsTests : K
             Assert.Throws<KaleidoConfigurationException>(outbox.AddInMemoryOutboxProvider).Code);
         Assert.Equal(ConfigurationErrorCodes.ConflictingStore,
             Assert.Throws<KaleidoConfigurationException>(admission.AddInMemoryIdempotencyProvider).Code);
+    }
+
+    [Fact]
+    public void MemoryChecks_OnlyExplicitlySelectedStores_AreRegisteredOnce()
+    {
+        var builder = NewBuilder();
+        Assert.Empty(CheckNames(builder.Services));
+
+        builder.AddInMemoryContextProvider().AddInMemoryContextProvider();
+        Assert.Equal(["kaleido-memory-context"], CheckNames(builder.Services));
+
+        builder.AddInMemoryProviders().AddInMemoryProviders().AddInMemoryOutboxProvider().AddInMemoryIdempotencyProvider();
+        Assert.Equal(["kaleido-memory-context", "kaleido-memory-outbox", "kaleido-memory-idempotency"], CheckNames(builder.Services));
+        using var provider = builder.Services.BuildServiceProvider();
+        var memoryChecks = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+            .Where(x => x.Name.StartsWith("kaleido-memory-", StringComparison.Ordinal));
+        Assert.All(memoryChecks, check =>
+        {
+            Assert.Contains("ready", check.Tags);
+            Assert.Equal(TimeSpan.FromSeconds(2), check.Timeout);
+        });
+    }
+
+    [Fact]
+    public void FailedAggregateSelection_DoesNotRegisterAnyMemoryChecks()
+    {
+        var builder = NewBuilder().AddOutboxStore<DurableOutboxStore>();
+
+        Assert.Throws<KaleidoConfigurationException>(builder.AddInMemoryProviders);
+
+        Assert.Empty(CheckNames(builder.Services));
+    }
+
+    private static string[] CheckNames(IServiceCollection services)
+    {
+        if (!services.Any(x => x.ImplementationInstance is MemoryHealthCheckSelection))
+        {
+            return [];
+        }
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        return provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+            .Where(x => x.Name.StartsWith("kaleido-memory-", StringComparison.Ordinal)).Select(x => x.Name).ToArray();
     }
 
     [Fact]
@@ -172,6 +220,6 @@ public sealed class KaleidoInMemoryProvidersServiceCollectionExtensionsTests : K
         public Task CompleteEventAsync(Guid eventId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task FailEventAsync(Guid eventId, DateTimeOffset? retryAtUtc, string errorMessage, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task RecordRelayAsync(KaleidoOutboxRelay relay, CancellationToken cancellationToken) => throw new NotImplementedException();
-        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken) => throw new NotImplementedException();
     }
 }

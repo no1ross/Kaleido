@@ -40,9 +40,34 @@ public static class KaleidoRegistryClientServiceCollectionExtensions
                 RegistrationHealthCheck.Name,
                 provider => provider.GetRequiredService<RegistrationHealthCheck>(),
                 failureStatus: HealthStatus.Unhealthy,
-                tags: ["kaleido", "registry", "ready"]));
+                tags: ["kaleido", "registry", "ready"],
+                timeout: TimeSpan.FromSeconds(2)));
         }
 
+        services.AddDependencyHealthCheck();
+
         return builder;
+    }
+
+    internal static IServiceCollection AddDependencyHealthCheck(this IServiceCollection services)
+    {
+        if (!services.Any(x => x.ServiceType == typeof(RegistryDependencyHealthCheck)))
+        {
+            services.AddSingleton(provider =>
+            {
+                var options = provider.GetRequiredService<KaleidoClientOptions>();
+                return new RegistryDependencyHealthCheck(options, provider.GetRequiredService<Kaleido.Transport.Client.Resilience.KaleidoDependencyState>(),
+                    options.Targets.Count > 0 ? null : provider.GetRequiredService<ICentralRegistrySource>(),
+                    options.Targets.Count > 0 ? provider.GetRequiredService<KaleidoLocalRegistryCacheState>() : null);
+            });
+            services.AddHealthChecks().Add(new HealthCheckRegistration(
+                RegistryDependencyHealthCheck.Name,
+                provider => provider.GetRequiredService<RegistryDependencyHealthCheck>(),
+                failureStatus: HealthStatus.Unhealthy,
+                tags: ["kaleido", "registry", "dependency"],
+                timeout: TimeSpan.FromSeconds(2)));
+        }
+
+        return services;
     }
 }

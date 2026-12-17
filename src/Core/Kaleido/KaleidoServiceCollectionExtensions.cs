@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Kaleido;
 
@@ -79,6 +80,8 @@ public static class KaleidoServiceCollectionExtensions
         // TryAdd-based: registers ILoggerFactory/ILogger<T> when the host hasn't —
         // provider configuration via ILoggingBuilder still applies normally.
         services.AddLogging();
+        services.TryAddSingleton<IKaleidoHealthTransitionRecorder, KaleidoHealthTransitionRecorder>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckServiceOptions>, KaleidoHealthCheckPostConfigure>());
 
         services.AddScoped<KaleidoCorrelationContextAccessor>();
         services.TryAddScoped<IKaleidoCorrelationContextAccessor>(

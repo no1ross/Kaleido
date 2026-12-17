@@ -112,18 +112,28 @@ internal sealed class SqliteKaleidoOutboxStore(
         await dbContext.OutboxRelays.Where(x => x.SeenUtc < forgotten).ExecuteDeleteAsync(cancellationToken);
     }
 
-    public async Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(backlogMaxCount);
         var at = now.UtcTicks;
         var due = dbContext.OutboxEvents.AsNoTracking().Where(x => !x.IsParked && x.NextAttemptUtc <= at);
         var lastSeen = await dbContext.OutboxRelays.AsNoTracking().MaxAsync(x => (long?)x.SeenUtc, cancellationToken);
-        var oldest = await due.MinAsync(x => (long?)x.OccurredUtc, cancellationToken);
+        var occurred = await due.Select(x => x.OccurredUtc)
+            .Take(backlogMaxCount == int.MaxValue ? int.MaxValue : backlogMaxCount + 1)
+            .ToListAsync(cancellationToken);
+        long count = occurred.Count;
+        if (backlogMaxCount == int.MaxValue && count == int.MaxValue &&
+            await due.Skip(int.MaxValue).Take(1).AnyAsync(cancellationToken))
+        {
+            count++;
+        }
 
         return new KaleidoOutboxStatus
         {
             LastRelaySeenUtc = lastSeen is { } seen ? new DateTimeOffset(seen, TimeSpan.Zero) : null,
-            DueCount = await due.LongCountAsync(cancellationToken),
-            OldestDueUtc = oldest is { } occurred ? new DateTimeOffset(occurred, TimeSpan.Zero) : null,
+            DueCount = count,
+            OldestDueUtc = count > backlogMaxCount || count == 0
+                ? null : new DateTimeOffset(occurred.Min(), TimeSpan.Zero),
         };
     }
 

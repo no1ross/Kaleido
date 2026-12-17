@@ -109,7 +109,7 @@ Kaleido.Storage.IKaleidoOutboxStore.AddAsync(System.Collections.Generic.IReadOnl
 Kaleido.Storage.IKaleidoOutboxStore.ClaimEventsAsync(int maxCount, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kaleido.Storage.KaleidoOutboxEvent!>!>!
 Kaleido.Storage.IKaleidoOutboxStore.CompleteEventAsync(System.Guid eventId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Kaleido.Storage.IKaleidoOutboxStore.FailEventAsync(System.Guid eventId, System.DateTimeOffset? retryAtUtc, string! errorMessage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Kaleido.Storage.IKaleidoOutboxStore.GetStatusAsync(System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Storage.KaleidoOutboxStatus!>!
+Kaleido.Storage.IKaleidoOutboxStore.GetStatusAsync(System.DateTimeOffset now, int backlogMaxCount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Storage.KaleidoOutboxStatus!>!
 Kaleido.Storage.IKaleidoOutboxStore.RecordRelayAsync(Kaleido.Storage.KaleidoOutboxRelay! relay, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Kaleido.Storage.KaleidoOutboxEvent
 Kaleido.Storage.KaleidoOutboxEvent.<Clone>$() -> Kaleido.Storage.KaleidoOutboxEvent!

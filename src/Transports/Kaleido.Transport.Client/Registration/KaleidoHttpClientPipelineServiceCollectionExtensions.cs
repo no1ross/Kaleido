@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Http.Resilience;
+using Polly.CircuitBreaker;
 
 namespace Kaleido.Transport.Client.Registration;
 
@@ -36,6 +37,7 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
         }
 
         services.AddSingleton(configured);
+        services.TryAddSingleton<KaleidoDependencyState>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoClientTransportCheck>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, KaleidoClientHandlerFilter>());
         return builder;
@@ -71,12 +73,20 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
         });
         client.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
+        builder.Services.TryAddTransient<KaleidoDependencyObservationHandler>();
+        client.AddHttpMessageHandler<KaleidoDependencyObservationHandler>();
         builder.Services.TryAddTransient<KaleidoClientCallLoggingHandler>();
         client.AddHttpMessageHandler<KaleidoClientCallLoggingHandler>();
         if (settings.Resilience.Enabled)
         {
-            client.AddResilienceHandler("kaleido", pipeline => pipeline.AddSafeResilience(settings.Resilience))
-                .SelectPipelineByAuthority();
+            client.AddResilienceHandler("kaleido", (pipeline, context) =>
+            {
+                var state = context.ServiceProvider.GetRequiredService<KaleidoDependencyState>();
+                var circuit = new CircuitBreakerStateProvider();
+                pipeline.AddSafeResilience(settings.Resilience, circuit);
+                state.Track(context.InstanceName, circuit);
+                context.OnPipelineDisposed(() => state.Untrack(context.InstanceName, circuit));
+            }).SelectPipelineByAuthority();
         }
 
         builder.Services.TryAddKeyedTransient<KaleidoOnBehalfOfGuard>(name);

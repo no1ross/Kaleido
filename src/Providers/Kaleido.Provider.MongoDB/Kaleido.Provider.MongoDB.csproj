@@ -8,6 +8,7 @@
     <ProjectReference Include="..\Kaleido.Provider\Kaleido.Provider.csproj" />
     <ProjectReference Include="..\..\Capabilities\Registry\Kaleido.Registry.Server\Kaleido.Registry.Server.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Kaleido" />

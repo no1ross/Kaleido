@@ -5,7 +5,7 @@ namespace Kaleido.Registry.Server;
 /// <summary>
 /// The control registry's state (#553): one registration per service version and deployed build, every instance
 /// with its last heartbeat, and each service's current version. In memory (<c>AddInMemoryRegistryStore()</c>)
-/// or durable (e.g. <c>AddSqliteRegistryStore</c>, or your own with <c>AddRegistryStore&lt;T&gt;()</c>), shared
+/// or durable (e.g. <c>AddSqliteRegistryProvider</c>, or your own with <c>AddRegistryStore&lt;T&gt;()</c>), shared
 /// by every registry node.
 /// </summary>
 /// <remarks>

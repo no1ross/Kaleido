@@ -21,7 +21,7 @@ public sealed class KaleidoOutboxHealthCheckTests
     private DateTimeOffset Now => time.GetUtcNow();
 
     private void Status(DateTimeOffset? lastRelaySeen, long dueCount = 0, DateTimeOffset? oldestDue = null) =>
-        store.Setup(x => x.GetStatusAsync(Now, It.IsAny<CancellationToken>()))
+        store.Setup(x => x.GetStatusAsync(Now, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new KaleidoOutboxStatus { LastRelaySeenUtc = lastRelaySeen, DueCount = dueCount, OldestDueUtc = oldestDue });
 
     private Task<HealthCheckResult> CheckAsync(KaleidoEventOptions? events = null) =>
@@ -67,6 +67,17 @@ public sealed class KaleidoOutboxHealthCheckTests
         Assert.Equal(Enum.Parse<HealthStatus>(expected), (await CheckAsync()).Status);
     }
 
+    [Fact]
+    public async Task OverThresholdCount_IsMarkedCappedWithoutClaimingAnExactBacklogSize()
+    {
+        Status(Now, dueCount: Defaults.BacklogMaxCount + 1);
+
+        var result = await CheckAsync();
+
+        Assert.True((bool)result.Data["dueCountCapped"]);
+        Assert.Contains($"More than {Defaults.BacklogMaxCount}", result.Description, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, "Healthy")]
     [InlineData(1, "Degraded")]
@@ -75,6 +86,31 @@ public sealed class KaleidoOutboxHealthCheckTests
         Status(Now, dueCount: 1, oldestDue: Now - Defaults.BacklogMaxAge - TimeSpan.FromTicks(ticksBeyond));
 
         Assert.Equal(Enum.Parse<HealthStatus>(expected), (await CheckAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(int.MaxValue)]
+    public async Task CheckHealthAsync_PassesConfiguredBoundToStore(int threshold)
+    {
+        Status(Now);
+
+        await CheckAsync(Defaults with { BacklogMaxCount = threshold });
+
+        store.Verify(x => x.GetStatusAsync(Now, threshold, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CheckHealthAsync_StoreFailureDoesNotExposeDetails()
+    {
+        store.Setup(x => x.GetStatusAsync(Now, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("secret connection string"));
+
+        var result = await CheckAsync();
+
+        Assert.Equal(Defaults.OutboxHealthFailureStatus, result.Status);
+        Assert.DoesNotContain("secret", result.Description, StringComparison.Ordinal);
+        Assert.Null(result.Exception);
     }
 
     // The host chooses whether a missing relay fails readiness.
