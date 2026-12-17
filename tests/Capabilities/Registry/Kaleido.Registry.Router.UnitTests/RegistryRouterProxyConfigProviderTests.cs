@@ -145,7 +145,7 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
     [Fact]
     public async Task TwoRouterNodes_ConvergeAfterViewTtlAndRefreshInterval()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
+        var time = new RouterClock(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var initial = time.GetUtcNow();
         var firstRead = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondRead = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -155,6 +155,7 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         using var nodeB = CreateSut(second, time: time);
         await nodeA.StartAsync(TestContext.Current.CancellationToken);
         await nodeB.StartAsync(TestContext.Current.CancellationToken);
+        await time.TimersScheduled.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await nodeA.RefreshAsync(TestContext.Current.CancellationToken);
         await nodeB.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Empty(nodeA.GetConfig().Routes);
@@ -267,5 +268,25 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         await sut.RefreshAsync(TestContext.Current.CancellationToken);
 
         Assert.Same(first, sut.GetConfig());
+    }
+
+    private sealed class RouterClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private readonly TaskCompletionSource<bool> scheduled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int timers;
+
+        public Task TimersScheduled => scheduled.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            if (dueTime == TimeSpan.FromSeconds(1) && period == Timeout.InfiniteTimeSpan
+                && Interlocked.Increment(ref timers) == 2)
+            {
+                scheduled.TrySetResult(true);
+            }
+
+            return timer;
+        }
     }
 }
