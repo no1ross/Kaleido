@@ -73,6 +73,7 @@ $libraries = @(
     "Kaleido.Registry.Server",
     "Kaleido.Registry.Client",
     "Kaleido.Registry.Hosting",
+    "Kaleido.Registry.Router",
     "Kaleido.Hosting",
     "Kaleido.Hosting.AspNet",
     "Kaleido.Clients",
@@ -278,6 +279,7 @@ $runtimeReferences
     @"
 using Kaleido;
 using Kaleido.Clients;
+using Kaleido.Contracts.Registry.V1;
 using Kaleido.Eventing;
 using Kaleido.Hosting.AspNet;
 using Kaleido.Transport.Contracts;
@@ -295,9 +297,12 @@ using Kaleido.Queryable.Client;
 using Kaleido.Registry;
 using Kaleido.Registry.Client;
 using Kaleido.Registry.Hosting;
+using Kaleido.Registry.Router;
 using Kaleido.Registry.Server;
 using Kaleido.Server;
+using System.Text.Json;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Yarp.ReverseProxy.Configuration;
 
 // Every runtime package in a clean consumer: a standalone registry and a service with HTTP, MCP and SQLite.
 var database = Path.Combine(Path.GetTempPath(), "kaleido-consumer-" + Guid.NewGuid().ToString("N") + ".db");
@@ -413,6 +418,80 @@ try
         Console.Error.WriteLine("step: " + (int)started.StatusCode + " " + await started.Content.ReadAsStringAsync());
         return 1;
     }
+
+    var catalog = JsonSerializer.Deserialize<RegistryDocument>(await localResponse.Content.ReadAsStringAsync(), KaleidoJsonOptions.Options)
+        ?? throw new Exception("local Registry catalog was missing");
+    var combinedBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, EnvironmentName = "Development" });
+    combinedBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+    combinedBuilder.Services.AddKaleido(combinedBuilder.Configuration, new()
+    {
+        ServiceName = "combined-registry", ServiceVersion = "1", Assemblies = [typeof(StartStep).Assembly], TypeFilter = _ => false,
+    }).AddCentralRegistryRouter(new()
+    {
+        Targets = [new() { ServiceName = "host", ServiceVersion = "1", BaseUrl = app.Urls.First().TrimEnd('/') + "/" }],
+    }, serverOptions: new() { AuthorizationMode = KaleidoAuthorizationMode.None }).AddInMemoryRegistryStore();
+    await using var combined = combinedBuilder.Build();
+    combined.MapKaleidoRegistryRouter();
+    await combined.StartAsync();
+    using var combinedHttp = new HttpClient { BaseAddress = new Uri(combined.Urls.First()) };
+    using var combinedRegistration = await combinedHttp.PostAsJsonAsync("/registry/instances", new RegistryRegistration
+    {
+        Contract = catalog.Contract,
+        Service = catalog.Services.Single().Id,
+        BuildVersion = "1.0.0",
+        InstanceId = Guid.NewGuid(),
+        Processes = catalog.Services.Single().Processes,
+        Queryables = catalog.Services.Single().Queryables,
+    }, KaleidoJsonOptions.Options);
+    if (!combinedRegistration.IsSuccessStatusCode)
+    {
+        Console.Error.WriteLine("combined Registry rejected its clean consumer publication");
+        return 1;
+    }
+
+    var proxy = combined.Services.GetRequiredService<IProxyConfigProvider>();
+    using var routeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    while (!proxy.GetConfig().Routes.Any(route => route.Match.Path == "/processes/steps/startstep"))
+    {
+        await Task.Delay(50, routeTimeout.Token);
+    }
+
+    var routeId = proxy.GetConfig().Routes.Single(route => route.Match.Path == "/processes/steps/startstep").RouteId;
+    while (!((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)combined).DataSources
+        .SelectMany(source => source.Endpoints).Any(endpoint => endpoint.DisplayName == routeId))
+    {
+        await Task.Delay(50, routeTimeout.Token);
+    }
+
+    var routedSuccessfully = false;
+    while (!routedSuccessfully && !routeTimeout.IsCancellationRequested)
+    {
+        using var routed = new HttpRequestMessage(HttpMethod.Post, "/processes/steps/startstep")
+        {
+            Content = JsonContent.Create(new { processStep = new { } }),
+        };
+        routed.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, "host");
+        routed.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceVersion, "1");
+        using var viaRouter = await combinedHttp.SendAsync(routed);
+        routedSuccessfully = viaRouter.IsSuccessStatusCode;
+        if (!routedSuccessfully)
+        {
+            if (viaRouter.StatusCode != System.Net.HttpStatusCode.BadRequest)
+            {
+                break;
+            }
+
+            await Task.Delay(50, routeTimeout.Token);
+        }
+    }
+
+    if (!routedSuccessfully)
+    {
+        Console.Error.WriteLine("combined Registry/YARP route did not run a published Process step");
+        return 1;
+    }
+
+    await combined.StopAsync();
 
     using var legacyStep = await http.PostAsJsonAsync("/host/1/processes/steps/startstep", new { processStep = new { } });
     if (legacyStep.StatusCode != System.Net.HttpStatusCode.NotFound)

@@ -29,6 +29,7 @@ Unit-test suites generally mirror source and analyzer projects; functional and i
 | `Kaleido.Registry.Server.UnitTests` | `src/Capabilities/Registry/Kaleido.Registry.Server` authority, store, leases, status and cache |
 | `Kaleido.Registry.Client.UnitTests` / `.FunctionalTests` | `src/Capabilities/Registry/Kaleido.Registry.Client` participation, hydration and fixed-endpoint HTTP calls |
 | `Kaleido.Registry.Hosting.UnitTests` / `.FunctionalTests` | Local V1 `/registry` listener and direct peer TestServer; V1 authority listener, publication safety, caller filtering and store-backed HTTP reads |
+| `Kaleido.Registry.Router.UnitTests` / `.FunctionalTests` | Optional YARP config, host-owned VIP validation/reload and combined authority forwarding/security without changing the direct or external-router modes |
 | `Kaleido.Registry.IntegrationTests` | Composed Queryable publisher, hydrated outbound client, authority and inbound JWT caller exchange |
 | `Kaleido.Mcp.UnitTests` | `src/Mcp/Mcp` catalogs, schemas, tool invoker and naming |
 | `Kaleido.Mcp.FunctionalTests` | MCP over a real host and SDK client, including the guide reader recipe |

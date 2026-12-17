@@ -33,7 +33,7 @@ flowchart LR
     other --> otherStore
 ```
 
-Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddClients()` defaults to direct targets. No generic browser UI or YARP gateway host is shipped. Central participation is **optional**: `AddRegistryHttpParticipation()` uses the configured gateway BaseUrl and credentials to register/read the central authority only when explicitly installed. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
+Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddClients()` defaults to direct targets. No generic browser UI is shipped. Central participation is **optional**: `Kaleido:BaseUrl` selects registration/hydration with either an externally managed router or the optional combined Registry/YARP host; direct Targets remain independent. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
 
 ## Reading order
 

@@ -80,6 +80,7 @@ Framework-shaping decisions, with the alternatives considered and why. Issues an
 | [0062](./0062-http-only-registry-and-aspnet-composition.md) | HTTP-only Registry V1 bindings and explicit ASP.NET/service versus authority host roles | Accepted in part; retained `.Http` package layout superseded by [0063](./0063-transport-contracts-and-client-host-infrastructure.md), method-only central participation by [0064](./0064-base-url-selects-central-registry-participation.md) | #659, #658, #560, #585, #661 |
 | [0063](./0063-transport-contracts-and-client-host-infrastructure.md) | One shared data-only transport contract with separate outbound and ASP.NET infrastructure | Accepted | #661, #659, #585 |
 | [0064](./0064-base-url-selects-central-registry-participation.md) | Configured BaseUrl selects central hydration for clients and publication for callable HTTP hosts; authorities remain separate | Accepted; supersedes 0062's method-only participation choice | #575, #553 |
+| [0065](./0065-optional-combined-registry-router.md) | Optional combined Registry/YARP host with trusted reloadable destinations and bounded authority-driven routes | Accepted | #670, #553 |
 
 Earlier decisions still to be recorded (correlation model, authorization responses, error-code
 ownership, telemetry, health checks, event envelopes, case ownership and identity tagging) are
