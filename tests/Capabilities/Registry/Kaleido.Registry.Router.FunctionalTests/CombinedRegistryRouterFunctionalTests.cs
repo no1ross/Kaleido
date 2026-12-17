@@ -174,6 +174,10 @@ public sealed class CombinedRegistryRouterFunctionalTests
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         using var unknownProcess = await client.PostAsync("/processes/steps/not-published", null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, unknownProcess.StatusCode);
+        using var processRoot = await client.GetAsync("/processes", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, processRoot.StatusCode);
+        using var queryableRoot = await client.GetAsync("/queryable", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, queryableRoot.StatusCode);
         using var wrongPath = new HttpRequestMessage(HttpMethod.Post, "/queryable/items/other");
         wrongPath.Headers.Add(KaleidoTargetHeaders.ServiceName, "catalog");
         wrongPath.Headers.Add(KaleidoTargetHeaders.ServiceVersion, "1");

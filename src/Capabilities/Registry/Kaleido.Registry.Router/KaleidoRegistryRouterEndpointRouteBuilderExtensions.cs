@@ -51,10 +51,13 @@ public static class KaleidoRegistryRouterEndpointRouteBuilderExtensions
                 await next();
             });
         });
-        endpoints.Map("/processes/{**path}", (string? path) => Results.BadRequest()).WithOrder(1000);
-        endpoints.Map("/queryable/{**path}", (string? path) => Results.BadRequest()).WithOrder(1000);
+        endpoints.Map("/processes/{**path}", (string? path) => RejectUnpublishedPath(path)).WithOrder(1000);
+        endpoints.Map("/queryable/{**path}", (string? path) => RejectUnpublishedPath(path)).WithOrder(1000);
         return endpoints;
     }
+
+    private static IResult RejectUnpublishedPath(string? path) =>
+        string.IsNullOrEmpty(path) ? Results.NotFound() : Results.BadRequest();
 
     private static bool ValidSelector(Microsoft.Extensions.Primitives.StringValues values)
     {
