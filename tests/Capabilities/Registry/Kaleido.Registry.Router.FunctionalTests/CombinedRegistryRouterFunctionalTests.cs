@@ -160,6 +160,16 @@ public sealed class CombinedRegistryRouterFunctionalTests
         duplicate.Headers.Add(KaleidoTargetHeaders.ServiceVersion, "1");
         using var ambiguous = await client.SendAsync(duplicate, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, ambiguous.StatusCode);
+        using var compound = new HttpRequestMessage(HttpMethod.Post, "/queryable/items/query");
+        compound.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, "catalog;unapproved");
+        compound.Headers.Add(KaleidoTargetHeaders.ServiceVersion, "1");
+        using var ambiguousValue = await client.SendAsync(compound, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, ambiguousValue.StatusCode);
+        using var quoted = new HttpRequestMessage(HttpMethod.Post, "/queryable/items/query");
+        quoted.Headers.TryAddWithoutValidation(KaleidoTargetHeaders.ServiceName, "\"catalog\"");
+        quoted.Headers.Add(KaleidoTargetHeaders.ServiceVersion, "1");
+        using var quotedValue = await client.SendAsync(quoted, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, quotedValue.StatusCode);
         using var missing = await client.PostAsync("/queryable/items/query", null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         using var unknownProcess = await client.PostAsync("/processes/steps/not-published", null, TestContext.Current.CancellationToken);

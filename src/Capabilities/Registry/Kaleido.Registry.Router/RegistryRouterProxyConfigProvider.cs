@@ -108,10 +108,6 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
         {
             updated = null;
         }
-        catch (KaleidoFrameworkException)
-        {
-            updated = null;
-        }
 
         lock (_gate)
         {

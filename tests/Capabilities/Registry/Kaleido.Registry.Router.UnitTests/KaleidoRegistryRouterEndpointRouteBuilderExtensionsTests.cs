@@ -14,4 +14,5 @@ public sealed class KaleidoRegistryRouterEndpointRouteBuilderExtensionsTests : S
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
     }
+
 }

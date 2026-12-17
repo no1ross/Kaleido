@@ -51,18 +51,19 @@ public static class KaleidoRegistryRouterEndpointRouteBuilderExtensions
                 await next();
             });
         });
-        endpoints.Map("/processes/{**path}", () => Results.BadRequest()).WithOrder(1000);
-        endpoints.Map("/queryable/{**path}", () => Results.BadRequest()).WithOrder(1000);
+        endpoints.Map("/processes/{**path}", (string? path) => Results.BadRequest()).WithOrder(1000);
+        endpoints.Map("/queryable/{**path}", (string? path) => Results.BadRequest()).WithOrder(1000);
         return endpoints;
     }
 
     private static bool ValidSelector(Microsoft.Extensions.Primitives.StringValues values)
     {
-        if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0]))
+        if (values.Count != 1)
         {
             return false;
         }
 
-        return values[0] is { } value && value.IndexOfAny([',', ';', '"']) < 0;
+        var value = values.ToString();
+        return !string.IsNullOrWhiteSpace(value) && value.IndexOfAny([',', ';', '"']) < 0;
     }
 }

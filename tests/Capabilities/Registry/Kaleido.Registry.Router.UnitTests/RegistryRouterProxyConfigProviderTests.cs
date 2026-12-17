@@ -63,6 +63,24 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         var destinations = cluster.Destinations;
         Assert.NotNull(destinations);
         Assert.Equal("https://catalog.test/", Assert.Single(destinations).Value.Address);
+        Assert.False(sut.ApprovedRoute("not-a-published-route", "https://catalog.test/"));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_RejectsAServiceNameOutsideTheApprovalMap()
+    {
+        var source = new Mock<IKaleidoRegistrySource>();
+        var document = Document();
+        var service = Assert.Single(document.Services);
+        source.Setup(x => x.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(document with
+        {
+            Services = [service with { Id = new ServiceReference { Name = "unapproved", Version = "1" } }],
+        });
+        using var sut = CreateSut(source);
+
+        await sut.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(sut.GetConfig().Routes);
     }
 
     [Fact]
@@ -224,11 +242,37 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         Assert.NotNull(destinations);
         Assert.Equal("https://replacement.test/", Assert.Single(destinations).Value.Address);
 
+        configuration["Kaleido:Registry:Router:Targets:0:ServiceVersion"] = "2";
+        ((IConfigurationRoot)configuration).Reload();
+        Assert.Empty(sut.GetConfig().Routes);
+        configuration["Kaleido:Registry:Router:Targets:0:ServiceVersion"] = "1";
+        configuration["Kaleido:Registry:Router:Targets:0:ServiceName"] = "other";
+        ((IConfigurationRoot)configuration).Reload();
+        Assert.Empty(sut.GetConfig().Routes);
+        configuration["Kaleido:Registry:Router:Targets:0:ServiceName"] = "catalog";
+        ((IConfigurationRoot)configuration).Reload();
+        Assert.Empty(sut.GetConfig().Routes);
+        await sut.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.True(sut.ApprovedRoute(routeId, "https://replacement.test/"));
+
         configuration["Kaleido:Registry:Router:Targets:0:BaseUrl"] = "https://user:secret@replacement.test/";
         ((IConfigurationRoot)configuration).Reload();
         Assert.Empty(sut.GetConfig().Routes);
         Assert.False(sut.ApprovedRoute(routeId, "https://replacement.test/"));
         await sut.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_PropagatesTheCallersCancellation()
+    {
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        var source = new Mock<IKaleidoRegistrySource>();
+        source.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException(canceled.Token));
+        using var sut = CreateSut(source);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sut.RefreshAsync(canceled.Token));
     }
 
     [Fact]
