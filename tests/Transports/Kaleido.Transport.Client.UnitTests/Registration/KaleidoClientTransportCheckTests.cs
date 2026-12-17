@@ -16,7 +16,7 @@ public sealed class KaleidoClientTransportCheckTests : SutFixture
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
-        Assert.Equal("Kaleido gateway calls http://gateway.internal:8080 without HTTPS: a caller's credential would be sent in clear text. Use an https Kaleido:BaseUrl for the gateway.", entry.Message);
+        Assert.Equal("Kaleido gateway calls http://gateway.internal:8080 without HTTPS: a caller's credential would be sent in clear text. Use an https Kaleido:Client:BaseUrl for the gateway.", entry.Message);
     }
 
     [Fact]

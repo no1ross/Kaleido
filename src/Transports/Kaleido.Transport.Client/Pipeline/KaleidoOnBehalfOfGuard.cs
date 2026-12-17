@@ -58,7 +58,7 @@ internal sealed class KaleidoOnBehalfOfGuard(KaleidoClientOptions? options = nul
         {
             throw new KaleidoConfigurationException(
                 HttpClientErrorCodes.CallerTokenNotExchanged,
-                $"Kaleido:OnBehalfOfCalls is Exchange, but the call to {request.RequestUri?.GetLeftPart(UriPartial.Authority)} for the caller " +
+                $"Kaleido:Client:OnBehalfOfCalls is Exchange, but the call to {request.RequestUri?.GetLeftPart(UriPartial.Authority)} for the caller " +
                 (string.IsNullOrWhiteSpace(sent) ? "carries no token" : "carries the caller's inbound token unchanged") +
                 ": a handler added with AddKaleidoClientHandler<THandler>() must set the caller's exchanged token (KaleidoCallContext.CallerAuthorization is the one to exchange).");
         }

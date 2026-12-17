@@ -333,9 +333,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
 {
-    ["Kaleido:BaseUrl"] = registryApp.Urls.First(),
+    ["Kaleido:Client:BaseUrl"] = registryApp.Urls.First(),
     // AddMcp() requires it: the agent's token is exchanged, never passed through (#574).
-    ["Kaleido:OnBehalfOfCalls"] = "Exchange",
+    ["Kaleido:Client:OnBehalfOfCalls"] = "Exchange",
 });
 
 builder.Services
@@ -676,9 +676,9 @@ try
     var consumerBuilder = WebApplication.CreateBuilder(args);
     consumerBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     {
-        ["Kaleido:Targets:0:ServiceName"] = "host",
-        ["Kaleido:Targets:0:ServiceVersion"] = "1",
-        ["Kaleido:Targets:0:BaseUrl"] = targetApp.Urls.First(),
+        ["Kaleido:Client:Targets:0:ServiceName"] = "host",
+        ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
+        ["Kaleido:Client:Targets:0:BaseUrl"] = targetApp.Urls.First(),
     });
     consumerBuilder.Services.AddKaleido(consumerBuilder.Configuration, new()
     {

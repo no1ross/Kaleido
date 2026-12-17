@@ -15,7 +15,7 @@ public static class McpErrorCodes
     public const string MissingClients = "mcp_missing_clients";
 
     /// <summary>
-    /// <c>AddMcp()</c> requires <c>Kaleido:OnBehalfOfCalls = Exchange</c>: the agent's user's token is issued for
+    /// <c>AddMcp()</c> requires <c>Kaleido:Client:OnBehalfOfCalls = Exchange</c>: the agent's user's token is issued for
     /// the MCP server, and the MCP authorization specification forbids passing it through to the services; the
     /// host exchanges it with its own handler (<c>AddKaleidoClientHandler&lt;THandler&gt;()</c>) (#574).
     /// </summary>
@@ -27,7 +27,7 @@ public static class McpErrorCodes
     /// <summary>
     /// A <c>Kaleido:Mcp</c> setting (from configuration or the options passed to <c>AddMcp</c>) is blank,
     /// repeated, conflicting, out of range or cannot be read, e.g. a negative <c>MaxElicitationRounds</c>,
-    /// both <c>Instructions</c> and <c>InstructionsFile</c>, or obsolete MCP-specific identity keys. Reported at
+    /// or both <c>Instructions</c> and <c>InstructionsFile</c>. Reported at
     /// startup; nothing is clamped, trimmed or replaced.
     /// </summary>
     public const string InvalidOptions = "mcp_invalid_options";

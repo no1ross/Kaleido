@@ -1,5 +1,5 @@
 #nullable enable
-const Kaleido.Observability.OpenTelemetry.KaleidoOpenTelemetryOptions.SectionName = "OpenTelemetry" -> string!
+const Kaleido.Observability.OpenTelemetry.KaleidoOpenTelemetryOptions.SectionName = "Kaleido:OpenTelemetry" -> string!
 const Kaleido.Observability.OpenTelemetry.OpenTelemetryErrorCodes.InvalidOptions = "otel_invalid_options" -> string!
 Kaleido.Observability.OpenTelemetry.KaleidoObservabilityOpenTelemetryExtensions
 Kaleido.Observability.OpenTelemetry.KaleidoOpenTelemetryOptions

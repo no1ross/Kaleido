@@ -131,7 +131,7 @@ public sealed class QueryableCallerRoutingIntegrationTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         builder.Services.AddTestJwtBearer();
         var outbox = new Mock<IKaleidoOutboxStore>();

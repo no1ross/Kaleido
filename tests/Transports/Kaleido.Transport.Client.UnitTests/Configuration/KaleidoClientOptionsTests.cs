@@ -29,7 +29,7 @@ public sealed class KaleidoClientOptionsTests
         var exception = Assert.Throws<KaleidoConfigurationException>(() => KaleidoClientOptions.Validate(options));
 
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
-        Assert.StartsWith("Kaleido:Resilience:RetryDelay", exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Kaleido:Client:Resilience:RetryDelay", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -124,7 +124,7 @@ public sealed class ConfirmOrderHandler : IProcessStepHandler<ConfirmOrderStep>
 
 ## 4. Publish it over HTTP
 
-Run the orders service directly: no gateway, central Registry host or `Kaleido:BaseUrl` setting
+Run the orders service directly: no gateway, central Registry host or `Kaleido:Client:BaseUrl` setting
 is needed. Register Kaleido with the assemblies to scan, then map its endpoints. Kaleido finds
 the source, steps and handlers and checks them at startup (a step without a handler, a broken
 relationship or missing metadata fails before the first request). The service's local `GET /registry`
@@ -214,14 +214,14 @@ A purpose-built Orders API that needs Customers configures that target's identit
 }
 ```
 
-Register `AddClients()` on the consuming host after `AddKaleido(...)`, then request `IKaleidoQueryableClientFactory.GetClient("customers", "1")`. Before the host starts, the Registry client reads `https://customers-v1.internal/registry` with a service credential, requires the V1 `kaleido-registry/1.0` contract, checks that the single published `ServiceDefinition.Id` is exactly `customers` version `1`, verifies safe HTTP bindings and retains the validated catalog for the host's lifetime. The Queryable client uses only its published POST `BindingDefinition.Path` at that same trusted origin; a Process client similarly uses a named step's V1 binding and pins hand-offs to their target `ServiceVersion`. The Customers host must admit trusted app-only discovery through `Kaleido:Registry:LocalReaderPolicy`, and its Queryable endpoint still authorizes the actual caller. Configure the host's credential handler to supply an app token for discovery and forward or exchange the user's token for calls made for that user. Do not configure `Kaleido:BaseUrl` or call `AddRegistryHttpParticipation()` for this direct mode. If the Customers catalog cannot be verified, the Orders host fails startup rather than guessing a route or falling back to another service. The [two-origin functional test](../../tests/Composed/Hosts/Kaleido.Hosting.AspNet.FunctionalTests/LocalOutboundHttpFunctionalTests.cs) exercises this flow without a central authority.
+Register `AddClients()` on the consuming host after `AddKaleido(...)`, then request `IKaleidoQueryableClientFactory.GetClient("customers", "1")`. Before the host starts, the Registry client reads `https://customers-v1.internal/registry` with a service credential, requires the V1 `kaleido-registry/1.0` contract, checks that the single published `ServiceDefinition.Id` is exactly `customers` version `1`, verifies safe HTTP bindings and retains the validated catalog for the host's lifetime. The Queryable client uses only its published POST `BindingDefinition.Path` at that same trusted origin; a Process client similarly uses a named step's V1 binding and pins hand-offs to their target `ServiceVersion`. The Customers host must admit trusted app-only discovery through `Kaleido:Registry:LocalReaderPolicy`, and its Queryable endpoint still authorizes the actual caller. Configure the host's credential handler to supply an app token for discovery and forward or exchange the user's token for calls made for that user. Do not configure `Kaleido:Client:BaseUrl` or call `AddRegistryHttpParticipation()` for this direct mode. If the Customers catalog cannot be verified, the Orders host fails startup rather than guessing a route or falling back to another service. The [two-origin functional test](../../tests/Composed/Hosts/Kaleido.Hosting.AspNet.FunctionalTests/LocalOutboundHttpFunctionalTests.cs) exercises this flow without a central authority.
 
 ## 6. Publish it to AI agents (MCP)
 
 The current MCP adapter requires central Registry discovery: this is a separate, explicit opt-in
 recipe, not a prerequisite for the first Orders service. For this recipe, run a
 [central registry host](../../src/Capabilities/Registry/Kaleido.Registry.Server/README.md#a-registry-host)
-and configure the gateway URL as `Kaleido:BaseUrl` on the publisher and reader. The gateway routes
+and configure the gateway URL as `Kaleido:Client:BaseUrl` on the publisher and reader. The gateway routes
 `/registry` to the authority and the Orders service's published HTTP routes to the Orders host. It can be an externally managed router or the optional [combined Registry/YARP host](../../src/Capabilities/Registry/Kaleido.Registry.Router/README.md) with trusted service/version/VIP configuration; the publisher and reader use the same BaseUrl signal either way.
 Call `OrdersService.AddOrdersWithCentralRegistry(services, configuration)` instead of `AddOrders()`
 for the publisher; it reuses the same service configuration and adds
@@ -254,7 +254,7 @@ services.AddKaleido(configuration, new()
 ```
 
 `AddMcp()` requires generic HTTP, BaseUrl-selected Registry hydration and both capability clients; it also
-refuses to start unless `Kaleido:OnBehalfOfCalls` is `Exchange`
+refuses to start unless `Kaleido:Client:OnBehalfOfCalls` is `Exchange`
 (`mcp_on_behalf_of_calls_not_exchanged`). Authenticate the MCP endpoint with the host's JWT scheme
 and provide a handler that exchanges the user's token, not one that forwards it unchanged. Anonymous
 callers receive no tools and cannot trigger a service-credential Registry read

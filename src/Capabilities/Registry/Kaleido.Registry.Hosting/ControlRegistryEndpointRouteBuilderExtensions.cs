@@ -120,7 +120,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
     // The reads, each with an ETag: the registry for everyone (unfiltered for Kaleido hosts, filtered for any
     // other caller); the documents for keeping a copy fresh, and the status, for Kaleido hosts only
-    // (Kaleido:Registry:ReaderPolicy).
+    // (Kaleido:Registry:Authority:ReaderPolicy).
     private static void MapReadEndpoints(RouteGroupBuilder group)
     {
         group.MapGet(ControlRegistryRoutePaths.Read, ReadAsync)
@@ -128,7 +128,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             .WithSummary("The registry of every service version.")
             .WithDescription(
                 "Returns the registry in one call: every processor and query source of every service version, each with its overall status, and what is missing. " +
-                "A Kaleido host (Kaleido:Registry:ReaderPolicy) gets all of it; any other caller only what it may use, by each capability's authorization. " +
+                "A Kaleido host (Kaleido:Registry:Authority:ReaderPolicy) gets all of it; any other caller only what it may use, by each capability's authorization. " +
                 "Send the ETag back as If-None-Match to get 304 while nothing changed; ?strict answers 502 when the registry is partial.")
             .Produces<RegistryDocument>()
             .Produces(StatusCodes.Status304NotModified)
@@ -190,7 +190,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             : Answer(RegistrantNotAllowed);
 
     private static readonly RegistryAnswer RegistrantNotAllowed =
-        RegistryAnswer.Failed(RegistryAnswerKind.NotAllowed, RegistryErrorCodes.RegistrantNotAllowed, "Only service applications register with the control registry (Kaleido:Registry:RegistrantPolicy).");
+        RegistryAnswer.Failed(RegistryAnswerKind.NotAllowed, RegistryErrorCodes.RegistrantNotAllowed, "Only service applications register with the control registry (Kaleido:Registry:Authority:RegistrantPolicy).");
 
     private static bool SupportedContractVersion(HttpContext context) =>
         !context.Request.Headers.TryGetValue(RegistryHttpContractHeaders.Version, out var versions)
@@ -340,7 +340,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
     private static IResult ReaderNotAllowed() =>
         Results.Json(
-            ControlError(RegistryErrorCodes.ReaderNotAllowed, "Only Kaleido hosts read this (Kaleido:Registry:ReaderPolicy); read GET /registry instead, filtered for you."),
+            ControlError(RegistryErrorCodes.ReaderNotAllowed, "Only Kaleido hosts read this (Kaleido:Registry:Authority:ReaderPolicy); read GET /registry instead, filtered for you."),
             KaleidoJsonOptions.Options,
             statusCode: StatusCodes.Status403Forbidden);
 

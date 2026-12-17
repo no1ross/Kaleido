@@ -308,7 +308,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://gateway.test/",
+            ["Kaleido:Client:BaseUrl"] = "https://gateway.test/",
         });
         builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -322,6 +322,22 @@ public sealed class KaleidoHttpCompositionFunctionalTests
 
         Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "CentralRegistrySync");
         Assert.Single(app.Services.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
+    }
+
+    [Fact]
+    public void ReaderOnlyHost_WithConfiguredBaseUrlDoesNotPublish()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["Kaleido:Client:BaseUrl"] = "https://gateway.test/";
+        var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "reader",
+            ServiceVersion = "1",
+            Assemblies = [typeof(KaleidoHttpCompositionFunctionalTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddHosting();
+
+        Assert.DoesNotContain(kaleido.Services, service => service.ServiceType == typeof(IHostedService) && service.ImplementationType?.Name is "CentralRegistrySync" or "ControlRegistryRegistrar");
     }
 
     [Fact]
@@ -351,7 +367,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://gateway.test/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://gateway.test/" });
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "clinic",
@@ -379,7 +395,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public void ComposedAuthority_RejectsCentralClientParticipationInEitherOrder(bool authorityFirst)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://gateway.test/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://gateway.test/" });
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -408,9 +424,9 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Targets:0:ServiceName"] = "orders",
-            ["Kaleido:Targets:0:ServiceVersion"] = "1",
-            ["Kaleido:Targets:0:BaseUrl"] = "https://orders.internal/",
+            ["Kaleido:Client:Targets:0:ServiceName"] = "orders",
+            ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Client:Targets:0:BaseUrl"] = "https://orders.internal/",
         });
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {

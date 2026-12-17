@@ -33,10 +33,25 @@ public sealed class KaleidoServerServiceCollectionExtensionsTests : SutFixture
 
     // #288: leaving capabilities open must be an explicit None rather than the Authenticated default.
     [Fact]
+    public void AddServer_BindsOwnerSectionInsteadOfRootAuthorization()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kaleido:Server:AuthorizationMode"] = "ZeroTrust",
+            ["Kaleido:Server:DefaultAuthorization:Roles:0"] = Staff,
+        }).Build();
+
+        var builder = NewBuilder(config).AddServer();
+        var registered = Assert.IsType<KaleidoServerOptions>(Assert.Single(builder.Services, x => x.ServiceType == typeof(KaleidoServerOptions)).ImplementationInstance);
+        Assert.Equal(KaleidoAuthorizationMode.ZeroTrust, registered.AuthorizationMode);
+        Assert.Equal([Staff], registered.DefaultAuthorization.Roles);
+    }
+
+    [Fact]
     public void AddServer_ConfiguredNone_LeavesCapabilitiesOpen()
     {
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:AuthorizationMode"] = "None" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Server:AuthorizationMode"] = "None" })
             .Build();
         var builder = NewBuilder(config).AddServer();
 
@@ -50,8 +65,8 @@ public sealed class KaleidoServerServiceCollectionExtensionsTests : SutFixture
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:AuthorizationMode"] = "ZeroTrust",
-                ["Kaleido:DefaultAuthorization:Roles:0"] = Radiology,
+                ["Kaleido:Server:AuthorizationMode"] = "ZeroTrust",
+                ["Kaleido:Server:DefaultAuthorization:Roles:0"] = Radiology,
             })
             .Build();
         var roles = new List<string> { "admin" };
@@ -90,8 +105,8 @@ public sealed class KaleidoServerServiceCollectionExtensionsTests : SutFixture
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:DefaultAuthorization:Policy"] = Staff,
-                ["Kaleido:DefaultAuthorization:Roles:0"] = Radiology,
+                ["Kaleido:Server:DefaultAuthorization:Policy"] = Staff,
+                ["Kaleido:Server:DefaultAuthorization:Roles:0"] = Radiology,
             })
             .Build();
         var builder = NewBuilder(config).AddServer();
@@ -115,7 +130,7 @@ public sealed class KaleidoServerServiceCollectionExtensionsTests : SutFixture
     public void AddServer_UnreadableConfiguredMode_ThrowsInvalidOptions()
     {
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:AuthorizationMode"] = "not-a-mode" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Server:AuthorizationMode"] = "not-a-mode" })
             .Build();
 
         var exception = Assert.Throws<KaleidoConfigurationException>(() => NewBuilder(config).AddServer());
@@ -143,8 +158,8 @@ public sealed class KaleidoServerServiceCollectionExtensionsTests : SutFixture
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:DefaultAuthorization:AllowAnonymous"] = "true",
-                ["Kaleido:DefaultAuthorization:Roles:0"] = "admin",
+                ["Kaleido:Server:DefaultAuthorization:AllowAnonymous"] = "true",
+                ["Kaleido:Server:DefaultAuthorization:Roles:0"] = "admin",
             })
             .Build();
 

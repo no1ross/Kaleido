@@ -39,8 +39,8 @@ namespace Kaleido.Observability.OpenTelemetry;
 /// </remarks>
 public sealed record KaleidoOpenTelemetryOptions
 {
-    /// <summary>The configuration section, below <c>Kaleido</c>.</summary>
-    public const string SectionName = "OpenTelemetry";
+    /// <summary>The complete configuration section path.</summary>
+    public const string SectionName = "Kaleido:OpenTelemetry";
 
     /// <summary>Export logs (<c>ILogger</c>, with formatted message and scopes) over OTLP. Default true.</summary>
     public bool Logs { get; init; } = true;

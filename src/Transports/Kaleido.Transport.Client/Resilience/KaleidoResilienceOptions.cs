@@ -7,7 +7,7 @@ namespace Kaleido.Transport.Client.Resilience;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Framework defaults are overridden by the shared <c>Kaleido:Resilience</c> section for the gateway
+/// Framework defaults are overridden by the shared <c>Kaleido:Client:Resilience</c> section for the gateway
 /// and registry clients.
 /// </para>
 /// <para>
@@ -25,7 +25,7 @@ namespace Kaleido.Transport.Client.Resilience;
 /// </remarks>
 public sealed record KaleidoResilienceOptions : KaleidoResilienceSettings, IKaleidoOptions
 {
-    string IKaleidoOptions.ConfigurationPath => "Kaleido:Resilience";
+    string IKaleidoOptions.ConfigurationPath => "Kaleido:Client:Resilience";
 
     void IKaleidoOptions.Validate() => Validate(this, ((IKaleidoOptions)this).ConfigurationPath);
 

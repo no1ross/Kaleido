@@ -14,7 +14,7 @@ builder.Services
 
 ### Where the telemetry goes
 
-Configure the export and the resource under `Kaleido:OpenTelemetry` (configuration first, then the options delegate):
+Configure the export and the resource under `Kaleido:OpenTelemetry` (defaults < code options < configuration):
 
 ```json
 {
@@ -38,7 +38,7 @@ Configure the export and the resource under `Kaleido:OpenTelemetry` (configurati
 | `ServiceVersion` | `service.version` | none |
 | `ResourceAttributes` | further resource attributes, `key=value,...` | none |
 
-The resource's `service.name` is the Kaleido `ServiceName` and `service.instance.id` its `InstanceId`; there is no second service name to keep in step.
+The public `SectionName` and JSON section use the full `Kaleido:OpenTelemetry` path. See the [configuration reference](../../../docs/CONFIGURATION.md). The resource's `service.name` is the Kaleido `ServiceName` and `service.instance.id` its `InstanceId`; there is no second service name to keep in step.
 
 **The standard OpenTelemetry keys win:** `OTEL_EXPORTER_OTLP_ENDPOINT` (or a signal's `OTEL_EXPORTER_OTLP_{SIGNAL}_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`, as environment variables or configuration keys. Standard global and signal-specific `OTEL_EXPORTER_OTLP_*_PROTOCOL` keys must select `http/protobuf` or startup fails; they cannot select gRPC even if another source selects HTTP. A deployment (a container, compose) overrides `appsettings.json` with them without a code change:
 
@@ -69,7 +69,7 @@ builder.Services.AddKaleido(builder.Configuration, new() { /* ... */ })
 
 ### Switching parts off
 
-Everything is on by default. `KaleidoOpenTelemetryOptions` switches each part off - in code or under `Kaleido:OpenTelemetry` (configuration first, then the delegate), so operations can change it without a release:
+Everything is on by default. `KaleidoOpenTelemetryOptions` switches each part off - in code or under `Kaleido:OpenTelemetry` (defaults < code options < configuration), so operations can change it without a release:
 
 | Option | Default | Off means |
 |---|---|---|

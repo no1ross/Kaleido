@@ -1,24 +1,26 @@
 namespace Kaleido.Registry.Server;
 
 /// <summary>
-/// The control registry's settings (#553), bound from <c>Kaleido:Registry</c>; every value has a default
+/// The control registry's settings (#553), bound from <c>Kaleido:Registry:Authority</c>; every value has a default
 /// except the two policies.
 /// </summary>
 /// <remarks>
 /// <code>
 /// "Kaleido": {
 ///   "Registry": {
-///     "RegistrantPolicy": "KaleidoServiceApplication",
-///     "ReaderPolicy": "KaleidoRegistryReader",
-///     "Expected": [ { "ServiceName": "radiology", "Versions": [ "2026-11" ] } ],
-///     "HeartbeatInterval": "00:00:10", "MissedHeartbeats": 3, "Retention": "1.00:00:00"
+///     "Authority": {
+///       "RegistrantPolicy": "KaleidoServiceApplication",
+///       "ReaderPolicy": "KaleidoRegistryReader",
+///       "Expected": [ { "ServiceName": "radiology", "Versions": [ "2026-11" ] } ],
+///       "HeartbeatInterval": "00:00:10", "MissedHeartbeats": 3, "Retention": "1.00:00:00"
+///     }
 ///   }
 /// }
 /// </code>
 /// </remarks>
 public sealed record KaleidoRegistryOptions : IKaleidoOptions
 {
-    string IKaleidoOptions.ConfigurationPath => "Kaleido:Registry";
+    string IKaleidoOptions.ConfigurationPath => "Kaleido:Registry:Authority";
 
     void IKaleidoOptions.Validate() => Validate(this);
 
@@ -110,7 +112,7 @@ public sealed record KaleidoRegistryOptions : IKaleidoOptions
         {
             throw new KaleidoConfigurationException(
                 ConfigurationErrorCodes.InvalidOptions,
-                $"Kaleido:Registry:{name} {rule}.");
+                $"Kaleido:Registry:Authority:{name} {rule}.");
         }
     }
 }

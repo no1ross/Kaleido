@@ -78,7 +78,7 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
         if (settings?.BaseUrl is null)
         {
             throw new KaleidoConfigurationException(HttpClientErrorCodes.MissingBaseUrl,
-                "Configure Kaleido:BaseUrl for central Registry participation.");
+                "Configure Kaleido:Client:BaseUrl for central Registry participation.");
         }
 
         return builder.AddRegistryClient();

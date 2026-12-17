@@ -8,7 +8,7 @@ namespace Kaleido.Registry.Client.UnitTests;
 
 public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : SutFixture
 {
-    private static readonly Dictionary<string, string?> Gateway = new() { ["Kaleido:BaseUrl"] = "https://gateway.internal" };
+    private static readonly Dictionary<string, string?> Gateway = new() { ["Kaleido:Client:BaseUrl"] = "https://gateway.internal" };
 
     private static IKaleidoBuilder Builder(Dictionary<string, string?> settings)
     {
@@ -103,9 +103,9 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     {
         var builder = Builder(new Dictionary<string, string?>
         {
-            ["Kaleido:Targets:0:ServiceName"] = "member",
-            ["Kaleido:Targets:0:ServiceVersion"] = "1",
-            ["Kaleido:Targets:0:BaseUrl"] = "https://member.test/",
+            ["Kaleido:Client:Targets:0:ServiceName"] = "member",
+            ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Client:Targets:0:BaseUrl"] = "https://member.test/",
         });
         builder.AddLocalRegistryHttpClient();
 
@@ -149,9 +149,9 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     {
         var builder = Builder(new()
         {
-            ["Kaleido:Targets:0:ServiceName"] = "member",
-            ["Kaleido:Targets:0:ServiceVersion"] = "1",
-            ["Kaleido:Targets:0:BaseUrl"] = "https://member.test/",
+            ["Kaleido:Client:Targets:0:ServiceName"] = "member",
+            ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Client:Targets:0:BaseUrl"] = "https://member.test/",
         });
         builder.AddLocalRegistryHttpClient();
 
@@ -164,7 +164,7 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
     [Fact]
     public void AddRegistryHttpParticipation_RejectsEmbeddedCredentialsWithoutEchoingThem()
     {
-        var settings = new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "http://user:secret@gateway.internal/" };
+        var settings = new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "http://user:secret@gateway.internal/" };
         var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(settings).AddRegistryHttpParticipation());
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
         Assert.DoesNotContain("secret", exception.Message, StringComparison.Ordinal);

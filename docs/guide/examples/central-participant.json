@@ -1,0 +1,9 @@
+{
+  "Kaleido": {
+    "ServiceName": "orders",
+    "ServiceVersion": "1",
+    "Server": { "AuthorizationMode": "Authenticated", "DefaultAuthorization": { "Policy": "OrdersCaller" } },
+    "Registry": { "LocalReaderPolicy": "LocalRegistryAppReader" },
+    "Client": { "BaseUrl": "https://registry.example.invalid", "OnBehalfOfCalls": "Forward" }
+  }
+}

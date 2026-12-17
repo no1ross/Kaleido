@@ -2,6 +2,8 @@
 
 This ASP.NET-free project owns shared **outbound HTTP client infrastructure** below Registry, Process and Queryable clients. `KaleidoClientOptions` binds approved `(ServiceName, ServiceVersion, BaseUrl origin)` direct targets or one central gateway (not both), plus caller-credential and resilience settings. `KaleidoDirectTargets` validates unique exact service/version origins: no URL credentials, path, query or fragment. The Registry client alone hydrates and verifies each target's local catalog before startup completes; an unavailable or unsafe target never licenses a fallback origin. The shared request pipeline uses data-only [`Kaleido.Transport.Contracts`](../Kaleido.Transport.Contracts/README.md), not a capability runtime, Registry authority or ASP.NET server.
 
+`Kaleido:Client` owns `BaseUrl`, `Targets`, `OnBehalfOfCalls` and nested `Resilience`. Configured `BaseUrl` selects central participation and cannot coexist with direct Targets. See the [key reference](../../../docs/CONFIGURATION.md) and [host profiles](../../../docs/guide/README.md#configuration-and-host-profiles).
+
 ## Resilience
 
 The named `IHttpClientFactory` pipeline bounds total and per-attempt timeouts, retries transient GET/HEAD failures and uses a circuit breaker. It never retries an ordinary POST. Only [`Kaleido.Process.Client`](../../Capabilities/Process/Kaleido.Process.Client/README.md) owns Process-specific keyed POST retries for transient failures or in-progress `409` with `Retry-After`. A changed destination must not silently receive credentials: automatic redirects are disabled for all named Kaleido clients.

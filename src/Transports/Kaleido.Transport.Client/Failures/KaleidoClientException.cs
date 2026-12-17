@@ -70,12 +70,12 @@ public static class HttpClientErrorCodes
     /// </summary>
     public const string Conflict = "httpclient_conflict";
 
-    /// <summary>The gateway's Kaleido:BaseUrl is missing. Raised by AddClients() at startup.</summary>
+    /// <summary>The gateway's Kaleido:Client:BaseUrl is missing. Raised by AddClients() at startup.</summary>
     public const string MissingBaseUrl = "httpclient_missing_base_url";
 
     /// <summary>
-    /// A gateway setting (<c>Kaleido:BaseUrl</c> or <c>Kaleido:Resilience</c>) is out of range,
-    /// or obsolete per-service <c>Kaleido:Clients</c> entries are present. Raised at startup.
+    /// A gateway setting (<c>Kaleido:Client:BaseUrl</c> or <c>Kaleido:Client:Resilience</c>) is out of range,
+    /// or a configured client target is invalid. Raised at startup.
     /// </summary>
     public const string InvalidClientOptions = "httpclient_invalid_options";
 

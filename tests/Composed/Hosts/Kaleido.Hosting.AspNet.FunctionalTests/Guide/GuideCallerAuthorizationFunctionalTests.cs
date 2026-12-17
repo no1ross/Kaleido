@@ -30,7 +30,7 @@ public sealed class GuideCallerAuthorizationFunctionalTests : IAsyncLifetime
         var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -138,7 +138,7 @@ public sealed class GuideCallerAuthorizationFunctionalTests : IAsyncLifetime
         services.AddSingleton<ITokenExchange>(new NoCallsTokenExchange());
         CallCredentialsRegistration.AddWithTokenExchange(services, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         }).Build());
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         using var scope = provider.CreateScope();

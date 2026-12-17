@@ -63,7 +63,7 @@ public static class KaleidoObservabilityOpenTelemetryExtensions
         ArgumentNullException.ThrowIfNull(builder);
 
         options = builder.Configuration
-            .GetSection($"Kaleido:{KaleidoOpenTelemetryOptions.SectionName}")
+            .GetSection(KaleidoOpenTelemetryOptions.SectionName)
             .BindOver(options ?? new KaleidoOpenTelemetryOptions(), OpenTelemetryErrorCodes.InvalidOptions);
 
         if (!options.Logs && !options.Traces && !options.Metrics)

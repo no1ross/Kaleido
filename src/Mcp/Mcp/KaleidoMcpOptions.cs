@@ -9,7 +9,7 @@ namespace Kaleido.Mcp;
 /// The adapter is a layer on top of the Kaleido HTTP stack: general discovery reads the Registry's
 /// caller-filtered view while the participant's hydrated full copy supplies step metadata and
 /// published bindings. Process/Queryable clients call the selected service/version for that caller
-/// with an exchanged token (<c>Kaleido:OnBehalfOfCalls = Exchange</c>). A reader-only MCP host
+/// with an exchanged token (<c>Kaleido:Client:OnBehalfOfCalls = Exchange</c>). A reader-only MCP host
 /// publishes no empty local service; a host may also expose its own capabilities.
 /// </remarks>
 public sealed record KaleidoMcpOptions : IKaleidoOptions

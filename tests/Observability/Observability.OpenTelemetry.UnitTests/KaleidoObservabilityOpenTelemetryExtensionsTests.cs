@@ -141,6 +141,12 @@ public sealed class KaleidoObservabilityOpenTelemetryExtensionsTests
     }
 
     [Fact]
+    public void AddOpenTelemetry_SectionNameIsTheFullConfigurationPath()
+    {
+        Assert.Equal("Kaleido:OpenTelemetry", KaleidoOpenTelemetryOptions.SectionName);
+    }
+
+    [Fact]
     public void AddOpenTelemetry_ReadsTheOptionsFromConfiguration()
     {
         using var provider = BuildHost(configuration: new Dictionary<string, string?>

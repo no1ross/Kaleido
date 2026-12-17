@@ -168,7 +168,7 @@ public sealed class KaleidoMcpServiceCollectionExtensionsTests
         var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(services).Object.AddMcp());
 
         Assert.Equal(McpErrorCodes.OnBehalfOfCallsNotExchanged, exception.Code);
-        Assert.Contains("Kaleido:OnBehalfOfCalls", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Kaleido:Client:OnBehalfOfCalls", exception.Message, StringComparison.Ordinal);
         Assert.Contains("AddKaleidoClientHandler<THandler>()", exception.Message, StringComparison.Ordinal);
     }
 
@@ -276,22 +276,6 @@ public sealed class KaleidoMcpServiceCollectionExtensionsTests
         Assert.Equal(4, RegisteredOptions(services).MaxElicitationRounds);
         Assert.Equal(McpToolListing.FrontDoor, RegisteredOptions(services).ToolListing);
         Assert.Equal(2, code.MaxElicitationRounds);
-    }
-
-    [Theory]
-    [InlineData("ServerName")]
-    [InlineData("ServerVersion")]
-    [InlineData("servername")]
-    [InlineData("serverversion")]
-    public void AddMcp_ObsoleteIdentitySetting_FailsInsteadOfSilentlyIgnoringIt(string setting)
-    {
-        var builder = Builder(HostServices(), new Dictionary<string, string?> { [$"Kaleido:Mcp:{setting}"] = "old-value" });
-
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => builder.Object.AddMcp());
-
-        Assert.Equal(McpErrorCodes.InvalidOptions, exception.Code);
-        Assert.Contains($"Kaleido:Mcp:{setting}", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Kaleido:Service", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

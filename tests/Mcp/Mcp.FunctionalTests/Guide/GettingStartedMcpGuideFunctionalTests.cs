@@ -57,7 +57,7 @@ public sealed class GettingStartedMcpGuideFunctionalTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         OrdersService.AddOrdersWithCentralRegistry(builder.Services, builder.Configuration);
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
@@ -77,7 +77,7 @@ public sealed class GettingStartedMcpGuideFunctionalTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddSingleton<ITokenExchange, SignedTokenExchange>();
         OrdersService.AddOrdersWithMcp(builder.Services, builder.Configuration);
         builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

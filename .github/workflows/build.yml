@@ -52,6 +52,11 @@ jobs:
     - name: Check error codes
       run: python3 tools/docs/check-error-codes.py
 
+    - name: Check configuration reference
+      run: |
+        python3 tools/docs/test-check-configuration.py
+        python3 tools/docs/check-configuration.py
+
     # Every C# example in the consumer guide equals a compiled region of docs/guide/examples (#409).
     - name: Check guide snippets
       run: python3 tools/docs/check-guide-snippets.py

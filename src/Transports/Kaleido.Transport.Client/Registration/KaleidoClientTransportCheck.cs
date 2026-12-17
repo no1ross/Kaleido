@@ -35,9 +35,9 @@ internal sealed partial class KaleidoClientTransportCheck(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Kaleido gateway calls {BaseUrl} without HTTPS: a caller's credential would be sent in clear text. Use an https Kaleido:BaseUrl for the gateway.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Kaleido gateway calls {BaseUrl} without HTTPS: a caller's credential would be sent in clear text. Use an https Kaleido:Client:BaseUrl for the gateway.")]
     private static partial void LogCredentialOverPlainConnection(ILogger logger, string baseUrl);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Kaleido direct calls {BaseUrl} without HTTPS: a caller's credential would be sent in clear text. Use an https Kaleido:Targets BaseUrl for that service.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Kaleido direct calls {BaseUrl} without HTTPS: a caller's credential would be sent in clear text. Use an https Kaleido:Client:Targets BaseUrl for that service.")]
     private static partial void LogDirectCredentialOverPlainConnection(ILogger logger, string baseUrl);
 }

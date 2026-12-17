@@ -34,7 +34,7 @@ public static class KaleidoMcpServiceCollectionExtensions
     /// names, descriptions and versioned routes, never a second process choice list.</description></item>
     /// <item><description><b>Calls</b> go through the Kaleido clients of each tool's service, made for the
     /// MCP caller: each carries the token the host's handler exchanged for that user
-    /// (<c>Kaleido:OnBehalfOfCalls = Exchange</c>), never the agent's token and never the host's own
+    /// (<c>Kaleido:Client:OnBehalfOfCalls = Exchange</c>), never the agent's token and never the host's own
     /// credential, so the services authorize the real user (#574).</description></item>
     /// <item><description><b>Correlation</b> is the host's: the MCP request's
     /// <c>X-Kaleido-Request-Id</c> flows to every call and is returned in each tool result.</description></item>
@@ -42,7 +42,7 @@ public static class KaleidoMcpServiceCollectionExtensions
     /// </remarks>
     /// <exception cref="KaleidoConfigurationException">
     /// <c>AddHttp()</c> was not called first (<see cref="McpErrorCodes.MissingHttp"/>), Registry or
-    /// capability clients are missing (<see cref="McpErrorCodes.MissingClients"/>), <c>Kaleido:OnBehalfOfCalls</c> is not
+    /// capability clients are missing (<see cref="McpErrorCodes.MissingClients"/>), <c>Kaleido:Client:OnBehalfOfCalls</c> is not
     /// <c>Exchange</c> (<see cref="McpErrorCodes.OnBehalfOfCallsNotExchanged"/>), the instructions file
     /// is missing (<see cref="McpErrorCodes.MissingInstructionsFile"/>), or a setting is out of
     /// range (<see cref="McpErrorCodes.InvalidOptions"/>).
@@ -56,7 +56,6 @@ public static class KaleidoMcpServiceCollectionExtensions
         var services = builder.Services;
 
         RequirePrerequisites(services);
-        RejectObsoleteIdentitySettings(builder);
 
         var configured = builder.BindOptions(options, McpErrorCodes.InvalidOptions).Snapshot();
         var identity = builder.ServiceOptions;
@@ -105,18 +104,6 @@ public static class KaleidoMcpServiceCollectionExtensions
         return builder;
     }
 
-    private static void RejectObsoleteIdentitySettings(IKaleidoBuilder builder)
-    {
-        var obsolete = builder.Configuration.GetSection(KaleidoMcpOptions.SectionName).GetChildren()
-            .FirstOrDefault(section => string.Equals(section.Key, "ServerName", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(section.Key, "ServerVersion", StringComparison.OrdinalIgnoreCase));
-        if (obsolete is not null)
-        {
-            throw new KaleidoConfigurationException(McpErrorCodes.InvalidOptions,
-                $"{obsolete.Path} is obsolete; configure Kaleido:ServiceName and Kaleido:ServiceVersion with AddKaleido() instead.");
-        }
-    }
-
     // Generic HTTP, the hydrated Registry and both capability clients must be registered before MCP.
     private static void RequirePrerequisites(IServiceCollection services)
     {
@@ -132,7 +119,7 @@ public static class KaleidoMcpServiceCollectionExtensions
         {
             throw new KaleidoConfigurationException(
                 ConfigurationErrorCodes.RegistryNotConfigured,
-                "AddMcp() needs the central Registry client and its hydrated copy: configure Kaleido:BaseUrl with AddClients() or call AddRegistryHttpParticipation() before AddMcp(). A reader-only MCP host publishes no empty service.");
+                "AddMcp() needs the central Registry client and its hydrated copy: configure Kaleido:Client:BaseUrl with AddClients() or call AddRegistryHttpParticipation() before AddMcp(). A reader-only MCP host publishes no empty service.");
         }
 
         if (!services.Any(x => x.ServiceType == typeof(IKaleidoProcessorClientFactory))
@@ -150,7 +137,7 @@ public static class KaleidoMcpServiceCollectionExtensions
         {
             throw new KaleidoConfigurationException(
                 McpErrorCodes.OnBehalfOfCallsNotExchanged,
-                "AddMcp() makes tool calls for the agent's user, whose token is issued for this MCP server and must not be passed through: set Kaleido:OnBehalfOfCalls to Exchange, and add the handler that exchanges the user's token with AddKaleidoClientHandler<THandler>().");
+                "AddMcp() makes tool calls for the agent's user, whose token is issued for this MCP server and must not be passed through: set Kaleido:Client:OnBehalfOfCalls to Exchange, and add the handler that exchanges the user's token with AddKaleidoClientHandler<THandler>().");
         }
     }
 

@@ -229,7 +229,7 @@ public sealed record OpenReturnStep;
 ```
 
 `HandOff` sends nothing: the handler starts the process on the other service itself, with a
-transport-neutral Process client (implemented by `AddProcessHttpClient()`). A direct client uses an explicitly configured `Kaleido:Targets` entry for `returns` (`ServiceName`, `ServiceVersion`, `BaseUrl` origin), reads its `/registry` with an app-only credential, and invokes its safe published local path with the actual caller credential. Alternatively, explicit `AddRegistryHttpParticipation()` resolves from the hydrated unfiltered central Registry through one configured gateway using service/version routing headers. Neither mode requires a router on the returns service. The call sends this
+transport-neutral Process client (implemented by `AddProcessHttpClient()`). A direct client uses an explicitly configured `Kaleido:Client:Targets` entry for `returns` (`ServiceName`, `ServiceVersion`, `BaseUrl` origin), reads its `/registry` with an app-only credential, and invokes its safe published local path with the actual caller credential. Alternatively, explicit `AddRegistryHttpParticipation()` resolves from the hydrated unfiltered central Registry through one configured gateway using service/version routing headers. Neither mode requires a router on the returns service. The call sends this
 process's id and the calling processor, so the returns service starts its process under the
 **same id**, which an unknown id only does for such a call from another processor's step
 ([ADR 0009](../decisions/0009-unknown-process-id-only-on-handoff.md)).

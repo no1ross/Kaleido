@@ -14,7 +14,7 @@ public static class RegistryErrorCodes
 
     /// <summary>
     /// 403: the caller may not read the control registry. Only other Kaleido hosts read it - those
-    /// satisfying <c>Kaleido:Registry:ReaderPolicy</c>; users read a router's or orchestrator's own registry.
+    /// satisfying <c>Kaleido:Registry:Authority:ReaderPolicy</c>; users read a router's or orchestrator's own registry.
     /// </summary>
     public const string ReaderNotAllowed = "registry_reader_not_allowed";
 

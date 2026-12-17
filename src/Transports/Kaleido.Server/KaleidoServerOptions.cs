@@ -3,7 +3,7 @@ namespace Kaleido.Server;
 /// <summary>Transport-neutral capability authorization settings for a Kaleido service.</summary>
 public sealed record KaleidoServerOptions : IKaleidoOptions
 {
-    string IKaleidoOptions.ConfigurationPath => "Kaleido";
+    string IKaleidoOptions.ConfigurationPath => "Kaleido:Server";
 
     void IKaleidoOptions.Validate() => ValidateAuthorization(this);
 

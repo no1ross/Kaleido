@@ -155,7 +155,7 @@ public sealed class StandaloneQueryableClientFunctionalTests
             })
             .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:BaseUrl"] = "https://localhost/",
+                ["Kaleido:Client:BaseUrl"] = "https://localhost/",
             }))
             .ConfigureServices((context, services) =>
             {
@@ -219,7 +219,7 @@ public sealed class StandaloneQueryableClientFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         builder.Services.AddTestJwtBearer();
         var outbox = new Mock<IKaleidoOutboxStore>();

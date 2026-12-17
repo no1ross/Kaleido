@@ -7,6 +7,8 @@
 		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 		<ProjectReference Include="..\..\..\..\src\Composed\Hosts\Kaleido.Hosting.AspNet\Kaleido.Hosting.AspNet.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Composed\Libraries\Kaleido.Clients\Kaleido.Clients.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Capabilities\Registry\Kaleido.Registry.Router\Kaleido.Registry.Router.csproj" />
+		<ProjectReference Include="..\..\..\..\src\Mcp\Mcp\Kaleido.Mcp.csproj" />
 		<ProjectReference Include="..\..\..\..\src\Providers\Kaleido.Provider.InMemory\Kaleido.Provider.InMemory.csproj" />
 	</ItemGroup>
 	<ItemGroup>

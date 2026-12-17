@@ -31,7 +31,7 @@ app.UseAuthorization();
 app.MapKaleidoMcp("/mcp").RequireAuthorization();
 ```
 
-Configure `Kaleido:BaseUrl` with the gateway's address and `Kaleido:OnBehalfOfCalls` with
+Configure `Kaleido:Client:BaseUrl` with the gateway's address and `Kaleido:Client:OnBehalfOfCalls` with
 `Exchange`. The gateway sends `/registry` to the registry host and uses separate target service/version
 routing headers to forward the published service-local `/processes/...` and `/queryable/...`
 paths to the chosen host. MCP does not aggregate configured downstream clients or require
@@ -42,7 +42,8 @@ exchange handler is shown in
 [Which token a service sends](../../../docs/guide/callers-and-correlation.md#which-token-a-service-sends).
 
 Options (`KaleidoMcpOptions`, passed to `AddMcp(new() { ... })`; the `Kaleido:Mcp` configuration
-section overrides them setting by setting, ADR 0030): `Instructions` or `InstructionsFile`
+section overrides them setting by setting, ADR 0030; see the [configuration reference](../../../docs/CONFIGURATION.md)
+for bindable keys): `Instructions` or `InstructionsFile`
 (replace the default instructions; set one, not both),
 `AdditionalInstructions` (appended: the business's guidance for its agents), `MaxElicitationRounds`
 (zero or more, default 5; 0 returns every information request to the agent), `ToolListing` (`All`,
@@ -50,16 +51,15 @@ the default, or `FrontDoor`; see [Front door](#front-door)), `ListedTools` (Fron
 tool names to list) and `RequireConfirmation` (default `false`; see [Confirmation](#confirmation)).
 Nothing is trimmed or replaced: blank instructions, a blank or repeated listed tool, a negative
 round count or both instruction settings at once fail startup with `mcp_invalid_options`.
-`Kaleido:Mcp:ServerName` and `Kaleido:Mcp:ServerVersion` now fail with that code rather than
-silently overriding or ignoring the host identity: use `Kaleido:ServiceName` and
-`Kaleido:ServiceVersion` from `AddKaleido()` ([ADR 0051](../../../docs/decisions/0051-mcp-uses-service-identity.md)).
+MCP identifies the host with `Kaleido:ServiceName` and `Kaleido:ServiceVersion` from
+`AddKaleido()` ([ADR 0051](../../../docs/decisions/0051-mcp-uses-service-identity.md)).
 
-Call `AddHttp()`, `AddKaleidoClientHandler<THandler>()` and BaseUrl-selected `AddClients()` with a gateway `Kaleido:BaseUrl`
-and `Kaleido:OnBehalfOfCalls = Exchange` **before** `AddMcp()`; otherwise startup fails with
+Call `AddHttp()`, `AddKaleidoClientHandler<THandler>()` and BaseUrl-selected `AddClients()` with a gateway `Kaleido:Client:BaseUrl`
+and `Kaleido:Client:OnBehalfOfCalls = Exchange` **before** `AddMcp()`; otherwise startup fails with
 `mcp_missing_http`, `registry_not_configured`, `mcp_missing_clients` or
 `mcp_on_behalf_of_calls_not_exchanged`. A reader-only MCP host does not register local
 Process/Queryable runtimes, stores or an empty service. It uses the one gateway at
-`Kaleido:BaseUrl`, not per-service `Kaleido:Clients` addresses. An `InstructionsFile`
+`Kaleido:Client:BaseUrl` for central discovery. An `InstructionsFile`
 that does not exist fails with `mcp_missing_instructions_file`. The endpoint is stateless Streamable HTTP,
 so it needs no session affinity behind a load balancer.
 
@@ -79,7 +79,7 @@ preserve the version that asked a question. `get_process_state` accepts an optio
 `serviceVersion` for older processes; `answer_information_request` accepts it or recovers it from
 the protected `answersToken`. A process id by itself does not identify the version after a rollout.
 
-**Current process choices versus Registry descriptions (#625 migration contract).** The same hydrated full Registry that ordinary Process/Queryable clients use is the adapter's internal catalog for stable tool identity, descriptions, schemas and published bindings. It does **not** compute what one process may do next. An execute result already names its `requiredStep` or `availableSteps` for that process, with the target service/version and target's answer on the immediate hand-off; an MCP continuation matches only those names with `(service, pinned version, step name)` in the held Registry. It does not request another target state or a separate Registry "next steps" list just to expand that answer. A later read of the origin's hand-off state needs the pinned target's state for **fresh** choices. General `tools/list` without a process remains caller-visible discovery: filter what the agent may see instead of exposing the host's full internal snapshot. That filtering is not a competing process-choice list ([Process architecture](../../../docs/architecture/capabilities/process.md#registry-catalog-versus-this-processs-current-choices)). MCP never constructs downstream URLs or selects a continuation by parsing an `executeUrl`; the current clients resolve published bindings.
+**Current process choices versus Registry descriptions.** The same hydrated full Registry that ordinary Process/Queryable clients use is the adapter's internal catalog for stable tool identity, descriptions, schemas and published bindings. It does **not** compute what one process may do next. An execute result already names its `requiredStep` or `availableSteps` for that process, with the target service/version and target's answer on the immediate hand-off; an MCP continuation matches only those names with `(service, pinned version, step name)` in the held Registry. It does not request another target state or a separate Registry "next steps" list just to expand that answer. A later read of the origin's hand-off state needs the pinned target's state for **fresh** choices. General `tools/list` without a process remains caller-visible discovery: filter what the agent may see instead of exposing the host's full internal snapshot. That filtering is not a competing process-choice list ([Process architecture](../../../docs/architecture/capabilities/process.md#registry-catalog-versus-this-processs-current-choices)). MCP never constructs downstream URLs or selects a continuation by parsing an `executeUrl`; the current clients resolve published bindings.
 
 **Queries and the process id.** A query tool's `processId` argument is the adapter's, not the
 source's: the query is sent inside `IKaleidoProcessForwarding.ForwardProcess(processId)`, so it
@@ -452,7 +452,7 @@ its package and gateway configuration move to this layout with its next framewor
 - Tools are built from the registry **filtered for the caller**: a caller sees only what it may use.
 - **Tool changes follow deployments within the registry check interval:** the host hydrates one full copy of the central registry with separate ETags for availability and capabilities. A deployment and each capability's status reach the tools within one availability check (the registry's interval), without probing every downstream service.
 - Every tool call is made **for the agent's user**: it carries the token the host's handler exchanged
-  for that user (`Kaleido:OnBehalfOfCalls = Exchange`, required), and Kaleido guarantees it is never the
+  for that user (`Kaleido:Client:OnBehalfOfCalls = Exchange`, required), and Kaleido guarantees it is never the
   agent's token and never the host's own service credential; an anonymous MCP request lists no
   tools and cannot trigger a Registry read with service credentials
   ([`Kaleido.Transport.Client`](../../Transports/Kaleido.Transport.Client/README.md#what-a-call-carries-the-callers-token-or-the-services-own-574), #574).
@@ -499,7 +499,7 @@ app.MapKaleidoMcp("/mcp").RequireAuthorization();
 
 - **The token is exchanged, never passed through.** The MCP authorization specification forbids passing
   the access token issued for the MCP server through to downstream APIs ("token passthrough"), so
-  `AddMcp()` requires `Kaleido:OnBehalfOfCalls = Exchange`: the host's handler
+  `AddMcp()` requires `Kaleido:Client:OnBehalfOfCalls = Exchange`: the host's handler
   (`AddKaleidoClientHandler<THandler>()`) exchanges the user's token once for one the services accept
   (RFC 8693 token exchange, or On-Behalf-Of), and Kaleido refuses a call that would carry the agent's
   token (`httpclient_caller_token_not_exchanged`) (#574). Configure the clients with `https` base URLs;

@@ -28,7 +28,7 @@ public sealed class ProcessHttpClientServiceCollectionExtensionsTests : Kaleido.
         builder.Setup(x => x.Services).Returns(services);
         builder.Setup(x => x.Configuration).Returns(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://gateway.test/",
+            ["Kaleido:Client:BaseUrl"] = "https://gateway.test/",
         }).Build());
 
         builder.Object.AddProcessHttpClient().AddProcessHttpClient();

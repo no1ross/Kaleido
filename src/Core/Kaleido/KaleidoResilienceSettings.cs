@@ -3,7 +3,7 @@ namespace Kaleido;
 /// <summary>
 /// The resilience settings Kaleido uses wherever it calls something that can fail transiently: a
 /// timeout per attempt, retries with exponential backoff, and a circuit breaker. One vocabulary for
-/// gateway and registry HTTP clients (<c>Kaleido:Resilience</c>) and the
+/// gateway and registry HTTP clients (<c>Kaleido:Client:Resilience</c>) and the
 /// event relay (<c>Kaleido:Events:Resilience</c>); each section has its own defaults and is bound
 /// independently.
 /// </summary>
@@ -36,7 +36,7 @@ public record KaleidoResilienceSettings
     /// <summary>How long an open circuit stops attempts before it tries again. Default 15 seconds.</summary>
     public TimeSpan CircuitBreakerBreakDuration { get; init; } = TimeSpan.FromSeconds(15);
 
-    // The rules every resilience section shares (Kaleido:Events:Resilience, Kaleido:Resilience,
+    // The rules every resilience section shares (Kaleido:Events:Resilience, Kaleido:Client:Resilience,
     // Kaleido:Clients:{name}:Resilience), reported with the section's path and the area's code.
     internal static void Validate(KaleidoResilienceSettings? settings, string section, string errorCode)
     {

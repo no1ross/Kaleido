@@ -11,24 +11,11 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
 {
     /// <summary>Configures the gateway, resilience and caller-credential policy for installed Kaleido HTTP clients.</summary>
     /// <param name="builder">The Kaleido builder.</param>
-    /// <param name="options">Code settings overridden by the <c>Kaleido</c> section.</param>
+    /// <param name="options">Code settings overridden by the <c>Kaleido:Client</c> section.</param>
     /// <returns>The same builder.</returns>
     public static IKaleidoBuilder AddKaleidoHttpClientPipeline(this IKaleidoBuilder builder, KaleidoClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (builder.Configuration.GetSection("Kaleido:Clients").GetChildren().Any())
-        {
-            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
-                "Kaleido:Clients is obsolete; use Kaleido:Targets for direct versions or Kaleido:BaseUrl for central participation.");
-        }
-
-        if (builder.Configuration.GetSection("Kaleido:Targets").GetChildren()
-            .Any(target => target.GetSection("Transport").Value is not null))
-        {
-            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
-                "Kaleido:Targets no longer accepts a Transport setting; direct targets use HTTP.");
-        }
-
         var services = builder.Services;
         if (services.Any(x => x.ServiceType == typeof(KaleidoClientOptions)))
         {
@@ -39,13 +26,13 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(configured.BaseUrl) && configured.Targets.Count == 0)
         {
             throw new KaleidoConfigurationException(HttpClientErrorCodes.MissingBaseUrl,
-                "Configure Kaleido:BaseUrl for central participation or Kaleido:Targets for direct service calls.");
+                "Configure Kaleido:Client:BaseUrl for central participation or Kaleido:Client:Targets for direct service calls.");
         }
 
         if (configured.BaseUrl is { } baseUrl && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var gateway)
             || gateway.Scheme is not ("http" or "https") || gateway.UserInfo.Length > 0))
         {
-            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions, "Kaleido:BaseUrl must be an absolute http or https gateway URL without embedded credentials.");
+            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions, "Kaleido:Client:BaseUrl must be an absolute http or https gateway URL without embedded credentials.");
         }
 
         services.AddSingleton(configured);
