@@ -74,7 +74,7 @@ Other `KaleidoServiceOptions` (code values overlaid by the `Kaleido` configurati
 - `DisplayName` / `Description` — the service's human-readable name and description, published in the registry
 - `TypeFilter` — limits which step and query source/view types are registered when an assembly is shared
 
-The [commented configuration inventory](../../../docs/guide/examples/kaleido-settings.jsonc) shows every Core JSON setting. `ServiceName` and `ServiceVersion` are required from code or configuration; `Assemblies` (required) and `TypeFilter` (optional) are code-only. Kaleido generates `InstanceId` internally for each running instance; neither consumers nor configuration set it. Process owns its entry flag, Server owns authorization mode/default ([authorization architecture](../../../docs/architecture/authorization.md)), and [Eventing](../../Events/Kaleido.Eventing/README.md) owns its `Kaleido:Events` section.
+The [configuration reference](../../../docs/CONFIGURATION.md) lists every owner's bindable setting and the [annotated JSONC example](../../../docs/guide/examples/kaleido-settings.jsonc) shows them together. `ServiceName` and `ServiceVersion` are required from code or configuration; `Assemblies` (required) and `TypeFilter` (optional) are code-only. Kaleido generates `InstanceId` internally for each running instance; neither consumers nor configuration set it. Process owns its entry flag, Server owns authorization mode/default ([authorization architecture](../../../docs/architecture/authorization.md)), and [Eventing](../../Events/Kaleido.Eventing/README.md) owns its `Kaleido:Events` section.
 
 `AddKaleido()`:
 - validates the `IServiceCollection`

@@ -401,7 +401,7 @@ public sealed class StandaloneProcessClientFunctionalTests
             })
             .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:BaseUrl"] = "https://localhost/",
+                ["Kaleido:Client:BaseUrl"] = "https://localhost/",
             }))
             .ConfigureServices((context, services) =>
             {
@@ -437,7 +437,7 @@ public sealed class StandaloneProcessClientFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddSingleton(new Publisher.StoredProcesses());
@@ -516,7 +516,7 @@ public sealed class StandaloneProcessClientFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         builder.Services.AddTestJwtBearer(audience);
         builder.Services.AddSingleton(new Publisher.StoredProcesses());

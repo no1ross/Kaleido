@@ -1,0 +1,14 @@
+{
+  "Kaleido": {
+    "ServiceName": "registry",
+    "ServiceVersion": "1",
+    "Server": { "AuthorizationMode": "Authenticated" },
+    "Registry": {
+      "Authority": {
+        "RegistrantPolicy": "RegistryRegistrantApp",
+        "ReaderPolicy": "RegistryReaderApp",
+        "Cache": { "KeyPrefix": "kaleido:registry:example" }
+      }
+    }
+  }
+}

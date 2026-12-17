@@ -120,7 +120,7 @@ Core service-setup and authorization-settings codes. Area startup codes live wit
 | `MissingAssembly` | `missing_assembly` | `AddKaleido()` received a null or empty explicit `Assemblies` list; fails before DI registration |
 | `ConflictingAuthorization` | `conflicting_authorization` | `[KaleidoAuthorization]` declares `AllowAnonymous` together with `Roles`/`Policy` |
 | `AuthenticationNotConfigured` | `authentication_not_configured` | `AuthorizationMode` enforces authorization (`Authenticated` is the default) but no authentication scheme is registered: add host authentication, or set `AuthorizationMode = None` explicitly |
-| `RegistryNotConfigured` | `registry_not_configured` | `AddMcp()` requires the opted-in Registry client and its hydrated source; configure `Kaleido:BaseUrl` with `AddClients()` or call `AddRegistryHttpParticipation()` before `AddMcp()`. Local Process/Queryable endpoint mapping needs no central Registry participant |
+| `RegistryNotConfigured` | `registry_not_configured` | `AddMcp()` requires the opted-in Registry client and its hydrated source; configure `Kaleido:Client:BaseUrl` with `AddClients()` or call `AddRegistryHttpParticipation()` before `AddMcp()`. Local Process/Queryable endpoint mapping needs no central Registry participant |
 | `InvalidAuthorizationMode` | `invalid_authorization_mode` | `AuthorizationMode` is not a defined value |
 | `InvalidEventOptions` | `invalid_event_options` | a `Kaleido:Events` setting is out of range (e.g. a non-positive `BatchSize` or `Resilience:AttemptTimeout`) |
 | `InvalidOptions` | `invalid_options` | A configured value in the `Kaleido` section cannot be read as its setting's type (e.g. text where a number or a duration is expected, or an unknown enum name), or a central Registry host uses `AuthorizationMode.None` outside Development, or a combined router configures an invalid service/version/VIP or refresh interval; startup, ADR 0030/0065 |
@@ -167,9 +167,9 @@ Every HTTP client code is prefixed `httpclient_`; startup validates the one gate
 | `RequestFailed` | `httpclient_request_failed` | Remote request failed with a non-success HTTP status (including a step, source or view the service does not have, 404, or the caller may not use, 403); the service's own errors are in `Errors` when its body carried any, whatever the status |
 | `ValidationFailed` | `httpclient_validation_failed` | Remote request failed with structured validation errors (400 with a Kaleido error body) |
 | `Conflict` | `httpclient_conflict` | The remote process was changed by another request (409, `pro_process_conflict` in `Errors`); nothing was saved - read the state again instead of repeating the call |
-| `MissingBaseUrl` | `httpclient_missing_base_url` | The gateway URL `Kaleido:BaseUrl` is missing for central participation, even if direct Targets are configured (startup, `KaleidoConfigurationException`) |
-| `InvalidClientOptions` | `httpclient_invalid_options` | The gateway URL or shared resilience settings are invalid, or obsolete `Kaleido:Clients` entries remain (startup, `KaleidoConfigurationException`) |
-| `CallerTokenNotExchanged` | `httpclient_caller_token_not_exchanged` | `Kaleido:OnBehalfOfCalls = Exchange`, and a call made for a caller carries no token or the caller's inbound token unchanged: the host's handler (`AddKaleidoClientHandler<THandler>()`) must set the exchanged token (`KaleidoConfigurationException`, at the call, before it is sent; #574) |
+| `MissingBaseUrl` | `httpclient_missing_base_url` | The gateway URL `Kaleido:Client:BaseUrl` is missing for central participation, even if direct Targets are configured (startup, `KaleidoConfigurationException`) |
+| `InvalidClientOptions` | `httpclient_invalid_options` | The `Kaleido:Client` gateway URL, direct targets or shared resilience settings are invalid (startup, `KaleidoConfigurationException`) |
+| `CallerTokenNotExchanged` | `httpclient_caller_token_not_exchanged` | `Kaleido:Client:OnBehalfOfCalls = Exchange`, and a call made for a caller carries no token or the caller's inbound token unchanged: the host's handler (`AddKaleidoClientHandler<THandler>()`) must set the exchanged token (`KaleidoConfigurationException`, at the call, before it is sent; #574) |
 | `UnknownClient` | `httpclient_unknown_client` | A keyed Process or Queryable client was requested without a service name (`KaleidoConfigurationException`, before the call) |
 
 ---
@@ -237,8 +237,8 @@ Answered by the separate central or service-local listener in `Kaleido.Registry.
 
 | Constant | Code | Meaning |
 | --- | --- | --- |
-| `RegistrantNotAllowed` | `registry_registrant_not_allowed` | 403: the caller is not a service application (`Kaleido:Registry:RegistrantPolicy`), or may not register, renew or remove an instance of that service (no app role naming it, `Kaleido:Registry:RegistrantRolePrefix`, and not in `Kaleido:Registry:Registrants`) |
-| `ReaderNotAllowed` | `registry_reader_not_allowed` | 403: only Kaleido hosts (`Kaleido:Registry:ReaderPolicy`) read the documents for keeping a copy fresh (`/registry/capabilities`, `/registry/availability`) and the status (`/registry/status`); anyone else reads `GET /registry`, filtered for them |
+| `RegistrantNotAllowed` | `registry_registrant_not_allowed` | 403: the caller is not a service application (`Kaleido:Registry:Authority:RegistrantPolicy`), or may not register, renew or remove an instance of that service (no app role naming it, `Kaleido:Registry:Authority:RegistrantRolePrefix`, and not in `Kaleido:Registry:Authority:Registrants`) |
+| `ReaderNotAllowed` | `registry_reader_not_allowed` | 403: only Kaleido hosts (`Kaleido:Registry:Authority:ReaderPolicy`) read the documents for keeping a copy fresh (`/registry/capabilities`, `/registry/availability`) and the status (`/registry/status`); anyone else reads `GET /registry`, filtered for them |
 | `InstanceUnknown` | `registry_instance_unknown` | 404: the registry does not know the instance (it restarted, failed over or removed it); the instance registers again |
 | `InvalidRegistration` | `registry_invalid_registration` | 400: invalid service identity/version or instance id, a capability of another service, or an unsupported transport or unsafe published logical route |
 | `UnsupportedContractVersion` | `registry_unsupported_contract_version` | 406: a local or central Registry GET pins a contract version this listener does not support; no catalog or authority data is returned |
@@ -250,10 +250,10 @@ Startup codes surface through `KaleidoConfigurationException`. At request time a
 | Constant | Code | Meaning |
 | --- | --- | --- |
 | `MissingHttp` | `mcp_missing_http` | `AddMcp()` needs `AddHttp()` on the same builder (startup) |
-| `MissingClients` | `mcp_missing_clients` | `AddMcp()` needs the Process and Queryable HTTP clients with a shared gateway `Kaleido:BaseUrl` (startup) |
-| `OnBehalfOfCallsNotExchanged` | `mcp_on_behalf_of_calls_not_exchanged` | `AddMcp()` requires `Kaleido:OnBehalfOfCalls = Exchange`: the agent's user's token is issued for the MCP server and must not be passed through; the host exchanges it with its own handler (startup, #574) |
+| `MissingClients` | `mcp_missing_clients` | `AddMcp()` needs the Process and Queryable HTTP clients with a shared gateway `Kaleido:Client:BaseUrl` (startup) |
+| `OnBehalfOfCallsNotExchanged` | `mcp_on_behalf_of_calls_not_exchanged` | `AddMcp()` requires `Kaleido:Client:OnBehalfOfCalls = Exchange`: the agent's user's token is issued for the MCP server and must not be passed through; the host exchanges it with its own handler (startup, #574) |
 | `MissingInstructionsFile` | `mcp_missing_instructions_file` | `Kaleido:Mcp:InstructionsFile` points at a file that does not exist (startup) |
-| `InvalidOptions` | `mcp_invalid_options` | A `Kaleido:Mcp` setting is blank, repeated, conflicting, out of range, unreadable or an obsolete `ServerName`/`ServerVersion` key (startup; use `Kaleido:ServiceName`/`Kaleido:ServiceVersion` for identity) |
+| `InvalidOptions` | `mcp_invalid_options` | A `Kaleido:Mcp` setting is blank, repeated, conflicting, out of range or unreadable (startup); MCP uses `Kaleido:ServiceName`/`Kaleido:ServiceVersion` for identity |
 | `UnknownTool` | `mcp_unknown_tool` | The tool is not (or no longer) offered to this caller |
 | `InvalidArguments` | `mcp_invalid_arguments` | The tool arguments are missing a required value or have the wrong shape |
 | `ServiceError` | `mcp_service_error` | The Kaleido service refused or failed the call (its status and errors are included) |
@@ -269,4 +269,4 @@ Startup codes surface through `KaleidoConfigurationException`. At request time a
 
 The `Kaleido` package bundles compile-time checks (`KAL2xxx`) that catch most startup registration failures above in consumer code before it runs. They are build diagnostics, not runtime codes; see [consumer rules in `ANALYZERS.md`](./ANALYZERS.md#consumer-rules--kal2xxx) for the rules, severities and the runtime code each one mirrors.
 
-`MapKaleido()` maps nothing until `MapProcess()`, `MapQueryable()` or `MapCentralRegistry()` is explicitly called. Mapping local routes does not itself publish to the central Registry; a composed capability publisher with `Kaleido:BaseUrl` participates during `AddHosting()`, while individual registrations can use `AddRegistryHttpParticipation()`. The authority maps only its fixed Registry endpoint; no service-local Registry endpoint is restored. `AddKaleidoHttpClientPipeline()` rejects obsolete `Kaleido:Clients` entries at startup (`httpclient_invalid_options`); the linked analyzer rules do not replace these runtime checks.
+`MapKaleido()` maps nothing until `MapProcess()`, `MapQueryable()` or `MapCentralRegistry()` is explicitly called. Mapping local routes does not itself publish to the central Registry; a composed capability publisher with `Kaleido:Client:BaseUrl` participates during `AddHosting()`, while individual registrations can use `AddRegistryHttpParticipation()`. The authority maps only its fixed Registry endpoint; no service-local Registry endpoint is restored. Host registrations validate their own settings at startup; the linked analyzer rules do not replace runtime validation.

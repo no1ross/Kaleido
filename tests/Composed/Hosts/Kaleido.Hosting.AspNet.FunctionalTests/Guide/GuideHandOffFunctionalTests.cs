@@ -326,7 +326,7 @@ public sealed class GuideHandOffFunctionalTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddSingleton<ReturnControl>();
         builder.Services.AddKaleido(builder.Configuration, new()
@@ -364,7 +364,7 @@ public sealed class GuideHandOffFunctionalTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         OrdersService.AddOrdersWithCentralRegistry(builder.Services, builder.Configuration);
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
@@ -387,7 +387,7 @@ public sealed class GuideHandOffFunctionalTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = "https://localhost/" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddSingleton<OrderBook>();
         builder.Services.AddSingleton<ITokenExchange>(exchange);

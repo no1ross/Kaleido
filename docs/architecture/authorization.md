@@ -27,12 +27,12 @@ services.AddKaleido(configuration, new()
 
 `Kaleido.Registry.AuthorizationMetadata` and `[KaleidoAuthorization]` are foundation declarations under `src/Core/Kaleido/Registry/`; the final transport-neutral `Kaleido.Server` project binds mode and service defaults through `AddServer()`. The host's transport still enforces the effective rule.
 
-The service-wide mode and default can also be bound from `Kaleido:AuthorizationMode`, `Kaleido:DefaultAuthorization:Policy` and `Kaleido:DefaultAuthorization:Roles:0`. Process's separate optional default binds from `Kaleido:Process:DefaultAuthorization:*`; when absent, standalone Process uses an unspecified rule. Hosting's service-default inheritance remains a later owner.
+The service-wide mode and default can also be bound from `Kaleido:Server:AuthorizationMode`, `Kaleido:Server:DefaultAuthorization:Policy` and `Kaleido:Server:DefaultAuthorization:Roles:0`. Process's separate optional default binds from `Kaleido:Process:DefaultAuthorization:*`; when absent, standalone Process uses an unspecified rule. Hosting's service-default inheritance remains a later owner.
 
 **The default is `Authenticated`** ([ADR 0021](../decisions/0021-authenticated-by-default.md)): a host that never sets the
 mode enforces an authenticated caller on every capability, and without an authentication scheme
 it does not start (`authentication_not_configured`). Leaving capabilities open is a choice the host
-states: `AuthorizationMode = None` (or `Kaleido:AuthorizationMode=None`).
+states: `AuthorizationMode = None` (or `Kaleido:Server:AuthorizationMode=None`).
 
 | | `None` | `Authenticated` (default) | `ZeroTrust` |
 |---|---|---|---|

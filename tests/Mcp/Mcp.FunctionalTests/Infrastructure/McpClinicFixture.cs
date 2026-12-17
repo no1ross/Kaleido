@@ -159,10 +159,10 @@ public class McpClinicFixture : IAsyncLifetime
 
                         var settings = new Dictionary<string, string?>
                         {
-                            ["Kaleido:BaseUrl"] = "https://localhost/",
+                            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
                             ["Kaleido:Mcp:AdditionalInstructions"] = "A visit starts with a patient search.",
-                            ["Kaleido:OnBehalfOfCalls"] = "Exchange",
-                            ["Kaleido:Resilience:TotalTimeout"] = ClientTimeout.ToString("c", System.Globalization.CultureInfo.InvariantCulture),
+                            ["Kaleido:Client:OnBehalfOfCalls"] = "Exchange",
+                            ["Kaleido:Client:Resilience:TotalTimeout"] = ClientTimeout.ToString("c", System.Globalization.CultureInfo.InvariantCulture),
                         };
 
                         if (withConfirmation)
@@ -291,7 +291,7 @@ public class McpClinicFixture : IAsyncLifetime
                     services.AddRouting();
                     services.AddKaleido(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Kaleido:BaseUrl"] = "https://localhost/",
+                        ["Kaleido:Client:BaseUrl"] = "https://localhost/",
                     }).Build(), new()
                     {
                         ServiceName = WardService,

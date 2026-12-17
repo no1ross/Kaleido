@@ -20,7 +20,7 @@ public sealed class RegistryHttpClientFunctionalTests
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
         }).Build();
         services.AddKaleido(configuration, new()
         {
@@ -88,7 +88,7 @@ public sealed class RegistryHttpClientFunctionalTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
         });
         builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -116,7 +116,7 @@ public sealed class RegistryHttpClientFunctionalTests
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         }).Build();
         services.AddKaleido(configuration, new()
         {

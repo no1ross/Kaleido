@@ -15,7 +15,7 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
     /// service's current version, and serves the merged registry (<c>MapKaleidoControlRegistry()</c>).
     /// </summary>
     /// <remarks>
-    /// Settings come from <c>Kaleido:Registry</c> (<see cref="KaleidoRegistryOptions"/>);
+    /// Settings come from <c>Kaleido:Registry:Authority</c> (<see cref="KaleidoRegistryOptions"/>);
     /// <see cref="KaleidoRegistryOptions.RegistrantPolicy"/> and <see cref="KaleidoRegistryOptions.ReaderPolicy"/>
     /// are required unless <c>AuthorizationMode</c> is <c>None</c>. Call <c>AddHttp()</c>
     /// too, and choose a store: <c>AddSqliteRegistryStore</c>, <see cref="AddRegistryStore{TStore}"/>, or
@@ -27,7 +27,7 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
     /// <param name="builder">The Kaleido builder.</param>
     /// <param name="options">Code-supplied Registry settings; the Registry configuration section overrides them.</param>
     /// <returns>The same builder.</returns>
-    /// <exception cref="KaleidoConfigurationException">An invalid <c>Kaleido:Registry</c> setting, or no reader policy under enforcement.</exception>
+    /// <exception cref="KaleidoConfigurationException">An invalid <c>Kaleido:Registry:Authority</c> setting, or no reader policy under enforcement.</exception>
     public static IKaleidoBuilder AddControlRegistry(this IKaleidoBuilder builder, KaleidoRegistryOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -49,14 +49,14 @@ public static class KaleidoControlRegistryServiceCollectionExtensions
             {
                 throw new KaleidoConfigurationException(
                     ConfigurationErrorCodes.InvalidOptions,
-                    "Kaleido:Registry:RegistrantPolicy is required: only the service applications it admits register, renew and remove instances. Name the authorization policy their app-only tokens satisfy (never a user's).");
+                    "Kaleido:Registry:Authority:RegistrantPolicy is required: only the service applications it admits register, renew and remove instances. Name the authorization policy their app-only tokens satisfy (never a user's).");
             }
 
             if (string.IsNullOrWhiteSpace(registryOptions.ReaderPolicy))
             {
                 throw new KaleidoConfigurationException(
                     ConfigurationErrorCodes.InvalidOptions,
-                    "Kaleido:Registry:ReaderPolicy is required: only the Kaleido hosts it admits read the control registry. Name the authorization policy their service tokens satisfy.");
+                    "Kaleido:Registry:Authority:ReaderPolicy is required: only the Kaleido hosts it admits read the control registry. Name the authorization policy their service tokens satisfy.");
             }
         }
 

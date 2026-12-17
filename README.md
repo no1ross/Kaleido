@@ -32,7 +32,7 @@ You implement the business behavior. Kaleido describes the capabilities, validat
 
 Each service exposes its own capabilities and local `GET /registry` over HTTP; any number of known Process/Queryable services can run without a central registry, gateway, router or account. A purpose-built application or orchestration/API backend can connect to explicit `(ServiceName, ServiceVersion, BaseUrl origin)` targets. It reads each target's local Registry using service credentials, then invokes its published relative Process/Queryable paths as the actual caller, pinning Process versions and hand-offs. This framework does not ship a generic browser UI; an optional `Kaleido.Registry.Router` package provides a combined central Registry/YARP host without changing the direct-target mode.
 
-For agent integrations, the current preview **Model Context Protocol (MCP)** adapter is an optional, separate central-discovery recipe: it can present tools, schemas, instructions, lookup details and continuation guidance. Central participation is not a prerequisite for HTTP services or direct-target backends.
+For agent integrations, the current preview **Model Context Protocol (MCP)** adapter is an optional, separate central-discovery recipe: it can present tools, schemas, instructions, lookup details and continuation guidance. Central participation is not a prerequisite for HTTP services or direct-target backends. Configure owner-scoped keys via the [complete configuration reference](docs/CONFIGURATION.md) and [strict JSON host profiles](docs/guide/README.md#configuration-and-host-profiles): `Kaleido:Client:BaseUrl` selects optional central participation, while direct targets live under `Kaleido:Client:Targets`.
 
 | Building block | Purpose | Example |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ Reference the relevant projects, or matching preview packages from your availabl
 > [!NOTE]
 > This local-evaluation registration follows the [compiled getting-started service](docs/guide/getting-started.md). The explicit in-memory provider does not survive a restart; use a durable provider and host authentication/authorization for a real deployment. `AddProcess()` and `AddQueryable()` alone do not make central network calls.
 
-Run this service directly for local evaluation: no gateway, central Registry host or `Kaleido:BaseUrl` is needed. Its own `GET /registry`, `/processes/...` and `/queryable/...` routes are local to its origin. See the [compiled getting-started guide](docs/guide/getting-started.md#4-publish-it-over-http) for requests against this host.
+Run this service directly for local evaluation: no gateway, central Registry host or `Kaleido:Client:BaseUrl` is needed. Its own `GET /registry`, `/processes/...` and `/queryable/...` routes are local to its origin. See the [compiled getting-started guide](docs/guide/getting-started.md#4-publish-it-over-http) for requests against this host.
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
@@ -191,7 +191,7 @@ app.MapKaleido();
 app.Run();
 ```
 
-`AddKaleido()` installs only the shared baseline. `AddHosting()` discovers Process/Queryable capabilities and registers Eventing, HTTP adapters and this service's caller-filtered local `GET /registry` in one call; `MapKaleido()` maps those routes after the host is built. The local Registry stays available whether or not the service later opts into central participation. `AddClients()` defaults to direct known targets without central Registry participation; a purpose-built backend configures each target's `(ServiceName, ServiceVersion, BaseUrl origin)`, reads its local Registry with service credentials and invokes its published relative paths as the actual caller. `AddRegistryHttpParticipation()` is a **real, optional central client** still in the OSS packages: it uses the configured gateway `Kaleido:BaseUrl` and credentials to register/read centrally only when explicitly added. Neither local hosting nor outbound clients implicitly start a central authority. `ServiceVersion` is required for service identity and Process pinning.
+`AddKaleido()` installs only the shared baseline. `AddHosting()` discovers Process/Queryable capabilities and registers Eventing, HTTP adapters and this service's caller-filtered local `GET /registry` in one call; `MapKaleido()` maps those routes after the host is built. The local Registry stays available whether or not the service later opts into central participation. `AddClients()` defaults to direct known targets without central Registry participation; a purpose-built backend configures each target's `(ServiceName, ServiceVersion, BaseUrl origin)`, reads its local Registry with service credentials and invokes its published relative paths as the actual caller. Configured `Kaleido:Client:BaseUrl` selects central registration for callable `AddHosting()` publishers and hydration for `AddClients()` readers; individually composed hosts may call `AddRegistryHttpParticipation()` explicitly. Neither local hosting nor outbound clients implicitly start a central authority. `ServiceVersion` is required for service identity and Process pinning.
 
 A dedicated authority host calls `AddCentralRegistry(registryOptions)` and explicitly chooses its Registry store, then calls `MapKaleido()`; it does not install the Process or Queryable runtimes. Console and relay hosts use neutral `AddCapabilities()` without ASP.NET. Kaleido ships one HTTP client and hosting path; Registry V1 publishes only HTTP operation/method/path bindings, never a destination origin. See [ADR 0062](docs/decisions/0062-http-only-registry-and-aspnet-composition.md).
 
@@ -199,13 +199,15 @@ A dedicated authority host calls `AddCentralRegistry(registryOptions)` and expli
 
 ### Expose registered services through an MCP host
 
-This is an **optional central-discovery setup for the current preview MCP adapter**, not part of the direct-service quick start. Run a separate central Registry host and gateway. In a **separate MCP host**, point `Kaleido:BaseUrl` at that gateway, which maps `/registry` to the registry host and the published capability routes to their deployed services. The MCP host needs no per-service client list:
+This is an **optional central-discovery setup for the current preview MCP adapter**, not part of the direct-service quick start. Run a separate central Registry host and gateway. In a **separate MCP host**, point `Kaleido:Client:BaseUrl` at that gateway, which maps `/registry` to the registry host and the published capability routes to their deployed services. The MCP host needs no per-service client list:
 
 ```json
 {
   "Kaleido": {
-    "BaseUrl": "https://gateway.internal/",
-    "OnBehalfOfCalls": "Exchange"
+    "Client": {
+      "BaseUrl": "https://gateway.internal/",
+      "OnBehalfOfCalls": "Exchange"
+    }
   }
 }
 ```
@@ -277,7 +279,7 @@ Steps declare inputs and relationships; handlers implement behavior. The process
 
 Every HTTP service publishes its own caller-filtered local `GET /registry`, describing its Process/Queryable capabilities and callable relative paths. A backend that knows `(ServiceName, ServiceVersion, BaseUrl origin)` reads that target's local Registry with service credentials, validates the target and uses the published paths under the actual caller's identity; it need not discover other services or run a central authority. A local registry remains present even when central participation is enabled.
 
-Configured `Kaleido:BaseUrl` selects central participation for callable hosts and hydration for outbound clients; an explicit `AddRegistryHttpParticipation()` remains available. The optional MCP reader uses the central caller-visible view for tools. Deploy either an external router beside the authority or the optional combined `Kaleido.Registry.Router` host with approved service/version/VIP configuration. Discovery and routing never replace execution-time validation or destination authorization; Kaleido supplies no browser UI or managed Registry product.
+Configured `Kaleido:Client:BaseUrl` selects central participation for callable hosts and hydration for outbound clients; an explicit `AddRegistryHttpParticipation()` remains available. The optional MCP reader uses the central caller-visible view for tools. Deploy either an external router beside the authority or the optional combined `Kaleido.Registry.Router` host with approved service/version/VIP configuration. Discovery and routing never replace execution-time validation or destination authorization; Kaleido supplies no browser UI or managed Registry product.
 
 The Registry wire contracts are open so independent registries and routers can be built against them. Such infrastructure is operated, secured and supported by its own provider, not by a Kaleido-managed service; see [support](.github/SUPPORT.md) and the [Apache 2.0 license](LICENSE) for the existing OSS terms.
 

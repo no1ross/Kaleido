@@ -11,7 +11,7 @@ public sealed class KaleidoClientsServiceCollectionExtensionsTests : Kaleido.Uni
     private static IKaleidoBuilder Builder(Dictionary<string, string?>? settings = null) =>
         new ServiceCollection().AddKaleido(new ConfigurationBuilder().AddInMemoryCollection(settings ?? new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://gateway.internal",
+            ["Kaleido:Client:BaseUrl"] = "https://gateway.internal",
         }).Build(), new()
         {
             ServiceName = "reader",
@@ -48,9 +48,9 @@ public sealed class KaleidoClientsServiceCollectionExtensionsTests : Kaleido.Uni
     {
         var builder = Builder(new()
         {
-            ["Kaleido:Targets:0:ServiceName"] = "orders",
-            ["Kaleido:Targets:0:ServiceVersion"] = "1",
-            ["Kaleido:Targets:0:BaseUrl"] = "https://orders.internal/",
+            ["Kaleido:Client:Targets:0:ServiceName"] = "orders",
+            ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Client:Targets:0:BaseUrl"] = "https://orders.internal/",
         }).AddClients();
 
         using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
@@ -63,10 +63,10 @@ public sealed class KaleidoClientsServiceCollectionExtensionsTests : Kaleido.Uni
     {
         var builder = Builder(new()
         {
-            ["Kaleido:BaseUrl"] = "https://gateway.internal/",
-            ["Kaleido:Targets:0:ServiceName"] = "orders",
-            ["Kaleido:Targets:0:ServiceVersion"] = "1",
-            ["Kaleido:Targets:0:BaseUrl"] = "https://orders.internal/",
+            ["Kaleido:Client:BaseUrl"] = "https://gateway.internal/",
+            ["Kaleido:Client:Targets:0:ServiceName"] = "orders",
+            ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
+            ["Kaleido:Client:Targets:0:BaseUrl"] = "https://orders.internal/",
         });
 
         Assert.Throws<KaleidoConfigurationException>(() => builder.AddClients());

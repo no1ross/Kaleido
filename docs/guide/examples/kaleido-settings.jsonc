@@ -1,36 +1,107 @@
 {
-  // Foundation, Queryable and Process settings only. Add each other owner when its project is migrated.
+  // Annotated superset, not a deployable profile: choose only the sections installed by your host.
+  // See ../../CONFIGURATION.md for every leaf, default, validation rule and owner.
   "Kaleido": {
-    // Required: lowercase service identity, also used in published route names.
+    // Required foundation identity; Assemblies is required separately in code.
     "ServiceName": "orders",
-    // Required: opaque service version; every service and its store keys are versioned.
     "ServiceVersion": "1",
-    // Optional: human-readable registry metadata.
     "DisplayName": "Orders",
     "Description": "Processes and queries orders",
-    "Queryable": {
-      // Optional: sources without their own authorization declaration inherit this rule.
-      // An absent Queryable default inherits Hosting's service rule, or is unspecified when standalone.
-      "DefaultAuthorization": {
-        "Policy": "read-orders",
-        "Roles": ["reader"],
-        "AllowAnonymous": false
+    "Server": {
+      // Authenticated (default), ZeroTrust or None; None on a central authority is Development-only.
+      "AuthorizationMode": "Authenticated",
+      // Service rule inherited only when a capability has no own default.
+      "DefaultAuthorization": { "Policy": "orders-access", "Roles": ["orders-user"], "AllowAnonymous": false }
+    },
+    "Client": {
+      // Central participation ONLY: use this absolute HTTP(S) gateway URL OR direct Targets, never both.
+      // Remove BaseUrl when using direct targets (including the illustrative list below).
+      "BaseUrl": "https://registry.example.invalid",
+      // Direct-only alternative: each target has an exact version and HTTP(S) origin, no credentials/path.
+      "Targets": [{ "ServiceName": "customers", "ServiceVersion": "1", "BaseUrl": "https://customers.example.invalid" }],
+      // Forward (default) or Exchange; MCP requires Exchange and a host credential handler.
+      "OnBehalfOfCalls": "Forward",
+      "Resilience": {
+        // Outbound GET/HEAD resilience; ordinary POST is not retried here.
+        "Enabled": true, "TotalTimeout": "00:00:30", "AttemptTimeout": "00:00:10",
+        "MaxRetryAttempts": 3, "RetryDelay": "00:00:00.500",
+        "CircuitBreakerFailureRatio": 0.5, "CircuitBreakerMinimumThroughput": 10,
+        "CircuitBreakerSamplingDuration": "00:00:30", "CircuitBreakerBreakDuration": "00:00:15"
       }
     },
     "Process": {
-      // Optional: marks this processor as an entry processor in published metadata.
-      "IsEntryProcessor": true,
-      // Optional: steps without their own authorization declaration inherit this rule.
-      // An absent Process default is unspecified standalone; Hosting inheritance is later-owned.
-      "DefaultAuthorization": {
-        "Policy": "write-orders",
-        "Roles": ["processor"],
-        "AllowAnonymous": false
+      "IsEntryProcessor": false,
+      "IncludeFrameworkMessages": false,
+      // Remove this object to inherit the service rule under Hosting; do not combine anonymous with policy/roles.
+      "DefaultAuthorization": { "Policy": "write-orders", "Roles": ["processor"], "AllowAnonymous": false },
+      "Http": {
+        "IdempotencyRetention": "1.00:00:00", "IdempotencyLease": "00:05:00",
+        "IdempotencyUnknownOutcomeRetention": "7.00:00:00"
       }
+    },
+    "Queryable": {
+      // Remove this object to inherit the service rule under Hosting.
+      "DefaultAuthorization": { "Policy": "read-orders", "Roles": ["reader"], "AllowAnonymous": false }
+    },
+    "Events": {
+      "BatchSize": 20, "MaxConcurrentPublishes": 1,
+      "RelayHeartbeatInterval": "00:00:30", "RelaySeenWithin": "00:02:00",
+      "BacklogMaxAge": "00:05:00", "BacklogMaxCount": 10000,
+      "OutboxHealthFailureStatus": "Degraded",
+      // Shared value shape but independent defaults from Client:Resilience; no Enabled/TotalTimeout here.
+      "Resilience": {
+        "AttemptTimeout": "00:00:30", "MaxRetryAttempts": 9, "RetryDelay": "00:00:01",
+        "CircuitBreakerFailureRatio": 0.5, "CircuitBreakerMinimumThroughput": 5,
+        "CircuitBreakerSamplingDuration": "00:00:30", "CircuitBreakerBreakDuration": "00:00:30"
+      }
+    },
+    "Registry": {
+      // Unfiltered local /registry reads require a host-owned app-only policy.
+      "LocalReaderPolicy": "LocalRegistryReader",
+      "Authority": {
+        // Authority host only; both policies required with enforced authorization.
+        "RegistrantPolicy": "RegistryRegistrant", "RegistrantRolePrefix": "Kaleido.Registrant.",
+        // Fallback client IDs for IdPs without service app roles; not credentials.
+        "Registrants": { "orders": ["orders-app-id"] },
+        "ReaderPolicy": "RegistryReader",
+        "Expected": [{ "ServiceName": "orders", "Versions": ["1"] }],
+        "HeartbeatInterval": "00:00:10", "MissedHeartbeats": 3, "Retention": "1.00:00:00",
+        "Cache": {
+          "KeyPrefix": "kaleido:registry", "ViewTtl": "00:00:01",
+          // Optional local TTLs default to their respective distributed TTL; omit to inherit.
+          "ViewLocalTtl": "00:00:01", "CapabilitiesTtl": "365.00:00:00",
+          "CapabilitiesLocalTtl": "365.00:00:00"
+        }
+      },
+      "Router": {
+        // Combined authority/YARP host only: deployment-approved VIP origins, live-reloaded.
+        "Targets": [{ "ServiceName": "orders", "ServiceVersion": "1", "BaseUrl": "https://orders.example.invalid" }],
+        "RefreshInterval": "00:00:01"
+      }
+    },
+    "Mcp": {
+      // Choose Instructions OR InstructionsFile (a host-local path); AdditionalInstructions appends.
+      "Instructions": "Follow the service's published steps.",
+      // Remove InstructionsFile when using Instructions.
+      "InstructionsFile": "instructions.txt",
+      "AdditionalInstructions": "Ask before making changes.",
+      "MaxElicitationRounds": 5, "ToolListing": "All", "ListedTools": [],
+      "RequireConfirmation": false
+    },
+    "OpenTelemetry": {
+      // Standard OTEL_* settings override Kaleido settings.
+      "Logs": true, "Traces": true, "Metrics": true, "HostInstrumentation": true,
+      "Endpoint": "http://localhost:4318", "Protocol": "http/protobuf",
+      // Do not check in live credentials; supply Headers via a secret source if needed.
+      "Headers": "example-header=nonsecret-placeholder", "ServiceVersion": "1.0.0",
+      "ResourceAttributes": "deployment.environment=Development"
     }
   }
 }
 
-// Assemblies is required in the KaleidoServiceOptions passed in code to AddKaleido();
-// TypeFilter is an optional Func<Type, bool> supplied in code. Neither can be bound from JSON.
-// InstanceId is generated internally per running service instance; it is not a configuration setting.
+// Code-only: KaleidoServiceOptions.Assemblies (required), TypeFilter (optional),
+// KaleidoHttpServerOptions.TrustCorrelationIdentity (delegate), provider/store registration.
+// InstanceId is generated; Kaleido:Http has no JSON-bindable leaf settings.
+// Host-owned: ASP.NET listeners/authentication, token handlers and credentials.
+// Named MongoDB/Redis providers read ConnectionStrings:{name}; supply real values outside source control.
+// This superset contains mutually exclusive alternatives; use the strict JSON host profiles alongside it.

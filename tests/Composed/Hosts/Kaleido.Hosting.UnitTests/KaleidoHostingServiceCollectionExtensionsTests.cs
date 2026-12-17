@@ -45,7 +45,7 @@ public sealed class KaleidoHostingServiceCollectionExtensionsTests : SutFixture
     public void AddCapabilities_ConfiguredServiceRule_IsSnapshotForBothCapabilities()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:DefaultAuthorization:Policy"] = "configured" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Server:DefaultAuthorization:Policy"] = "configured" })
             .Build();
         var roles = new List<string> { "operator" };
         var options = new KaleidoServerOptions { DefaultAuthorization = new AuthorizationMetadata("code", roles) };

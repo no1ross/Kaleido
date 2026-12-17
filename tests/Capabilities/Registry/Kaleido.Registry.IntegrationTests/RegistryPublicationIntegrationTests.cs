@@ -275,7 +275,7 @@ public sealed class RegistryPublicationIntegrationTests
 
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
         });
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -340,7 +340,7 @@ public sealed class RegistryPublicationIntegrationTests
         }
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
         });
         var outbox = new Mock<IKaleidoOutboxStore>();
         outbox.Setup(x => x.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);

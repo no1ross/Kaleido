@@ -1,0 +1,9 @@
+{
+  "Kaleido": {
+    "ServiceName": "agents",
+    "ServiceVersion": "1",
+    "Server": { "AuthorizationMode": "Authenticated" },
+    "Client": { "BaseUrl": "https://registry.example.invalid", "OnBehalfOfCalls": "Exchange" },
+    "Mcp": { "ToolListing": "All", "MaxElicitationRounds": 5 }
+  }
+}

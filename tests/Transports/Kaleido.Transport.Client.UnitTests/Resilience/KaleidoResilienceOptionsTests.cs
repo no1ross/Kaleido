@@ -21,10 +21,10 @@ public sealed class KaleidoResilienceOptionsTests
     {
         IKaleidoOptions options = Sut with { TotalTimeout = TimeSpan.Zero };
 
-        Assert.Equal("Kaleido:Resilience", options.ConfigurationPath);
+        Assert.Equal("Kaleido:Client:Resilience", options.ConfigurationPath);
         var exception = Assert.Throws<KaleidoConfigurationException>(options.Validate);
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
-        Assert.Contains("Kaleido:Resilience:TotalTimeout", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Kaleido:Client:Resilience:TotalTimeout", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public sealed class KaleidoResilienceOptionsTests
     {
         var options = Sut with { TotalTimeout = TimeSpan.Zero };
 
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => KaleidoResilienceOptions.Validate(options, "Kaleido:Resilience"));
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => KaleidoResilienceOptions.Validate(options, "Kaleido:Client:Resilience"));
 
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
     }
@@ -41,9 +41,9 @@ public sealed class KaleidoResilienceOptionsTests
     public void Validate_TheSharedRules_ApplyWithTheClientsCode()
     {
         var exception = Assert.Throws<KaleidoConfigurationException>(
-            () => KaleidoResilienceOptions.Validate(Sut with { MaxRetryAttempts = -1 }, "Kaleido:Resilience"));
+            () => KaleidoResilienceOptions.Validate(Sut with { MaxRetryAttempts = -1 }, "Kaleido:Client:Resilience"));
 
         Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
-        Assert.Equal("Kaleido:Resilience:MaxRetryAttempts must not be negative.", exception.Message);
+        Assert.Equal("Kaleido:Client:Resilience:MaxRetryAttempts must not be negative.", exception.Message);
     }
 }

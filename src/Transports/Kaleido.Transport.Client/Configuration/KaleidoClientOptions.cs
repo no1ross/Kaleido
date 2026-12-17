@@ -3,11 +3,11 @@ using Kaleido.Transport.Client.Targets;
 namespace Kaleido.Transport.Client.Configuration;
 
 /// <summary>
-/// Direct-target or gateway HTTP client settings, bound from the <c>Kaleido</c> section by <c>AddKaleidoHttpClientPipeline()</c>.
+/// Direct-target or gateway HTTP client settings, bound from the <c>Kaleido:Client</c> section by <c>AddKaleidoHttpClientPipeline()</c>.
 /// </summary>
 public sealed record KaleidoClientOptions : IKaleidoOptions
 {
-    string IKaleidoOptions.ConfigurationPath => "Kaleido";
+    string IKaleidoOptions.ConfigurationPath => "Kaleido:Client";
 
     void IKaleidoOptions.Validate() => Validate(this);
 
@@ -17,13 +17,13 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
     public string? BaseUrl { get; init; }
 
     /// <summary>
-    /// Resilience of the gateway client (<c>Kaleido:Resilience</c>): timeouts, retries of safe requests
+    /// Resilience of the gateway client (<c>Kaleido:Client:Resilience</c>): timeouts, retries of safe requests
     /// and a circuit breaker, on by default. See <see cref="KaleidoResilienceOptions"/>.
     /// </summary>
     public KaleidoResilienceOptions Resilience { get; init; } = new();
 
     /// <summary>
-    /// How this service makes the calls it makes for a caller (<c>Kaleido:OnBehalfOfCalls</c>, #574): a
+    /// How this service makes the calls it makes for a caller (<c>Kaleido:Client:OnBehalfOfCalls</c>, #574): a
     /// setting read once at startup, not a token. <see cref="KaleidoOnBehalfOfCalls.Forward"/> (the default)
     /// sends the token the caller's request arrived with, unchanged; <see cref="KaleidoOnBehalfOfCalls.Exchange"/>
     /// sends the token the host's own handler gets for the caller at the time of the call
@@ -48,7 +48,7 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
         if (options.Targets is null || (options.BaseUrl is not null && options.Targets.Count > 0))
         {
             throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
-                "Kaleido:Targets must be a collection of direct service versions and cannot be combined with the central Kaleido:BaseUrl.");
+                "Kaleido:Client:Targets must be a collection of direct service versions and cannot be combined with the central Kaleido:Client:BaseUrl.");
         }
 
         if (options.Targets.Any(target => target is null))
@@ -72,7 +72,7 @@ public sealed record KaleidoClientOptions : IKaleidoOptions
     }
 
     private static KaleidoConfigurationException InvalidTarget() => new(HttpClientErrorCodes.InvalidClientOptions,
-        "Each Kaleido:Targets entry must have a unique valid service name, version and http(s) origin-only BaseUrl without credentials.");
+        "Each Kaleido:Client:Targets entry must have a unique valid service name, version and http(s) origin-only BaseUrl without credentials.");
 }
 
 /// <summary>An explicitly permitted direct-service destination without a router or central Registry.</summary>

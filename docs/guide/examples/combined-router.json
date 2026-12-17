@@ -1,0 +1,18 @@
+{
+  "Kaleido": {
+    "ServiceName": "registry",
+    "ServiceVersion": "1",
+    "Server": { "AuthorizationMode": "Authenticated" },
+    "Registry": {
+      "Authority": {
+        "RegistrantPolicy": "RegistryRegistrantApp",
+        "ReaderPolicy": "RegistryReaderApp",
+        "Cache": { "KeyPrefix": "kaleido:registry:router-example", "ViewTtl": "00:00:01" }
+      },
+      "Router": {
+        "Targets": [{ "ServiceName": "orders", "ServiceVersion": "1", "BaseUrl": "https://orders.example.invalid" }],
+        "RefreshInterval": "00:00:01"
+      }
+    }
+  }
+}

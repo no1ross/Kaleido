@@ -64,9 +64,9 @@ public sealed class LocalOutboundHttpFunctionalTests
             })
             .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:Targets:0:ServiceName"] = "catalog",
-                ["Kaleido:Targets:0:ServiceVersion"] = "2",
-                ["Kaleido:Targets:0:BaseUrl"] = "https://catalog.test/",
+                ["Kaleido:Client:Targets:0:ServiceName"] = "catalog",
+                ["Kaleido:Client:Targets:0:ServiceVersion"] = "2",
+                ["Kaleido:Client:Targets:0:BaseUrl"] = "https://catalog.test/",
             }))
             .ConfigureServices((context, services) =>
             {
@@ -138,9 +138,9 @@ public sealed class LocalOutboundHttpFunctionalTests
         consumer.WebHost.UseTestServer();
         consumer.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Targets:0:ServiceName"] = "catalog",
-            ["Kaleido:Targets:0:ServiceVersion"] = "2",
-            ["Kaleido:Targets:0:BaseUrl"] = "https://catalog.test/",
+            ["Kaleido:Client:Targets:0:ServiceName"] = "catalog",
+            ["Kaleido:Client:Targets:0:ServiceVersion"] = "2",
+            ["Kaleido:Client:Targets:0:BaseUrl"] = "https://catalog.test/",
         });
         consumer.Services.AddTestJwtBearer();
         consumer.Services.AddAuthorization();
@@ -286,12 +286,12 @@ public sealed class LocalOutboundHttpFunctionalTests
             })
             .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:Targets:0:ServiceName"] = "catalog",
-                ["Kaleido:Targets:0:ServiceVersion"] = "2",
-                ["Kaleido:Targets:0:BaseUrl"] = swapped ? "https://inventory.test/" : "https://catalog.test/",
-                ["Kaleido:Targets:1:ServiceName"] = "inventory",
-                ["Kaleido:Targets:1:ServiceVersion"] = "3",
-                ["Kaleido:Targets:1:BaseUrl"] = swapped ? "https://catalog.test/" : "https://inventory.test/",
+                ["Kaleido:Client:Targets:0:ServiceName"] = "catalog",
+                ["Kaleido:Client:Targets:0:ServiceVersion"] = "2",
+                ["Kaleido:Client:Targets:0:BaseUrl"] = swapped ? "https://inventory.test/" : "https://catalog.test/",
+                ["Kaleido:Client:Targets:1:ServiceName"] = "inventory",
+                ["Kaleido:Client:Targets:1:ServiceVersion"] = "3",
+                ["Kaleido:Client:Targets:1:BaseUrl"] = swapped ? "https://catalog.test/" : "https://inventory.test/",
             }))
             .ConfigureServices((context, services) =>
             {
@@ -324,10 +324,10 @@ public sealed class LocalOutboundHttpFunctionalTests
             })
             .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Kaleido:Targets:0:ServiceName"] = "catalog",
-                ["Kaleido:Targets:0:ServiceVersion"] = "2",
-                ["Kaleido:Targets:0:BaseUrl"] = "https://catalog.test/",
-                ["Kaleido:Resilience:Enabled"] = "false",
+                ["Kaleido:Client:Targets:0:ServiceName"] = "catalog",
+                ["Kaleido:Client:Targets:0:ServiceVersion"] = "2",
+                ["Kaleido:Client:Targets:0:BaseUrl"] = "https://catalog.test/",
+                ["Kaleido:Client:Resilience:Enabled"] = "false",
             }))
             .ConfigureServices((context, services) =>
             {

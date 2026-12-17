@@ -9,37 +9,47 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
 {
     private sealed class HostCredentialHandler : DelegatingHandler;
 
-    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", bool obsoleteClients = false, string? onBehalfOfCalls = null, bool directTargets = false, string? obsoleteTransport = null)
+    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", string? onBehalfOfCalls = null, bool directTargets = false)
     {
         var builder = new Mock<IKaleidoBuilder>();
         builder.Setup(x => x.Services).Returns(services);
-        var settings = new Dictionary<string, string?> { ["Kaleido:BaseUrl"] = gateway };
-        if (obsoleteClients)
-        {
-            settings["Kaleido:Clients:clinic:BaseUrl"] = "https://clinic.test/";
-        }
-
+        var settings = new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = gateway };
         if (onBehalfOfCalls is not null)
         {
-            settings["Kaleido:OnBehalfOfCalls"] = onBehalfOfCalls;
+            settings["Kaleido:Client:OnBehalfOfCalls"] = onBehalfOfCalls;
         }
 
         if (directTargets)
         {
-            settings["Kaleido:Targets:0:ServiceName"] = "member";
-            settings["Kaleido:Targets:0:ServiceVersion"] = "1";
-            settings["Kaleido:Targets:0:BaseUrl"] = "https://member.test";
-            settings["Kaleido:Targets:1:ServiceName"] = "orders";
-            settings["Kaleido:Targets:1:ServiceVersion"] = "2";
-            settings["Kaleido:Targets:1:BaseUrl"] = "https://orders.test";
-            if (obsoleteTransport is not null)
-            {
-                settings["Kaleido:Targets:0:Transport"] = obsoleteTransport;
-            }
+            settings["Kaleido:Client:Targets:0:ServiceName"] = "member";
+            settings["Kaleido:Client:Targets:0:ServiceVersion"] = "1";
+            settings["Kaleido:Client:Targets:0:BaseUrl"] = "https://member.test";
+            settings["Kaleido:Client:Targets:1:ServiceName"] = "orders";
+            settings["Kaleido:Client:Targets:1:ServiceVersion"] = "2";
+            settings["Kaleido:Client:Targets:1:BaseUrl"] = "https://orders.test";
         }
 
         builder.Setup(x => x.Configuration).Returns(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         return builder.Object;
+    }
+
+    [Fact]
+    public void AddPipeline_BindsClientOwnerSectionAndNestedResilience()
+    {
+        var services = new ServiceCollection();
+        var builder = new Mock<IKaleidoBuilder>();
+        builder.SetupGet(x => x.Services).Returns(services);
+        builder.SetupGet(x => x.Configuration).Returns(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kaleido:Client:BaseUrl"] = "https://gateway.test/",
+            ["Kaleido:Client:Resilience:TotalTimeout"] = "00:00:15",
+        }).Build());
+
+        builder.Object.AddKaleidoHttpClientPipeline();
+
+        var options = Assert.IsType<KaleidoClientOptions>(services.Single(x => x.ServiceType == typeof(KaleidoClientOptions)).ImplementationInstance);
+        Assert.Equal("https://gateway.test/", options.BaseUrl);
+        Assert.Equal(TimeSpan.FromSeconds(15), options.Resilience.TotalTimeout);
     }
 
     [Fact]
@@ -118,27 +128,6 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
         var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
         Assert.Contains("catalog", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("do-not-log", warning.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AddPipeline_RejectsObsoletePerServiceClientAddresses()
-    {
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), obsoleteClients: true).AddKaleidoHttpClientPipeline());
-
-        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
-        Assert.Contains("Kaleido:Clients", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("http")]
-    [InlineData("grpc")]
-    public void AddPipeline_RejectsObsoletePerTargetTransportInsteadOfSilentlySwitching(string transport)
-    {
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), gateway: null,
-            directTargets: true, obsoleteTransport: transport).AddKaleidoHttpClientPipeline());
-
-        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, exception.Code);
-        Assert.Contains("Kaleido:Targets", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

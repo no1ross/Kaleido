@@ -49,12 +49,12 @@ public sealed class SharedGatewayResilienceFunctionalTests
         services.AddSingleton<TimeProvider>(time);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:BaseUrl"] = "https://gateway.test/",
-            ["Kaleido:Resilience:Enabled"] = enabled.ToString(),
-            ["Kaleido:Resilience:MaxRetryAttempts"] = maxRetries.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["Kaleido:Resilience:RetryDelay"] = "00:00:01",
-            ["Kaleido:Resilience:TotalTimeout"] = "00:02:00",
-            ["Kaleido:Resilience:AttemptTimeout"] = "00:01:00",
+            ["Kaleido:Client:BaseUrl"] = "https://gateway.test/",
+            ["Kaleido:Client:Resilience:Enabled"] = enabled.ToString(),
+            ["Kaleido:Client:Resilience:MaxRetryAttempts"] = maxRetries.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["Kaleido:Client:Resilience:RetryDelay"] = "00:00:01",
+            ["Kaleido:Client:Resilience:TotalTimeout"] = "00:02:00",
+            ["Kaleido:Client:Resilience:AttemptTimeout"] = "00:01:00",
         }).Build();
         services.AddKaleido(configuration, new()
         {

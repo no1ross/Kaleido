@@ -11,7 +11,7 @@ namespace Kaleido.Registry.Server.UnitTests;
 public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
     : SutFixture
 {
-    private static readonly Dictionary<string, string?> Reader = new() { ["Kaleido:Registry:ReaderPolicy"] = "registry-reader", ["Kaleido:Registry:RegistrantPolicy"] = "service-application" };
+    private static readonly Dictionary<string, string?> Reader = new() { ["Kaleido:Registry:Authority:ReaderPolicy"] = "registry-reader", ["Kaleido:Registry:Authority:RegistrantPolicy"] = "service-application" };
 
     private static IKaleidoBuilder Builder(ServiceCollection services, Dictionary<string, string?>? settings = null, KaleidoAuthorizationMode mode = KaleidoAuthorizationMode.ZeroTrust)
     {
@@ -28,7 +28,7 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
     {
         var services = new ServiceCollection();
 
-        Builder(services, new() { ["Kaleido:Registry:HeartbeatInterval"] = "00:00:05", ["Kaleido:Registry:Registrants:radiology:0"] = "radiology-client" }).AddControlRegistry();
+        Builder(services, new() { ["Kaleido:Registry:Authority:HeartbeatInterval"] = "00:00:05", ["Kaleido:Registry:Authority:Registrants:radiology:0"] = "radiology-client" }).AddControlRegistry();
 
         var options = Assert.IsType<KaleidoRegistryOptions>(services.Single(x => x.ServiceType == typeof(KaleidoRegistryOptions)).ImplementationInstance);
         Assert.Equal(TimeSpan.FromSeconds(5), options.HeartbeatInterval);
@@ -59,6 +59,22 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
 
         Assert.Equal(ConfigurationErrorCodes.DuplicateRegistration, error.Code);
         Assert.Same(original, services.Single(x => x.ServiceType == typeof(IKaleidoRegistrySource)));
+    }
+
+    [Fact]
+    public void AddControlRegistry_BindsAuthorityAndCacheFromOneOwnerSection()
+    {
+        var services = new ServiceCollection();
+        Builder(services, new()
+        {
+            ["Kaleido:Registry:Authority:HeartbeatInterval"] = "00:00:05",
+            ["Kaleido:Registry:Authority:Cache:ViewTtl"] = "00:00:03",
+        }).AddControlRegistry();
+
+        var options = Assert.IsType<KaleidoRegistryOptions>(services.Single(x => x.ServiceType == typeof(KaleidoRegistryOptions)).ImplementationInstance);
+        Assert.Equal(TimeSpan.FromSeconds(5), options.HeartbeatInterval);
+        Assert.Equal(TimeSpan.FromSeconds(3), options.Cache.ViewTtl);
+        Assert.Same(options.Cache, services.Single(x => x.ServiceType == typeof(KaleidoRegistryCacheOptions)).ImplementationInstance);
     }
 
     [Fact]
@@ -94,7 +110,7 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
     [InlineData("RegistrantPolicy", KaleidoAuthorizationMode.None, false)]
     public void AddControlRegistry_WithoutAPolicy_StopsRegistrationUnderEnforcement(string policy, KaleidoAuthorizationMode mode, bool throws)
     {
-        var builder = Builder(new ServiceCollection(), new() { [$"Kaleido:Registry:{policy}"] = " " }, mode);
+        var builder = Builder(new ServiceCollection(), new() { [$"Kaleido:Registry:Authority:{policy}"] = " " }, mode);
 
         var exception = Record.Exception(() => builder.AddControlRegistry());
 
@@ -109,11 +125,11 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         Builder(services, new()
         {
-            ["Kaleido:Registry:Cache:KeyPrefix"] = "environment:registry",
-            ["Kaleido:Registry:Cache:ViewTtl"] = "00:00:04",
-            ["Kaleido:Registry:Cache:ViewLocalTtl"] = "00:00:02",
-            ["Kaleido:Registry:Cache:CapabilitiesTtl"] = "20.00:00:00",
-            ["Kaleido:Registry:Cache:CapabilitiesLocalTtl"] = "05.00:00:00",
+            ["Kaleido:Registry:Authority:Cache:KeyPrefix"] = "environment:registry",
+            ["Kaleido:Registry:Authority:Cache:ViewTtl"] = "00:00:04",
+            ["Kaleido:Registry:Authority:Cache:ViewLocalTtl"] = "00:00:02",
+            ["Kaleido:Registry:Authority:Cache:CapabilitiesTtl"] = "20.00:00:00",
+            ["Kaleido:Registry:Authority:Cache:CapabilitiesLocalTtl"] = "05.00:00:00",
         }).AddControlRegistry();
 
         using var provider = services.BuildServiceProvider();
@@ -131,16 +147,16 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
     [InlineData("CapabilitiesLocalTtl", "400.00:00:00")]
     public void AddControlRegistry_AnInvalidCacheSetting_StopsRegistration(string setting, string value)
     {
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), new() { [$"Kaleido:Registry:Cache:{setting}"] = value }).AddControlRegistry());
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), new() { [$"Kaleido:Registry:Authority:Cache:{setting}"] = value }).AddControlRegistry());
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, exception.Code);
-        Assert.Contains($"Kaleido:Registry:Cache:{setting}", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"Kaleido:Registry:Authority:Cache:{setting}", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AddControlRegistry_AnInvalidSetting_StopsRegistration()
     {
-        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), new() { ["Kaleido:Registry:MissedHeartbeats"] = "0" }).AddControlRegistry());
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), new() { ["Kaleido:Registry:Authority:MissedHeartbeats"] = "0" }).AddControlRegistry());
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, exception.Code);
     }

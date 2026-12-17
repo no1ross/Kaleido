@@ -1,9 +1,9 @@
 namespace Kaleido.Registry.Server;
 
-/// <summary>Cache settings for the central registry, bound from <c>Kaleido:Registry:Cache</c>.</summary>
+/// <summary>Cache settings for the central registry, bound from <c>Kaleido:Registry:Authority:Cache</c>.</summary>
 public sealed record KaleidoRegistryCacheOptions : IKaleidoOptions
 {
-    string IKaleidoOptions.ConfigurationPath => "Kaleido:Registry:Cache";
+    string IKaleidoOptions.ConfigurationPath => "Kaleido:Registry:Authority:Cache";
 
     void IKaleidoOptions.Validate() => Validate(this);
 
@@ -37,7 +37,7 @@ public sealed record KaleidoRegistryCacheOptions : IKaleidoOptions
         {
             throw new KaleidoConfigurationException(
                 ConfigurationErrorCodes.InvalidOptions,
-                $"Kaleido:Registry:Cache:{name} {rule}.");
+                $"Kaleido:Registry:Authority:Cache:{name} {rule}.");
         }
     }
 }

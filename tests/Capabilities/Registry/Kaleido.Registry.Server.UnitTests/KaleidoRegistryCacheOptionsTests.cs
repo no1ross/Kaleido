@@ -23,10 +23,10 @@ public sealed class KaleidoRegistryCacheOptionsTests : SutFixture<KaleidoRegistr
     {
         IKaleidoOptions options = Sut with { KeyPrefix = " " };
 
-        Assert.Equal("Kaleido:Registry:Cache", options.ConfigurationPath);
+        Assert.Equal("Kaleido:Registry:Authority:Cache", options.ConfigurationPath);
         var exception = Assert.Throws<KaleidoConfigurationException>(options.Validate);
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, exception.Code);
-        Assert.Contains("Kaleido:Registry:Cache:KeyPrefix", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Kaleido:Registry:Authority:Cache:KeyPrefix", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -56,7 +56,7 @@ public sealed class KaleidoRegistryCacheOptionsTests : SutFixture<KaleidoRegistr
         var exception = Assert.Throws<KaleidoConfigurationException>(() => KaleidoRegistryCacheOptions.Validate(options));
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, exception.Code);
-        Assert.Contains($"Kaleido:Registry:Cache:{property}", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"Kaleido:Registry:Authority:Cache:{property}", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ namespace Kaleido.Registry;
 /// query source, or query view. Transport-agnostic metadata only: the HTTP layer
 /// maps <see cref="Policy"/> to an ASP.NET named authorization policy and
 /// <see cref="Roles"/> to role checks against the caller's claims principal.
-/// Declarations take effect when the service's <c>Kaleido:AuthorizationMode</c> is
+/// Declarations take effect when the service's <c>Kaleido:Server:AuthorizationMode</c> is
 /// <c>Authenticated</c> or <c>ZeroTrust</c>: every capability then requires an authenticated
 /// caller, and this attribute narrows access to roles/policy or opens it with
 /// <see cref="AllowAnonymous"/>. In <c>ZeroTrust</c> every capability must declare

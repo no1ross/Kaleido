@@ -47,7 +47,7 @@ public sealed class KaleidoRegistryOptionsTests
         var exception = Assert.Throws<KaleidoConfigurationException>(() => KaleidoRegistryOptions.Validate(options));
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, exception.Code);
-        Assert.StartsWith("Kaleido:Registry:", exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Kaleido:Registry:Authority:", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

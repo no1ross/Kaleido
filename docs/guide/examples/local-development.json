@@ -1,0 +1,10 @@
+{
+  "Kaleido": {
+    "ServiceName": "orders",
+    "ServiceVersion": "1",
+    "Server": { "AuthorizationMode": "None" },
+    "Registry": { "LocalReaderPolicy": "LocalRegistryAppReader" },
+    "Events": { "OutboxHealthFailureStatus": "Degraded" },
+    "OpenTelemetry": { "Endpoint": "http://localhost:4318", "Protocol": "http/protobuf" }
+  }
+}

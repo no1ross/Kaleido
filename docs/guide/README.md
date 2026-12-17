@@ -33,7 +33,7 @@ flowchart LR
     other --> otherStore
 ```
 
-Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddClients()` defaults to direct targets. No generic browser UI is shipped. Central participation is **optional**: `Kaleido:BaseUrl` selects registration/hydration with either an externally managed router or the optional combined Registry/YARP host; direct Targets remain independent. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
+Each service maps and retains its own local Registry alongside its capability endpoints, with no central Registry, router, gateway or account required. The backend owns its explicit target list and follows each target's published relative bindings; pin Process versions and hand-offs. `AddClients()` defaults to direct targets. No generic browser UI is shipped. Central participation is **optional**: `Kaleido:Client:BaseUrl` selects registration/hydration with either an externally managed router or the optional combined Registry/YARP host; direct Targets remain independent. The current preview MCP reader is an optional central-discovery consumer, not the default diagram above. See [Getting started](getting-started.md) and [Deployment](deployment.md).
 
 ## Reading order
 
@@ -41,7 +41,9 @@ Each service maps and retains its own local Registry alongside its capability en
 | --- | --- |
 | [Getting started](getting-started.md) | A service from zero: a query source, two steps, HTTP, then MCP |
 | [HTTP consumers](consumers.md) | Caller-filtered Registry, process run loop, forms, idempotency, errors and hand-offs (PriorAuth UI example) |
-| [Settings example](examples/kaleido-settings.jsonc) | Complete Core and Queryable JSON settings, with code-only inputs noted; add other owners as their projects are processed |
+| [Configuration reference](../CONFIGURATION.md) | Every bindable key, owner, default, validation and precedence |
+| [Settings example](examples/kaleido-settings.jsonc) | Annotated superset of all owners (not a single deployable host) |
+| [Host profiles](#configuration-and-host-profiles) | Strict JSON examples for direct, central, authority, router, MCP and local development |
 | [Processes](processes.md) | Steps, handlers, relationships, outcomes, changing a step |
 | [Queries](queries.md) | Sources, views, query contexts, paging and counting, delegated sources |
 | [Information requests](information-requests.md) | Questions decided at runtime, conditional questions |
@@ -50,6 +52,10 @@ Each service maps and retains its own local Registry alongside its capability en
 | [Persistence](persistence.md) | Store contracts, explicit provider choices, SQLite, your own store, atomicity |
 | [Deployment](deployment.md) | Several instances, schemas, health, what to monitor |
 | [Choosing options](choosing-options.md) | Decision tables for every `Add*` registration |
+
+## Configuration and host profiles
+
+The [complete key reference](../CONFIGURATION.md) and [commented JSONC superset](examples/kaleido-settings.jsonc) describe the same owner-scoped layout. Pick a deployable strict JSON profile: [direct service](examples/direct-service.json), [central participant](examples/central-participant.json), [dedicated authority](examples/authority.json), [combined authority/router](examples/combined-router.json), [MCP reader](examples/mcp-reader.json), or [local development](examples/local-development.json). Profiles contain no real credentials; host code still registers stores, handlers, listeners and policies. Direct targets and central BaseUrl must not coexist; `None` authority authorization is Development-only.
 
 Every C# example is one **orders** service that grows page by page. It is compiled
 (`docs/guide/examples`, under Kaleido's consumer analyzers), each block on a page is checked against

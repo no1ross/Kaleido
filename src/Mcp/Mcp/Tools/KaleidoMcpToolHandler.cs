@@ -19,7 +19,7 @@ namespace Kaleido.Mcp.Tools;
 /// read. Only the caller's own cancellation propagates (nobody is waiting). Every tool result
 /// carries the call's <c>requestId</c>, the same <c>X-Kaleido-Request-Id</c> sent to Kaleido.
 /// Tools run as the caller: the calls they make are made for the MCP request's caller, so they carry the
-/// token the host's handler exchanged for that caller (<c>Kaleido:OnBehalfOfCalls = Exchange</c>), never the
+/// token the host's handler exchanged for that caller (<c>Kaleido:Client:OnBehalfOfCalls = Exchange</c>), never the
 /// agent's token and never the host's own credentials (#574).
 /// </remarks>
 internal interface IKaleidoMcpToolHandler

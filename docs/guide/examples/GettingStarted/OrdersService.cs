@@ -49,7 +49,7 @@ public static class OrdersService
     }
 
     // A reader-only MCP host publishes the orders service's tools from the central Registry
-    // and calls its published route through the single gateway client (Kaleido:BaseUrl).
+    // and calls its published route through the single gateway client (Kaleido:Client:BaseUrl).
     public static void AddOrdersWithMcp(IServiceCollection services, IConfiguration configuration)
     {
         // snippet: getting-started-mcp

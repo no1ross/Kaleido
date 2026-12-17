@@ -7,9 +7,9 @@ public static class KaleidoServerServiceCollectionExtensions
 {
     /// <summary>Registers the effective service authorization mode and default rule.</summary>
     /// <remarks>
-    /// The <c>Kaleido</c> configuration section overrides a copy of <paramref name="options"/>,
-    /// preserving the existing <c>Kaleido:AuthorizationMode</c> and
-    /// <c>Kaleido:DefaultAuthorization</c> keys. This method binds options; the owning transport
+    /// The <c>Kaleido:Server</c> configuration section overrides a copy of <paramref name="options"/>,
+    /// using the <c>Kaleido:Server:AuthorizationMode</c> and
+    /// <c>Kaleido:Server:DefaultAuthorization</c> keys. This method binds options; the owning transport
     /// enforces them after authentication. It registers no HTTP services.
     /// </remarks>
     /// <param name="builder">The Kaleido builder.</param>
