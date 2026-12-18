@@ -28,7 +28,14 @@ internal sealed class SqliteDatabaseHealthCheck(string connectionString,
             {
                 await using var command = connection.CreateCommand();
                 command.CommandTimeout = 1;
-                command.CommandText = $"SELECT {column} FROM \"{table}\" LIMIT 1";
+                command.CommandText = (table, column) switch
+                {
+                    ("ProcessContexts", "TargetProcessorVersion") => "SELECT TargetProcessorVersion FROM ProcessContexts LIMIT 1",
+                    ("OutboxEvents", "ServiceVersion") => "SELECT ServiceVersion FROM OutboxEvents LIMIT 1",
+                    ("IdempotentResults", "ReplayFormat") => "SELECT ReplayFormat FROM IdempotentResults LIMIT 1",
+                    ("RegistryRegistrations", "BuildVersion") => "SELECT BuildVersion FROM RegistryRegistrations LIMIT 1",
+                    _ => throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions, "Unsupported SQLite health-check schema."),
+                };
                 await command.ExecuteScalarAsync(timeout.Token);
             }
             return HealthCheckResult.Healthy("The SQLite database and selected store schema answer.");

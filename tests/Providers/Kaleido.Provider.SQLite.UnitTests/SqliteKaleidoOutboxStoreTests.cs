@@ -318,6 +318,9 @@ public sealed class SqliteKaleidoOutboxStoreTests
         Assert.Null(status.LastRelaySeenUtc);
         Assert.Equal(2, status.DueCount);
         Assert.Equal(oldest.OccurredUtc, status.OldestDueUtc);
+        var maximum = await sut.GetStatusAsync(now, int.MaxValue, TestContext.Current.CancellationToken);
+        Assert.Equal(2, maximum.DueCount);
+        Assert.Equal(oldest.OccurredUtc, maximum.OldestDueUtc);
     }
 
     [Fact]

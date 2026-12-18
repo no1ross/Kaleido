@@ -292,6 +292,18 @@ public sealed class SqliteKaleidoServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void AddSqliteContextProvider_RejectsCompetingTransactionsBeforeAddingAHealthCheck()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(_ => Mock.Of<IProcessTransactions>());
+
+        var exception = Assert.Throws<KaleidoConfigurationException>(() => CreateBuilder(services).AddSqliteContextProvider(Database));
+
+        Assert.Equal(ConfigurationErrorCodes.ConflictingStore, exception.Code);
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(SqliteKaleidoDatabase));
+    }
+
+    [Fact]
     public void WhenResolved_TheStoresAndTransactionsShareTheRequestsDbContext_WithOneDatabaseHealthCheck()
     {
         var services = new ServiceCollection();

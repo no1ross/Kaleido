@@ -312,6 +312,9 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
         Assert.Equal(1, initial.DueCount);
         Assert.Equal(time.GetUtcNow(), initial.LastRelaySeenUtc);
         Assert.Equal(time.GetUtcNow(), initial.OldestDueUtc);
+        var maximum = await store.GetStatusAsync(time.GetUtcNow(), int.MaxValue, Cancel);
+        Assert.Equal(1, maximum.DueCount);
+        Assert.Equal(time.GetUtcNow(), maximum.OldestDueUtc);
 
         Assert.Single(await store.ClaimEventsAsync(1, TimeSpan.FromMinutes(1), Cancel));
         await store.FailEventAsync(entry.EventId, time.GetUtcNow().AddMinutes(5), new string('x', 2100), Cancel);

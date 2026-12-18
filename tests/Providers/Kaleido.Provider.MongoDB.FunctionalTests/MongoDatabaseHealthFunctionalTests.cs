@@ -12,7 +12,10 @@ public sealed class MongoDatabaseHealthFunctionalTests(MongoReplicaSetFixture fi
     {
         var services = new ServiceCollection();
         services.AddSingleton(new KaleidoRegistryOptions());
-        var configuration = new ConfigurationBuilder().Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:health"] = fixture.ConnectionString,
+        }).Build();
         var builder = services.AddKaleido(configuration, new()
         {
             ServiceName = "health",
@@ -20,7 +23,7 @@ public sealed class MongoDatabaseHealthFunctionalTests(MongoReplicaSetFixture fi
             Assemblies = [typeof(MongoDatabaseHealthFunctionalTests).Assembly],
             TypeFilter = _ => false,
         });
-        builder.AddMongoContextProvider(fixture.ConnectionString, $"health_service_{Guid.NewGuid():N}")
+        builder.AddMongoProviders("health", $"health_service_{Guid.NewGuid():N}")
             .AddMongoRegistryProvider(fixture.ConnectionString, $"health_registry_{Guid.NewGuid():N}");
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 

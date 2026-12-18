@@ -102,6 +102,24 @@ public sealed class RegistryCompletenessHealthCheckTests : SutFixture
         source.Verify(x => x.GetHealthViewAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("2", 1)]
+    [InlineData("3", 2)]
+    public async Task RouterExpectation_IsDistinctFromOtherMissingVersions(string? missingVersion, int expected)
+    {
+        View([Status("1", RegistryAvailabilityNames.Available)],
+            [new MissingServiceDefinition { Service = new MissingServiceReference { Name = "member", Version = missingVersion }, Reason = "expected" }]);
+        expectations.Setup(x => x.ApprovedServices).Returns([("member", "2"), ("RADIOLOGY", "1")]);
+        var sut = CreateSut();
+        await sut.RefreshAsync(TestContext.Current.CancellationToken);
+
+        var result = await CheckAsync(sut);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Equal(expected, result.Data["missing"]);
+    }
+
     [Fact]
     public async Task InvalidRouterApprovals_AreUnhealthyWithoutAnOriginInTheResult()
     {
@@ -140,6 +158,40 @@ public sealed class RegistryCompletenessHealthCheckTests : SutFixture
         var result = await CheckAsync(sut);
         Assert.Equal(HealthStatus.Degraded, result.Status);
         Assert.DoesNotContain("secret origin", result.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OlderClassifiedView_CannotOverwriteANewerPublishedGeneration()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        expectations.Setup(x => x.ApprovedServices).Returns(() =>
+        {
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                entered.TrySetResult();
+                release.Task.GetAwaiter().GetResult();
+            }
+
+            return [];
+        });
+        View([Status("1", RegistryAvailabilityNames.Unavailable)], []);
+        var sut = CreateSut();
+        var slow = Task.Run(() => sut.RefreshAsync(TestContext.Current.CancellationToken));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        try
+        {
+            View([Status("1", RegistryAvailabilityNames.Available)], []);
+            await sut.RefreshAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await slow;
+        Assert.Equal(HealthStatus.Healthy, (await CheckAsync(sut)).Status);
     }
 
     [Fact]

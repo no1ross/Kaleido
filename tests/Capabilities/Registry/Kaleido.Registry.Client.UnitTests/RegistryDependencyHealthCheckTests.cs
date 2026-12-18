@@ -123,6 +123,7 @@ public sealed class RegistryDependencyHealthCheckTests : Kaleido.UnitTests.SutFi
             Snapshot = new RegistrySnapshot { GeneratedAt = DateTimeOffset.MinValue },
             Diagnostics = new RegistryDiagnostics(),
         };
+        Assert.Equal(HealthStatus.Degraded, (await check.CheckHealthAsync(context, TestContext.Current.CancellationToken)).Status);
         calls.Observe(origin, HttpStatusCode.OK);
         Assert.Equal(HealthStatus.Healthy, (await check.CheckHealthAsync(context, TestContext.Current.CancellationToken)).Status);
         calls.Failed(origin);
@@ -130,6 +131,18 @@ public sealed class RegistryDependencyHealthCheckTests : Kaleido.UnitTests.SutFi
         Assert.Equal(HealthStatus.Unhealthy, unavailable.Status);
         Assert.DoesNotContain("secret", unavailable.Description, StringComparison.Ordinal);
         registry.Verify(x => x.GetAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CentralGatewayCircuitFailure_IsUnhealthyWithoutAProbe()
+    {
+        calls.Failed(new Uri("https://secret.example/"));
+
+        var result = await CreateSut().CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.DoesNotContain("secret", result.Description, StringComparison.Ordinal);
+        registry.Verify(x => x.GetAvailabilityAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

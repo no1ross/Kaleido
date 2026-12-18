@@ -123,6 +123,18 @@ public sealed class KaleidoOutboxHealthCheckTests
     }
 
     [Fact]
+    public async Task CallerCancellation_IsNotReportedAsAnOutboxFailure()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        store.Setup(x => x.GetStatusAsync(It.IsAny<DateTimeOffset>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateSut().CheckHealthAsync(new HealthCheckContext(), cancellation.Token));
+    }
+
+    [Fact]
     public async Task TheResult_CarriesWhatTheStoreReported()
     {
         Status(Now, dueCount: 3, oldestDue: Now);

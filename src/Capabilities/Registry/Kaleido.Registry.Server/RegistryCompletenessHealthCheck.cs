@@ -152,7 +152,7 @@ internal sealed class RegistryCompletenessHealthCheck(IRegistryHealthView source
         var unknown = Count(view.Status, RegistryAvailabilityNames.Unknown);
         var partial = Count(view.Status, RegistryAvailabilityNames.Degraded);
         var unconfirmed = view.Status.Services.Sum(x => x.UnknownInstances);
-        var data = ImmutableDictionary<string, object>.Empty
+        var data = ImmutableDictionary.Create<string, object>(StringComparer.Ordinal)
             .Add("missing", missing).Add("unavailable", unavailable).Add("unknown", unknown)
             .Add("partial", partial).Add("unconfirmedInstances", unconfirmed);
         return (expectations.Any(x => !x.IsValid), missing > 0 || unavailable > 0, unknown > 0 || partial > 0 || unconfirmed > 0) switch

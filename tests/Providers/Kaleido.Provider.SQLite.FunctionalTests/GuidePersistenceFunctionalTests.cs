@@ -167,6 +167,8 @@ public sealed class GuidePersistenceFunctionalTests : IDisposable
         Assert.Equal(time.GetUtcNow(), after.LastRelaySeenUtc);
         Assert.Equal(1, after.DueCount);
         Assert.NotNull(after.OldestDueUtc);
+        var maximum = await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), int.MaxValue, Cancel));
+        Assert.Equal(1, maximum.DueCount);
         await using var scope = provider.CreateAsyncScope();
         Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().OutboxRelays.CountAsync(Cancel));
     }
