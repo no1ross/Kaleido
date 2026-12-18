@@ -15,9 +15,8 @@ internal sealed class MongoDatabaseHealthCheck(IMongoDatabase database, IReadOnl
         timeout.CancelAfter(TimeSpan.FromSeconds(1));
         try
         {
-            foreach (var name in collections)
+            foreach (var collection in collections.Select(name => database.GetCollection<BsonDocument>(name)))
             {
-                var collection = database.GetCollection<BsonDocument>(name);
                 var options = new FindOptions<BsonDocument, BsonDocument>
                 {
                     Limit = 1,

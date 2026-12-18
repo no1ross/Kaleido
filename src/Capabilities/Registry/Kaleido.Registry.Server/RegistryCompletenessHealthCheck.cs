@@ -46,6 +46,7 @@ internal sealed class RegistryCompletenessHealthCheck(IRegistryHealthView source
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            return;
         }
         finally
         {
