@@ -7,6 +7,7 @@ using Kaleido.Hosting.AspNet;
 using Microsoft.Extensions.Compliance.Classification;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -267,7 +268,7 @@ public sealed class RegistryPublicationIntegrationTests
         TaskCompletionSource<bool>? updated = null, TaskCompletionSource<bool>? stored = null)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (time is not null)
         {
             builder.Services.AddSingleton<TimeProvider>(time);
@@ -275,7 +276,7 @@ public sealed class RegistryPublicationIntegrationTests
 
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -327,8 +328,8 @@ public sealed class RegistryPublicationIntegrationTests
         FakeTimeProvider? time = null, LocalHealth? health = null, TaskCompletionSource<bool>? heartbeat = null, TaskCompletionSource<bool>? refreshed = null,
         TaskCompletionSource<bool>? readsDrained = null, TaskCompletionSource<bool>? reRegistered = null, bool composed = false)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (time is not null)
         {
             builder.Services.AddSingleton<TimeProvider>(time);
@@ -340,7 +341,7 @@ public sealed class RegistryPublicationIntegrationTests
         }
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         var outbox = new Mock<IKaleidoOutboxStore>();
         outbox.Setup(x => x.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
@@ -387,7 +388,7 @@ public sealed class RegistryPublicationIntegrationTests
     private static async Task<WebApplication> StartAuthorityAsync(FakeTimeProvider? time = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (time is not null)
         {
             builder.Services.AddSingleton<TimeProvider>(time);

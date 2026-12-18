@@ -45,7 +45,7 @@ public sealed record KaleidoCorrelationContext
     /// <summary>
     /// The front door the request came through (e.g. <c>mcp</c>), end-to-end: set by the front door,
     /// forwarded on every hop, recorded on events and spans. Informational - any caller can send it -
-    /// so never an authorization input; <see cref="CallerActor"/> is the trusted counterpart.
+    /// so never an authorization input; the token-derived <see cref="CallerActor"/> identifies the entry app.
     /// <see langword="null"/> for a request that did not come through a front door.
     /// </summary>
     public string? Origin
@@ -62,9 +62,9 @@ public sealed record KaleidoCorrelationContext
     }
 
     /// <summary>
-    /// The application acting for the caller on this hop (a calling service or the front door), from
-    /// the authenticated principal's actor claim (<c>act</c>, else <c>azp</c>, else <c>appid</c>) - never
-    /// from headers. Per-hop: each service reads its own caller's token. <see langword="null"/> when the
+    /// The entry application from the authenticated principal's <c>azp</c>, else nearest <c>act</c>
+    /// claim, never from a header. A forwarded token can name the same entry app on later hops;
+    /// <see cref="CallerChain"/> records the informational path. <see langword="null"/> when the
     /// principal names none.
     /// </summary>
     public string? CallerActor
@@ -72,6 +72,13 @@ public sealed record KaleidoCorrelationContext
         get;
         init;
     }
+
+    /// <summary>
+    /// Informational ordered application path for this request. Never use as authorization evidence.
+    /// The transport starts it from the authenticated token and only accepts a forwarded path from
+    /// configured trusted network peers.
+    /// </summary>
+    public IReadOnlyList<string> CallerChain { get; init; } = [];
 
     /// <summary>
     /// The step this service is currently executing. Set by the runtime for a step

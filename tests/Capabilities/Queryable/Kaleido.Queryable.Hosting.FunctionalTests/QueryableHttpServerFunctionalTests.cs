@@ -7,6 +7,7 @@ using Kaleido.Registry;
 using Kaleido.Storage;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,8 @@ public sealed class QueryableHttpServerFunctionalTests
     {
         await using var app = await StartAsync();
         using var client = app.GetTestClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
 
         using var response = await client.PostAsJsonAsync(SourceUrl, new { query = new { page = new { size = 1, offset = 1 } } }, KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
 
@@ -201,7 +204,7 @@ public sealed class QueryableHttpServerFunctionalTests
     private static async Task<WebApplication> StartAsync(KaleidoAuthorizationMode mode = KaleidoAuthorizationMode.None)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (mode != KaleidoAuthorizationMode.None)
         {
             builder.Services.AddTestJwtBearer();

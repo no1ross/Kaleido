@@ -14,12 +14,13 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
     IKaleidoRegistrySource source,
     IConfiguration configuration,
     KaleidoRegistryRouterOptions codeOptions,
+    KaleidoHttpServerOptions httpOptions,
     TimeProvider time,
     ILogger<RegistryRouterProxyConfigProvider> logger) : BackgroundService, IProxyConfigProvider, IRegistryHealthExpectations
 {
     private readonly Lock _gate = new();
     private readonly List<ProxyConfig> _retired = [];
-    private KaleidoRegistryRouterOptions? _settings = configuration.BindOptions(codeOptions).Snapshot();
+    private KaleidoRegistryRouterOptions? _settings = ValidatedSettings(configuration.BindOptions(codeOptions).Snapshot(), httpOptions.Transport);
     private RegistryDocument? _lastGood;
     private int _mapped;
     private string _key = string.Empty;
@@ -124,7 +125,7 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
         KaleidoRegistryRouterOptions? updated;
         try
         {
-            updated = configuration.BindOptions(codeOptions).Snapshot();
+            updated = ValidatedSettings(configuration.BindOptions(codeOptions).Snapshot(), httpOptions.Transport);
         }
         catch (KaleidoConfigurationException)
         {
@@ -151,6 +152,12 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
                 Publish(document, unchanged);
             }
         }
+    }
+
+    private static KaleidoRegistryRouterOptions ValidatedSettings(KaleidoRegistryRouterOptions settings, KaleidoHttpTransport transport)
+    {
+        KaleidoRegistryRouterOptions.ValidateTransport(settings, transport);
+        return settings;
     }
 
     private void Publish(RegistryDocument document, KaleidoRegistryRouterOptions? settings)
@@ -184,11 +191,6 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
         }
 
         _key = key;
-        if (clusters.Exists(cluster => cluster.Destinations?.GetValueOrDefault("approved")?.Address.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true))
-        {
-            LogPlaintextDestination(logger);
-        }
-
         var next = new ProxyConfig(routes, clusters);
         var previous = Interlocked.Exchange(ref _current, next);
         _retired.Add(previous);
@@ -261,9 +263,6 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The combined Registry router could not refresh its authoritative view; previously approved routes remain until the next refresh.")]
     private static partial void LogRefreshFailed(ILogger logger, Exception exception);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The combined Registry router has an approved HTTP destination. Caller credentials can travel in plaintext; use HTTPS outside a trusted local hop.")]
-    private static partial void LogPlaintextDestination(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The combined Registry router configuration is invalid; all proxy routes are removed until it is corrected.")]
     private static partial void LogConfigurationInvalid(ILogger logger);

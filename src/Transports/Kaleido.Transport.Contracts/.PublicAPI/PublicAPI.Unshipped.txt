@@ -2,6 +2,7 @@
 const Kaleido.Transport.Contracts.HttpHeaderSanitizerExtensions.MaxLength = 256 -> int
 const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.CallingProcessor = "X-Kaleido-Calling-Processor" -> string!
 const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.CallingStep = "X-Kaleido-Calling-Step" -> string!
+const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.CallerChain = "X-Kaleido-Caller-Chain" -> string!
 const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.Origin = "X-Kaleido-Origin" -> string!
 const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.OriginTool = "X-Kaleido-Origin-Tool" -> string!
 const Kaleido.Transport.Contracts.KaleidoCorrelationHeaders.ProcessId = "X-Kaleido-Process-Id" -> string!
@@ -32,6 +33,15 @@ Kaleido.Transport.Contracts.KaleidoErrorResponse.Errors.get -> System.Collection
 Kaleido.Transport.Contracts.KaleidoErrorResponse.Errors.init -> void
 Kaleido.Transport.Contracts.KaleidoErrorResponse.KaleidoErrorResponse(System.Collections.Generic.IReadOnlyList<Kaleido.Transport.Contracts.KaleidoError!>! Errors) -> void
 Kaleido.Transport.Contracts.KaleidoHttpRoutePrefix
+Kaleido.Transport.Contracts.KaleidoHttpTransport
+Kaleido.Transport.Contracts.KaleidoHttpTransport.RequireHttps = 0 -> Kaleido.Transport.Contracts.KaleidoHttpTransport
+Kaleido.Transport.Contracts.KaleidoHttpTransport.SecuredByPlatform = 1 -> Kaleido.Transport.Contracts.KaleidoHttpTransport
+Kaleido.Transport.Contracts.KaleidoHttpTransportOptions
+Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.<Clone>$() -> Kaleido.Transport.Contracts.KaleidoHttpTransportOptions!
+Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.Equals(Kaleido.Transport.Contracts.KaleidoHttpTransportOptions? other) -> bool
+Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.KaleidoHttpTransportOptions() -> void
+Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.Transport.get -> Kaleido.Transport.Contracts.KaleidoHttpTransport
+Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.Transport.init -> void
 Kaleido.Transport.Contracts.KaleidoJsonOptions
 Kaleido.Transport.Contracts.KaleidoTargetHeaders
 override Kaleido.Transport.Contracts.KaleidoError.Equals(object? obj) -> bool
@@ -40,6 +50,11 @@ override Kaleido.Transport.Contracts.KaleidoError.ToString() -> string!
 override Kaleido.Transport.Contracts.KaleidoErrorResponse.Equals(object? obj) -> bool
 override Kaleido.Transport.Contracts.KaleidoErrorResponse.GetHashCode() -> int
 override Kaleido.Transport.Contracts.KaleidoErrorResponse.ToString() -> string!
+override Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.Equals(object? obj) -> bool
+override Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.GetHashCode() -> int
+override Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.ToString() -> string!
+static Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.operator !=(Kaleido.Transport.Contracts.KaleidoHttpTransportOptions? left, Kaleido.Transport.Contracts.KaleidoHttpTransportOptions? right) -> bool
+static Kaleido.Transport.Contracts.KaleidoHttpTransportOptions.operator ==(Kaleido.Transport.Contracts.KaleidoHttpTransportOptions? left, Kaleido.Transport.Contracts.KaleidoHttpTransportOptions? right) -> bool
 static Kaleido.Transport.Contracts.HttpHeaderSanitizerExtensions.Sanitize(this string? value) -> string?
 static Kaleido.Transport.Contracts.KaleidoError.operator !=(Kaleido.Transport.Contracts.KaleidoError? left, Kaleido.Transport.Contracts.KaleidoError? right) -> bool
 static Kaleido.Transport.Contracts.KaleidoError.operator ==(Kaleido.Transport.Contracts.KaleidoError? left, Kaleido.Transport.Contracts.KaleidoError? right) -> bool

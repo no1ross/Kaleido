@@ -6,8 +6,10 @@ using Kaleido.Guide.Examples.GettingStarted;
 using Kaleido.Guide.Examples.Queries;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Hosting.AspNet.FunctionalTests.Guide;
 
@@ -21,8 +23,9 @@ public sealed class GettingStartedTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.Host.UseDefaultServiceProvider((_, options) => options.ValidateOnBuild = false);
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         OrdersService.AddOrders(builder.Services, builder.Configuration);
         _host = builder.Build();
         OrdersService.MapOrders(_host);
@@ -350,7 +353,7 @@ public sealed class GettingStartedTests : IAsyncLifetime
     private static async Task<WebApplication> StartAuthenticatedQueryHostAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddKaleido(builder.Configuration, new()
         {

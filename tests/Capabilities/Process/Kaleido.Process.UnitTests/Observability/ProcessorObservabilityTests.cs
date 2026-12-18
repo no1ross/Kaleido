@@ -297,6 +297,7 @@ public sealed class ProcessorObservabilityTests
         Assert.Equal("REQ-001", activity.GetTagItem(KaleidoTelemetryTags.RequestId));
         Assert.Equal("calling-processor", activity.GetTagItem(KaleidoTelemetryTags.CallingProcessor));
         Assert.Equal("calling-step", activity.GetTagItem(KaleidoTelemetryTags.CallingStep));
+        Assert.Equal(["pega", "mcp"], Assert.IsType<string[]>(activity.GetTagItem(KaleidoTelemetryTags.CallerChain)));
         Assert.Equal(processId.ToString(), activity.GetTagItem(KaleidoTelemetryTags.ProcessId));
         Assert.Equal(2, activity.GetTagItem(ProcessorTelemetry.TagSubmittedStepCount));
         Assert.Equal(3, activity.GetTagItem(ProcessorTelemetry.TagPlanCandidateCount));
@@ -696,7 +697,8 @@ public sealed class ProcessorObservabilityTests
                     RequestId = "REQ-001",
                     ProcessId = Guid.NewGuid(),
                     CallingProcessorName = "calling-processor",
-                    CallingStepName = "calling-step"
+                    CallingStepName = "calling-step",
+                    CallerChain = ["pega", "mcp"],
                 });
 
         return new ProcessorObservability(

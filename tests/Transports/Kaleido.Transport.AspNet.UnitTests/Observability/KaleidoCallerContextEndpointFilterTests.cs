@@ -180,11 +180,10 @@ public sealed class KaleidoCallerContextEndpointFilterTests
     [Theory]
     [InlineData("act", "{\"sub\":\"intake-service\"}", "intake-service")]
     [InlineData("act", "intake", "intake")]
-    [InlineData("act", "{not json", "{not json")]
-    [InlineData("act", "{\"iss\":\"idp\"}", "{\"iss\":\"idp\"}")]
+    [InlineData("act", "{not json", null)]
+    [InlineData("act", "{\"iss\":\"idp\"}", null)]
     [InlineData("azp", "kaleido-mcp", "kaleido-mcp")]
-    [InlineData("appid", "11111111-2222", "11111111-2222")]
-    public async Task InvokeAsync_StampsTheCallersActor_FromTheActorClaim(string claimType, string value, string expected)
+    public async Task InvokeAsync_StampsTheCallersActor_FromTheActorClaim(string claimType, string value, string? expected)
     {
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice"), new Claim(claimType, value)], authenticationType: "test"));
 
@@ -192,13 +191,88 @@ public sealed class KaleidoCallerContextEndpointFilterTests
     }
 
     [Fact]
-    public async Task InvokeAsync_PrefersTheActClaim_OverTheAuthorizedParty()
+    public async Task InvokeAsync_UsesAzpAsEntryRatherThanNestedActor()
+    {
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("azp", "ui-app"), new Claim("act", "{\"sub\":\"downstream\",\"act\":{\"sub\":\"original\"}}")],
+            authenticationType: "test"));
+
+        var context = await InitializedWith(user);
+        Assert.Equal("ui-app", context.CallerActor);
+        Assert.Equal(["ui-app"], context.CallerChain);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_PrefersTheAuthorizedParty_OverTheActClaim()
     {
         var user = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.Name, "alice"), new Claim("azp", "ui-app"), new Claim("act", "radiology")],
             authenticationType: "test"));
 
-        Assert.Equal("radiology", (await InitializedWith(user)).CallerActor);
+        Assert.Equal("ui-app", (await InitializedWith(user)).CallerActor);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_IgnoresAppidAsAnEntry()
+    {
+        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("appid", "entra-only")], "test"));
+        Assert.Empty((await InitializedWith(user)).CallerChain);
+        Assert.Null((await InitializedWith(user)).CallerActor);
+    }
+
+    [Theory]
+    [InlineData("[\"first\",\"intake\"]", "first", true, "10.1.2.3")]
+    [InlineData("[\"first\",\"intake\"]", "first", true, "::ffff:10.1.2.3")]
+    [InlineData("[\"forged\"]", "ui-app", false, "10.1.2.3")]
+    [InlineData("not-json", "ui-app", true, "10.1.2.3")]
+    [InlineData("[\"bad\\nvalue\"]", "ui-app", true, "10.1.2.3")]
+    public async Task InvokeAsync_OnlyAcceptsBoundedChainsFromTrustedNetworks(string header, string first, bool trusted, string remoteAddress)
+    {
+        var accessor = new Mock<IKaleidoCorrelationContextAccessor>();
+        accessor.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+        var initializer = new Mock<IKaleidoCorrelationContextInitializer>();
+        KaleidoCorrelationContext? result = null;
+        initializer.Setup(x => x.Initialize(It.IsAny<KaleidoCorrelationContext>())).Callback<KaleidoCorrelationContext>(c => result = c);
+        var services = new ServiceCollection();
+        services.AddSingleton(accessor.Object);
+        services.AddSingleton(initializer.Object);
+        services.AddSingleton(new KaleidoHttpServerOptions { CallerChain = new KaleidoCallerChainOptions { TrustedNetworks = trusted ? ["10.0.0.0/8"] : [] } });
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("azp", "ui-app")], "test")),
+            RequestServices = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true }),
+        };
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteAddress);
+        context.Request.Headers[KaleidoCorrelationHeaders.CallerChain] = header;
+
+        await CreateSut().InvokeAsync(new DefaultEndpointFilterInvocationContext(context), _ => ValueTask.FromResult<object?>(null));
+
+        Assert.Equal(first, Assert.IsType<KaleidoCorrelationContext>(result).CallerChain[0]);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_AnonymousCallerCannotSupplyAChainEvenFromATrustedNetwork()
+    {
+        var accessor = new Mock<IKaleidoCorrelationContextAccessor>();
+        accessor.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
+        var initializer = new Mock<IKaleidoCorrelationContextInitializer>();
+        KaleidoCorrelationContext? result = null;
+        initializer.Setup(x => x.Initialize(It.IsAny<KaleidoCorrelationContext>())).Callback<KaleidoCorrelationContext>(value => result = value);
+        var services = new ServiceCollection();
+        services.AddSingleton(accessor.Object);
+        services.AddSingleton(initializer.Object);
+        services.AddSingleton(new KaleidoHttpServerOptions { CallerChain = new KaleidoCallerChainOptions { TrustedNetworks = ["10.0.0.0/8"] } });
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity()),
+            RequestServices = services.BuildServiceProvider(),
+        };
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("10.1.2.3");
+        context.Request.Headers[KaleidoCorrelationHeaders.CallerChain] = "[\"forged-app\"]";
+
+        await CreateSut().InvokeAsync(new DefaultEndpointFilterInvocationContext(context), _ => ValueTask.FromResult<object?>(null));
+
+        Assert.Empty(Assert.IsType<KaleidoCorrelationContext>(result).CallerChain);
     }
 
     [Fact]

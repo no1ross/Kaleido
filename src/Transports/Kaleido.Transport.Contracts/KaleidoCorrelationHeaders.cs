@@ -11,6 +11,9 @@ public static class KaleidoCorrelationHeaders
     public const string RequestId =
         "X-Kaleido-Request-Id";
 
+    /// <summary>Informational ordered JSON array of calling services; never authorization evidence.</summary>
+    public const string CallerChain = "X-Kaleido-Caller-Chain";
+
     /// <summary>End-to-end: the process instance the request belongs to.</summary>
     public const string ProcessId =
         "X-Kaleido-Process-Id";

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Hosting.AspNet.UnitTests;
@@ -186,10 +187,70 @@ public sealed class KaleidoEndpointRouteBuilderExtensionsTests : SutFixture
         Assert.Empty(((IEndpointRouteBuilder)app).DataSources.SelectMany(x => x.Endpoints));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExplicitLocalMap_WithNoneInProduction_RejectsBeforeMapping(bool mapProcess)
+    {
+        var services = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        services.Services.AddSingleton(Mock.Of<IProcessorRuntime>());
+        services.Services.AddSingleton(Mock.Of<IQueryableService>());
+        services.Services.AddSingleton(new KaleidoHttpServerOptions());
+        services.Services.AddSingleton(new KaleidoProcessHttpOptions());
+        services.Services.AddSingleton(new KaleidoServerOptions { AuthorizationMode = KaleidoAuthorizationMode.None });
+        using var app = services.Build();
+        var root = app.MapKaleido();
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+        {
+            if (mapProcess)
+            {
+                root.MapProcess();
+            }
+            else
+            {
+                root.MapQueryable();
+            }
+        });
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
+        Assert.Contains("AuthorizationMode None", error.Message, StringComparison.Ordinal);
+        Assert.Empty(((IEndpointRouteBuilder)app).DataSources.SelectMany(x => x.Endpoints));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExplicitLocalMap_WithNoneInDevelopment_DelegatesToCapability(bool mapProcess)
+    {
+        var services = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        services.Services.AddSingleton(Mock.Of<IProcessorRuntime>());
+        services.Services.AddSingleton(Mock.Of<IQueryableService>());
+        services.Services.AddSingleton(new KaleidoHttpServerOptions());
+        services.Services.AddSingleton(new KaleidoProcessHttpOptions());
+        services.Services.AddSingleton(new KaleidoServerOptions { AuthorizationMode = KaleidoAuthorizationMode.None });
+        using var app = services.Build();
+        var root = app.MapKaleido();
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+        {
+            if (mapProcess)
+            {
+                root.MapProcess();
+            }
+            else
+            {
+                root.MapQueryable();
+            }
+        });
+
+        Assert.Equal(mapProcess ? ProcessorErrorCodes.InvalidRegistration : QueryableErrorCodes.InvalidRegistration, error.Code);
+    }
+
     [Fact]
     public void MapProcess_WhenAuthorizationIsDisabled_WarnsBeforeDelegatingToProcess()
     {
-        var services = WebApplication.CreateBuilder();
+        var services = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         var logger = new Mock<ILogger>();
         logger.Setup(x => x.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
         var loggerFactory = new Mock<ILoggerFactory>();

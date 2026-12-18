@@ -75,6 +75,7 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
 
         MapInstanceEndpoints(group);
         MapReadEndpoints(group);
+        endpoints.MapKaleidoHealth();
 
         return group;
     }

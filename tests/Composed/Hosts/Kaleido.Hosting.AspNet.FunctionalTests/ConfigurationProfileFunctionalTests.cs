@@ -4,6 +4,7 @@ using Kaleido.Registry.Router;
 using Kaleido.Transport.Client.Calls;
 using Kaleido.Transport.Client.Configuration;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +32,7 @@ public sealed class ConfigurationProfileFunctionalTests
         Assert.NotNull(directory);
         var path = Path.Combine(directory.FullName, "docs", "guide", "examples", $"{profile}.json");
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddJsonFile(path);
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {

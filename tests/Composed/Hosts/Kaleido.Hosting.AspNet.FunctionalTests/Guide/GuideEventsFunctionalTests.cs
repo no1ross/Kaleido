@@ -5,8 +5,10 @@ using Kaleido.Guide.Examples.Events;
 using Kaleido.Guide.Examples.GettingStarted;
 using Kaleido.Guide.Examples.Processes;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Hosting.AspNet.FunctionalTests.Guide;
 
@@ -68,8 +70,8 @@ public sealed class GuideEventsFunctionalTests
 
     private static async Task<WebApplication> StartAsync(CapturingFeed feed)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<OrderBook>();
         builder.Services.AddSingleton<IWarehouseFeed>(feed);
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()

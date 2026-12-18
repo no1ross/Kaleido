@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Kaleido.Transport.Client.Calls;
 using Kaleido.Transport.Client.Configuration;
 using Kaleido.Transport.Client.Registration;
@@ -10,12 +12,14 @@ using Kaleido.Process.Client;
 using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Hosting.AspNet.FunctionalTests.CallerCredentials;
 
@@ -62,6 +66,60 @@ public sealed class HandlerAndSourceCallFunctionalTests
         Assert.Equal(KaleidoCallPurpose.OnBehalfOfCaller, sent.Purpose);
         Assert.NotEqual(0, string.CompareOrdinal("Bearer " + incoming, sent.Authorization));
         Assert.True(sent.Authorization?.StartsWith("Bearer ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AForwardedCallerCredential_DoesNotLeakIntoLogsOutboxOrActivities()
+    {
+        using var capture = new CredentialLeakCapture();
+        await using var host = await RelayHost.StartAsync(exchange: false, capture);
+        var token = TestTokenIssuer.User("bob", tokenId: Guid.NewGuid().ToString("N"));
+        capture.ClearStartupTelemetry();
+
+        var status = await host.ExecuteStepAsync(token);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var sent = host.SingleCall();
+        Assert.Equal(KaleidoCallPurpose.OnBehalfOfCaller, sent.Purpose);
+        Assert.Equal("bob", sent.CallerName);
+        Assert.Equal(0, string.CompareOrdinal("Bearer " + token, sent.Authorization));
+        Assert.Contains(capture.OutboxEvents, entry => entry.ServiceName == "relay");
+        Assert.NotEmpty(capture.LogMessages);
+        Assert.Contains(capture.Activities, activity => activity.StartsWith("Kaleido", StringComparison.Ordinal));
+        foreach (var message in capture.LogMessages)
+        {
+            Assert.DoesNotContain(token, message, StringComparison.Ordinal);
+        }
+
+        foreach (var @event in capture.OutboxEvents)
+        {
+            Assert.DoesNotContain(token, JsonSerializer.Serialize(@event), StringComparison.Ordinal);
+        }
+
+        foreach (var activity in capture.Activities)
+        {
+            Assert.DoesNotContain(token, activity, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AForwardedCallerChain_IsRecordedAtTheTrustedDownstreamAndInEvents()
+    {
+        using var capture = new CredentialLeakCapture();
+        await using var host = await RelayHost.StartAsync(exchange: false, capture);
+        var token = TestTokenIssuer.User("bob", app: "pega");
+
+        Assert.Equal(HttpStatusCode.OK, await host.ExecuteStepAsync(token));
+
+        var outgoing = Assert.IsType<string>(host.SingleCall().CallerChain);
+        Assert.Equal(["pega", "relay"], Assert.IsType<string[]>(JsonSerializer.Deserialize<string[]>(outgoing)));
+        Assert.Contains(capture.DownstreamChains, chain => chain.SequenceEqual(["pega", "relay"]));
+        Assert.Contains(capture.OutboxEvents, entry =>
+        {
+            using var json = JsonDocument.Parse(entry.Payload);
+            return entry.ServiceName == "relay" && json.RootElement.GetProperty("context")
+                .GetProperty("callerChain").EnumerateArray().Select(part => part.GetString()).SequenceEqual(["pega"]);
+        });
     }
 
     [Theory]
@@ -111,21 +169,21 @@ public sealed class HandlerAndSourceCallFunctionalTests
     {
         public CaptureProcessHandler Wire { get; } = wire;
 
-        public (KaleidoCallPurpose Purpose, string? CallerName, string? Authorization) SingleCall()
+        public (KaleidoCallPurpose Purpose, string? CallerName, string? Authorization, string? CallerChain) SingleCall()
         {
             var sent = Wire.Sent.ToArray();
             Assert.InRange(sent.Length, 1, 1);
             return sent[0];
         }
 
-        public static async Task<RelayHost> StartAsync(bool exchange)
+        public static async Task<RelayHost> StartAsync(bool exchange, CredentialLeakCapture? capture = null)
         {
-            var authority = await StartAuthorityAsync();
+            var authority = await StartAuthorityAsync(capture);
             var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var downstream = await StartDownstreamAsync(authority, registered);
+            var downstream = await StartDownstreamAsync(authority, registered, capture);
             await registered.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
             var wire = new CaptureProcessHandler { InnerHandler = downstream.GetTestServer().CreateHandler() };
-            var relay = await StartRelayAsync(authority, wire, exchange);
+            var relay = await StartRelayAsync(authority, wire, exchange, capture);
             await WaitUntilReadyAsync(relay);
             return new RelayHost(authority, downstream, relay, wire);
         }
@@ -160,10 +218,14 @@ public sealed class HandlerAndSourceCallFunctionalTests
         }
     }
 
-    private static async Task<WebApplication> StartAuthorityAsync()
+    private static async Task<WebApplication> StartAuthorityAsync(CredentialLeakCapture? capture)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
+        if (capture is not null)
+        {
+            builder.Logging.AddProvider(capture.LoggerProvider);
+        }
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -182,10 +244,14 @@ public sealed class HandlerAndSourceCallFunctionalTests
         return app;
     }
 
-    private static async Task<WebApplication> StartDownstreamAsync(WebApplication authority, TaskCompletionSource registered)
+    private static async Task<WebApplication> StartDownstreamAsync(WebApplication authority, TaskCompletionSource registered, CredentialLeakCapture? capture)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
+        if (capture is not null)
+        {
+            builder.Logging.AddProvider(capture.LoggerProvider);
+        }
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddKaleido(builder.Configuration, new()
@@ -203,6 +269,8 @@ public sealed class HandlerAndSourceCallFunctionalTests
             .AddProcessHttpServer()
             .AddProcessHttpBindings()
             .AddRegistryHttpParticipation();
+        capture?.DecorateOutbox(builder.Services);
+
         builder.Services.Configure<HttpClientFactoryOptions>("kaleido-registry", options =>
             options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new RegistrationHandler(registered)
             {
@@ -211,15 +279,30 @@ public sealed class HandlerAndSourceCallFunctionalTests
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
+        if (capture is not null)
+        {
+            app.Use(async (context, next) =>
+            {
+                context.Connection.RemoteIpAddress = IPAddress.Loopback;
+                await next();
+                capture.DownstreamChains.Enqueue(context.RequestServices
+                    .GetRequiredService<Kaleido.Observability.IKaleidoCorrelationContextAccessor>().Current.CallerChain.ToArray());
+            });
+        }
+
         app.MapKaleido().MapProcess();
         await app.StartAsync(Cancel);
         return app;
     }
 
-    private static async Task<WebApplication> StartRelayAsync(WebApplication authority, CaptureProcessHandler wire, bool exchange)
+    private static async Task<WebApplication> StartRelayAsync(WebApplication authority, CaptureProcessHandler wire, bool exchange, CredentialLeakCapture? capture)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
+        if (capture is not null)
+        {
+            builder.Logging.AddProvider(capture.LoggerProvider);
+        }
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
@@ -238,6 +321,8 @@ public sealed class HandlerAndSourceCallFunctionalTests
             .AddProcessHttpServer()
             .AddProcessHttpBindings()
             .AddQueryableHttpBindings();
+        capture?.DecorateOutbox(builder.Services);
+
         if (exchange)
         {
             kaleido.AddKaleidoClientHandler<SignedExchangeHandler>();
@@ -277,6 +362,91 @@ public sealed class HandlerAndSourceCallFunctionalTests
         }
     }
 
+    private sealed class CredentialLeakCapture : IDisposable
+    {
+        private readonly ActivityListener listener;
+
+        public ConcurrentQueue<string> LogMessages { get; } = new();
+        public ConcurrentQueue<KaleidoOutboxEvent> OutboxEvents { get; } = new();
+        public ConcurrentQueue<string> Activities { get; } = new();
+        public ConcurrentQueue<string[]> DownstreamChains { get; } = new();
+        public ILoggerProvider LoggerProvider { get; }
+
+        public CredentialLeakCapture()
+        {
+            LoggerProvider = new CaptureLoggerProvider(LogMessages);
+            listener = new ActivityListener
+            {
+                ShouldListenTo = _ => true,
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStopped = activity => Activities.Enqueue(string.Join(" | ",
+                    new[] { activity.Source.Name, activity.OperationName, activity.DisplayName, activity.StatusDescription, activity.Id }
+                        .Concat(activity.TagObjects.Select(tag => $"{tag.Key}={JsonSerializer.Serialize(tag.Value)}"))
+                        .Concat(activity.Baggage.Select(item => $"{item.Key}={item.Value}"))
+                        .Concat(activity.Events.SelectMany(item => new[] { item.Name }.Concat(item.Tags.Select(tag => $"{tag.Key}={JsonSerializer.Serialize(tag.Value)}"))))
+                        .Concat(activity.Links.SelectMany(link => link.Tags?.Select(tag => $"{tag.Key}={JsonSerializer.Serialize(tag.Value)}") ?? [])))),
+            };
+            ActivitySource.AddActivityListener(listener);
+        }
+
+        public void ClearStartupTelemetry()
+        {
+            Activities.Clear();
+            LogMessages.Clear();
+            OutboxEvents.Clear();
+        }
+
+        public void DecorateOutbox(IServiceCollection services)
+        {
+            var registration = services.Last(service => service.ServiceType == typeof(IKaleidoOutboxStore));
+            var implementation = registration.ImplementationType ?? throw new InvalidOperationException("Expected the in-memory outbox provider.");
+            services.Remove(registration);
+            services.AddSingleton<IKaleidoOutboxStore>(provider =>
+                new CaptureOutboxStore((IKaleidoOutboxStore)ActivatorUtilities.CreateInstance(provider, implementation), OutboxEvents));
+        }
+
+        public void Dispose() => listener.Dispose();
+    }
+
+    private sealed class CaptureOutboxStore(IKaleidoOutboxStore inner, ConcurrentQueue<KaleidoOutboxEvent> events) : IKaleidoOutboxStore
+    {
+        public async Task AddAsync(IReadOnlyCollection<KaleidoOutboxEvent> entries, CancellationToken cancellationToken)
+        {
+            await inner.AddAsync(entries, cancellationToken);
+            foreach (var entry in entries)
+            {
+                events.Enqueue(entry);
+            }
+        }
+
+        public Task<IReadOnlyList<KaleidoOutboxEvent>> ClaimEventsAsync(int maxCount, TimeSpan lease, CancellationToken cancellationToken) =>
+            inner.ClaimEventsAsync(maxCount, lease, cancellationToken);
+
+        public Task CompleteEventAsync(Guid eventId, CancellationToken cancellationToken) => inner.CompleteEventAsync(eventId, cancellationToken);
+
+        public Task FailEventAsync(Guid eventId, DateTimeOffset? retryAtUtc, string errorMessage, CancellationToken cancellationToken) =>
+            inner.FailEventAsync(eventId, retryAtUtc, errorMessage, cancellationToken);
+
+        public Task RecordRelayAsync(KaleidoOutboxRelay relay, CancellationToken cancellationToken) => inner.RecordRelayAsync(relay, cancellationToken);
+
+        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken) =>
+            inner.GetStatusAsync(now, backlogMaxCount, cancellationToken);
+    }
+
+    private sealed class CaptureLoggerProvider(ConcurrentQueue<string> messages) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CaptureLogger(messages);
+        public void Dispose() { }
+    }
+
+    private sealed class CaptureLogger(ConcurrentQueue<string> messages) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            messages.Enqueue($"{formatter(state, exception)} | {state} | {exception}");
+    }
+
     private sealed class SignedExchangeHandler : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -294,12 +464,13 @@ public sealed class HandlerAndSourceCallFunctionalTests
 
     private sealed class CaptureProcessHandler : DelegatingHandler
     {
-        public ConcurrentQueue<(KaleidoCallPurpose Purpose, string? CallerName, string? Authorization)> Sent { get; } = new();
+        public ConcurrentQueue<(KaleidoCallPurpose Purpose, string? CallerName, string? Authorization, string? CallerChain)> Sent { get; } = new();
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var call = KaleidoCallContext.Of(request);
-            Sent.Enqueue((call.Purpose, call.Caller?.Identity?.Name, request.Headers.Authorization?.ToString()));
+            Sent.Enqueue((call.Purpose, call.Caller?.Identity?.Name, request.Headers.Authorization?.ToString(),
+                request.Headers.TryGetValues(KaleidoCorrelationHeaders.CallerChain, out var chain) ? Assert.Single(chain) : null));
             return base.SendAsync(request, cancellationToken);
         }
     }

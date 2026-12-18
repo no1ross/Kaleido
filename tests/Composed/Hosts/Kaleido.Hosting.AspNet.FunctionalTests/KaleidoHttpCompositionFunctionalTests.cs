@@ -8,6 +8,7 @@ using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
 using Kaleido.Transport.Client.Registration;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -226,7 +227,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task OneCallHosting_MapsLocalCatalogAndInstalledCapabilitiesWithoutACentralAuthority()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(options => options.AddPolicy("registry-reader", policy => policy.RequireRole("registry-reader")));
         builder.Services.AddKaleido(builder.Configuration, new()
@@ -277,10 +278,12 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     }
 
     [Fact]
-    public async Task ReaderOnlyHost_MapsNoCapabilityOrRegistryEndpoints()
+    public async Task ReaderOnlyHost_MapsHealthAtConfiguredPathsWithoutCapabilityOrRegistryEndpoints()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
+        builder.Configuration["Kaleido:Http:Health:LivePath"] = "/status/live";
+        builder.Configuration["Kaleido:Http:Health:ReadyPath"] = "/status/ready";
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "reader",
@@ -290,12 +293,16 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         }).AddCapabilities().AddHttp();
         var app = builder.Build();
         app.MapKaleido();
+        app.MapKaleido();
         app.MapGet("/outside", () => Results.Text("outside"));
         await app.StartAsync(TestContext.Current.CancellationToken);
         await using (app)
         {
             using var client = app.GetTestClient();
             Assert.Equal("outside", await client.GetStringAsync("/outside", TestContext.Current.CancellationToken));
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/status/live", TestContext.Current.CancellationToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/status/ready", TestContext.Current.CancellationToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/registry", TestContext.Current.CancellationToken)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/processes/execute", TestContext.Current.CancellationToken)).StatusCode);
         }
@@ -305,7 +312,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task ComposedPublisher_WithBaseUrlParticipatesWithoutAddClients()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Kaleido:Client:BaseUrl"] = "https://gateway.test/",
@@ -344,7 +351,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task ComposedPublisher_CodeSuppliedBaseUrlParticipatesWithoutAddClients()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "clinic",
@@ -366,7 +373,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task ComposedPublisher_BaseUrlAndClientsInEitherOrderStartOneParticipant(bool hostingFirst)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://gateway.test/" });
         var kaleido = builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -445,7 +452,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task ComposedAuthority_MapKaleidoMapsOnlyTheCentralRegistry()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -467,7 +474,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task ComposedAuthority_RejectsNoneOutsideDevelopment()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -512,7 +519,7 @@ public sealed class KaleidoHttpCompositionFunctionalTests
     public async Task AuthorityHost_MapsOnlyTheCentralRegistryWithoutARegistryParticipant()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(options =>
         {
@@ -550,8 +557,11 @@ public sealed class KaleidoHttpCompositionFunctionalTests
         bool mapProcess = true, bool mapQueryable = true, bool hostExceptionHandling = false, bool useDefaultAuthorizationMode = false,
         bool requireHostPolicy = true)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = mode == KaleidoAuthorizationMode.None ? Environments.Development : Environments.Production,
+        });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(options => options.AddPolicy("host-policy", policy => policy.RequireRole("host-allowed")));
         builder.Services.AddKaleido(builder.Configuration, new()

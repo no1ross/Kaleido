@@ -82,6 +82,7 @@ public static partial class QueryableEndpointRouteBuilderExtensions
             }
         }
 
+        endpoints.MapKaleidoHealth();
         return group;
     }
 

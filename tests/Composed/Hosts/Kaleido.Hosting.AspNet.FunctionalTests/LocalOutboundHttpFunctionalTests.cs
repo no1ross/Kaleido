@@ -11,6 +11,7 @@ using Kaleido.Queryable.Client;
 using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -39,8 +40,8 @@ public sealed class LocalOutboundHttpFunctionalTests
     [Fact]
     public async Task KnownVersion_CallsOnlyTheTargetsLocalCatalogWithoutACentralAuthority()
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "catalog",
@@ -112,7 +113,7 @@ public sealed class LocalOutboundHttpFunctionalTests
     public async Task DirectHttpTarget_UsesAppCredentialsForStartupAndCallerCredentialsForPinnedOperations()
     {
         var publisher = WebApplication.CreateBuilder();
-        publisher.WebHost.UseTestServer();
+        publisher.WebHost.UseTestServer().UseUrls("https://localhost");
         publisher.Services.AddTestJwtBearer();
         publisher.Services.AddAuthorization(options => options.AddPolicy("registry-reader", policy =>
             policy.RequireAuthenticatedUser().RequireRole("registry-reader").RequireClaim("client_id")));
@@ -135,7 +136,7 @@ public sealed class LocalOutboundHttpFunctionalTests
 
         var calls = new ConcurrentQueue<(Uri Uri, HttpMethod Method, string? Authorization, string? IdempotencyKey)>();
         var consumer = WebApplication.CreateBuilder();
-        consumer.WebHost.UseTestServer();
+        consumer.WebHost.UseTestServer().UseUrls("https://localhost");
         consumer.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Kaleido:Client:Targets:0:ServiceName"] = "catalog",
@@ -259,8 +260,8 @@ public sealed class LocalOutboundHttpFunctionalTests
 
         async Task<WebApplication> StartTargetAsync(string name, string version)
         {
-            var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+            builder.WebHost.UseTestServer().UseUrls("https://localhost");
             builder.Services.AddKaleido(builder.Configuration, new()
             {
                 ServiceName = name,

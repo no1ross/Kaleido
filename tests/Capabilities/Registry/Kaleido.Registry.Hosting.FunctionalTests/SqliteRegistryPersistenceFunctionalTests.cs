@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Provider.SQLite;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Caching.Distributed;
@@ -199,7 +200,7 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
     private async Task<WebApplication> StartAsync(string path, IDistributedCache? distributed = null, IKaleidoRegistryStore? overrideStore = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<TimeProvider>(time);
         if (distributed is not null)
         {

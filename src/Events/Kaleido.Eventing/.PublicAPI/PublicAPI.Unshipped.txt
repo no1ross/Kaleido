@@ -50,6 +50,8 @@ Kaleido.Eventing.ProcessEventContext.Caller.get -> Kaleido.Observability.Kaleido
 Kaleido.Eventing.ProcessEventContext.Caller.init -> void
 Kaleido.Eventing.ProcessEventContext.CallerActor.get -> string?
 Kaleido.Eventing.ProcessEventContext.CallerActor.init -> void
+Kaleido.Eventing.ProcessEventContext.CallerChain.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kaleido.Eventing.ProcessEventContext.CallerChain.init -> void
 Kaleido.Eventing.ProcessEventContext.CallingProcessorName.get -> string?
 Kaleido.Eventing.ProcessEventContext.CallingProcessorName.init -> void
 Kaleido.Eventing.ProcessEventContext.CallingStepName.get -> string?
@@ -80,6 +82,8 @@ Kaleido.Eventing.QueryableEventContext.Caller.get -> Kaleido.Observability.Kalei
 Kaleido.Eventing.QueryableEventContext.Caller.init -> void
 Kaleido.Eventing.QueryableEventContext.CallerActor.get -> string?
 Kaleido.Eventing.QueryableEventContext.CallerActor.init -> void
+Kaleido.Eventing.QueryableEventContext.CallerChain.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kaleido.Eventing.QueryableEventContext.CallerChain.init -> void
 Kaleido.Eventing.QueryableEventContext.CallingProcessorName.get -> string?
 Kaleido.Eventing.QueryableEventContext.CallingProcessorName.init -> void
 Kaleido.Eventing.QueryableEventContext.CallingStepName.get -> string?

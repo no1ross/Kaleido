@@ -7,6 +7,7 @@ using Kaleido.Transport.Contracts;
 using Kaleido.Transport.AspNet;
 using Kaleido.Storage;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -408,7 +409,7 @@ public sealed class ContractHost : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         var outbox = new Mock<IKaleidoOutboxStore>();
         outbox.Setup(store => store.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         builder.Services.AddSingleton(outbox.Object);

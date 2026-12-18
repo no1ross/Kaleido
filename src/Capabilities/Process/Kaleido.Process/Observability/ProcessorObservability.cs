@@ -241,6 +241,10 @@ internal sealed partial class ProcessorObservability(
         activity?.SetTag(KaleidoTelemetryTags.ProcessorName, _processorName);
         activity?.SetTag(KaleidoTelemetryTags.CallingProcessor, correlation.CallingProcessorName);
         activity?.SetTag(KaleidoTelemetryTags.CallingStep, correlation.CallingStepName);
+        if (correlation.CallerChain.Count > 0)
+        {
+            activity?.SetTag(KaleidoTelemetryTags.CallerChain, correlation.CallerChain.ToArray());
+        }
 
         if (correlation.ProcessId.HasValue)
         {

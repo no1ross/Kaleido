@@ -11,6 +11,7 @@ using Kaleido.Process.Hosting;
 using Kaleido.Provider.SQLite;
 using Kaleido.Server;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
@@ -228,7 +229,7 @@ public sealed class RelayOnlyConsoleHostFunctionalTests : IAsyncLifetime
     private async Task<WebApplication> StartWebWriterAsync(string serviceName)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         AddWriterServices(builder.Services, serviceName, http: true);
         var app = builder.Build();
         app.MapProcessor();
@@ -301,7 +302,7 @@ public sealed class RelayOnlyConsoleHostFunctionalTests : IAsyncLifetime
     private async Task<WebApplication> StartCollectorAsync(Collector collector)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         var app = builder.Build();
         app.MapPost("/collector/events", collector.ReceiveAsync);
         await app.StartAsync(Cancel);

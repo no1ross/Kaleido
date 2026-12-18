@@ -8,16 +8,24 @@
     "DisplayName": "Orders",
     "Description": "Processes and queries orders",
     "Server": {
-      // Authenticated (default), ZeroTrust or None; None on a central authority is Development-only.
+      // Authenticated (default), ZeroTrust or None; None on every Kaleido HTTP host is Development-only.
       "AuthorizationMode": "Authenticated",
       // Service rule inherited only when a capability has no own default.
       "DefaultAuthorization": { "Policy": "orders-access", "Roles": ["orders-user"], "AllowAnonymous": false }
     },
+    "Http": {
+      // RequireHttps in every environment (including loopback); SecuredByPlatform is an explicit opt-out.
+      "Transport": "RequireHttps",
+      // Only these IP networks may supply an informational caller-chain header outside Development.
+      "CallerChain": { "TrustedNetworks": ["10.0.0.0/8"] },
+      // Anonymous and always mapped on selected Kaleido HTTP roles; no Enabled switch.
+      "Health": { "LivePath": "/health/live", "ReadyPath": "/health/ready" }
+    },
     "Client": {
-      // Central participation ONLY: use this absolute HTTP(S) gateway URL OR direct Targets, never both.
+      // Central participation ONLY: use this absolute HTTPS gateway URL OR direct Targets, never both.
       // Remove BaseUrl when using direct targets (including the illustrative list below).
       "BaseUrl": "https://registry.example.invalid",
-      // Direct-only alternative: each target has an exact version and HTTP(S) origin, no credentials/path.
+      // Direct-only alternative: each target has an exact version and HTTPS origin, no credentials/path.
       "Targets": [{ "ServiceName": "customers", "ServiceVersion": "1", "BaseUrl": "https://customers.example.invalid" }],
       // Forward (default) or Exchange; MCP requires Exchange and a host credential handler.
       "OnBehalfOfCalls": "Forward",

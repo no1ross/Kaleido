@@ -2,8 +2,10 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Hosting.AspNet.FunctionalTests.Scopes;
 
@@ -63,8 +65,8 @@ public sealed class AsyncDisposableScopeFunctionalTests
 
     private static async Task<WebApplication> StartAsync()
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<Disposals>();
         builder.Services.AddScoped<AsyncOnlyResource>();
         builder.Services.AddScoped<SyncOnlyResource>();

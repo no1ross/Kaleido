@@ -60,6 +60,7 @@ internal sealed class QueryEventFactory(
             CallingProcessorName = correlation.CallingProcessorName,
             Caller = correlation.Caller,
             CallerActor = correlation.CallerActor,
+            CallerChain = correlation.CallerChain,
             Origin = correlation.Origin,
             OriginTool = correlation.OriginTool,
         };

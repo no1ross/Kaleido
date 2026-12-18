@@ -1,3 +1,5 @@
+using Kaleido.Transport.Contracts;
+
 namespace Kaleido.Registry.Router.UnitTests;
 
 public sealed class KaleidoRegistryRouterOptionsTests : SutFixture<KaleidoRegistryRouterOptions>
@@ -21,6 +23,26 @@ public sealed class KaleidoRegistryRouterOptionsTests : SutFixture<KaleidoRegist
 
         Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
         Assert.DoesNotContain(origin, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_DefaultRejectsLoopbackHttpVip()
+    {
+        var options = Sut with { Targets = [new() { ServiceName = "catalog", ServiceVersion = "1", BaseUrl = "http://localhost/" }] };
+        KaleidoRegistryRouterOptions.Validate(options);
+        var error = Assert.Throws<KaleidoConfigurationException>(() => KaleidoRegistryRouterOptions.ValidateTransport(options, KaleidoHttpTransport.RequireHttps));
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
+        Assert.DoesNotContain("http://localhost", error.Message, StringComparison.Ordinal);
+        KaleidoRegistryRouterOptions.ValidateTransport(options, KaleidoHttpTransport.SecuredByPlatform);
+    }
+
+    [Fact]
+    public void ValidateTransport_RejectsUnknownPolicy()
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+            KaleidoRegistryRouterOptions.ValidateTransport(Sut, (KaleidoHttpTransport)99));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidHttpOptions, error.Code);
     }
 
     [Fact]

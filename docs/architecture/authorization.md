@@ -51,11 +51,13 @@ service default applies. An empty attribute (no `Roles`, `Policy` or `AllowAnony
 overrides the default with "no rule". A query view without its own attribute uses its query
 source's rule (the source's attribute, or the service default).
 
-`None` is for samples, local development, and hosts without authentication; a startup
-warning is logged. `Authenticated` treats undeclared capabilities as "any logged-in
-caller". `ZeroTrust` exposes nothing without an explicit rule and logs a startup warning
-listing the omitted capabilities. Production deployments use `ZeroTrust` on **every**
-host, including any separately deployed registry aggregator: an aggregator that exposes caller-visible discovery must filter it per caller; leaving it at `None` returns everything to everyone. The central Registry HTTP listener refuses to map `AuthorizationMode.None` outside Development (`invalid_options`); local capability hosts retain their own authorization-mode choices. Ordinary OSS capability hosts need no aggregator or router ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
+`None` is for samples and local Development only; it logs a warning there and cannot be mapped
+outside Development (`invalid_options`) on either capability or central Registry hosts.
+`Authenticated` treats undeclared capabilities as "any logged-in caller". `ZeroTrust` exposes
+nothing without an explicit rule and logs a startup warning listing the omitted capabilities.
+Production deployments should use `ZeroTrust` on **every** host, including a separately deployed
+Registry authority: caller-visible discovery must be filtered per caller. Ordinary OSS capability
+hosts need no aggregator or router ([ADR 0056](../decisions/0056-service-local-registry-and-direct-targets.md)).
 
 `AllowAnonymous` cannot be combined with `Roles`/`Policy` — on an attribute or on
 `DefaultAuthorization` — that fails at registration (`conflicting_authorization`).

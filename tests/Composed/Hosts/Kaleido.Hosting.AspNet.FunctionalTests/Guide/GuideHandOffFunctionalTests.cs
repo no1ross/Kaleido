@@ -13,6 +13,7 @@ using Kaleido.Process.Client;
 using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -303,7 +304,7 @@ public sealed class GuideHandOffFunctionalTests
     private static async Task<WebApplication> StartAuthorityAsync()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -324,8 +325,8 @@ public sealed class GuideHandOffFunctionalTests
 
     private static async Task<WebApplication> StartReturnsAsync(WebApplication authority, TaskCompletionSource registered)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddSingleton<ReturnControl>();
@@ -362,8 +363,8 @@ public sealed class GuideHandOffFunctionalTests
 
     private static async Task<WebApplication> StartOrdersAsync(WebApplication authority, WebApplication returns, TaskCompletionSource registered)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         OrdersService.AddOrdersWithCentralRegistry(builder.Services, builder.Configuration);
@@ -385,8 +386,8 @@ public sealed class GuideHandOffFunctionalTests
     private static async Task<WebApplication> StartOrdersWithExchangeAsync(WebApplication authority, WebApplication returns,
         TaskCompletionSource registered, SignedTokenExchange exchange, ConcurrentQueue<(KaleidoCallPurpose Purpose, bool Exchanged, bool Forwarded)> sent)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddSingleton<OrderBook>();

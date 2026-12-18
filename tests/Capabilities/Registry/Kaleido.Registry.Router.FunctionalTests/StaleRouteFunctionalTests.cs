@@ -5,6 +5,7 @@ using Kaleido.Registry.Server;
 using Kaleido.Server;
 using Kaleido.Transport.Contracts;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -22,7 +23,7 @@ public sealed class StaleRouteFunctionalTests
     public async Task RevokedApproval_RejectsAnAlreadyMappedYarpEndpointBeforeForwarding()
     {
         var destination = WebApplication.CreateBuilder();
-        destination.WebHost.UseTestServer();
+        destination.WebHost.UseTestServer().UseUrls("https://localhost");
         await using var service = destination.Build();
         var forwarded = 0;
         service.MapPost("/queryable/items/query", () =>
@@ -33,7 +34,7 @@ public sealed class StaleRouteFunctionalTests
         await service.StartAsync(TestContext.Current.CancellationToken);
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         var forwarder = new Mock<IForwarderHttpClientFactory>();
         forwarder.Setup(x => x.CreateClient(It.IsAny<ForwarderHttpClientContext>()))
             .Returns(() => new HttpMessageInvoker(service.GetTestServer().CreateHandler()));

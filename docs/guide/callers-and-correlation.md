@@ -12,7 +12,7 @@ what a capability without a rule means:
 
 | Mode | A capability without a rule | Roles / policy rules |
 | --- | --- | --- |
-| `None` | open | not enforced (local evaluation only) |
+| `None` | open in Development only; mapping fails elsewhere | not enforced (local evaluation only) |
 | `Authenticated` (default) | any signed-in caller | enforced |
 | `ZeroTrust` | not published, not callable | enforced |
 
@@ -108,23 +108,59 @@ Every call carries correlation headers; Kaleido reads them on the way in, passes
 and sources, stamps them on the way out, and puts them on logs, traces and events
 ([CORRELATION](../architecture/correlation.md)):
 
+A user call from a UI is exchanged **once at the outside edge** (or issued for the platform
+there), then forwarded unchanged between services. The gateway strips outside caller-chain
+headers; only the platform adds the chain it records:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User in Pega UI
+    participant G as Platform gateway
+    participant I as Intake
+    participant R as Radiology
+    U->>G: UI user token
+    G->>G: Exchange to platform audience; strip outside caller-chain header
+    G->>I: Platform user token (azp Pega), request id r1
+    I->>R: Same platform token, request id r1, caller chain [Pega, Intake]
+    R-->>I: Authorized response (token validated locally)
+    I-->>G: Result for the same user
+```
+
+MCP is an edge: an agent's token is **for MCP**, and an MCP host must configure `Exchange`
+with a host-owned token-exchange handler before calling platform services:
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant A as Agent
     participant M as MCP adapter
-    participant I as orders service
-    participant R as returns service
+    participant I as Intake
+    participant R as Radiology
+    A->>M: Tool call with token for MCP
+    M->>M: Host handler exchanges to platform user token
+    M->>I: Platform token, request id r1, origin mcp, caller chain [Agent, MCP]
+    I->>R: Same token and request id; process id p1; chain [Agent, MCP, Intake]
+    R-->>I: Answer
+    I-->>M: Answer for process p1
+    M-->>A: Tool result
+```
 
-    rect rgba(70, 130, 180, 0.25)
-        Note over A,R: One user action: one request id
-        A->>M: tool call
-        M->>I: POST step (Request-Id r1, Origin mcp + tool)
-        I->>R: from the handler (Request-Id r1, Process-Id p1, Calling-Processor orders, Calling-Step ...)
-        R-->>I: answer
-        I-->>M: answer (Process-Id p1)
-        M-->>A: tool result
-    end
+Service-owned calls use a **different app-only token** from the host's standard client-credential
+handler; they never turn into user calls:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant I as Intake service
+    participant H as Host credential handler
+    participant G as Platform gateway
+    participant R as Registry authority
+    I->>H: Register instance / heartbeat / read authority (ServiceOwn)
+    H->>G: Add cached app-only token for Intake
+    G->>R: App-only token over HTTPS
+    R->>R: Validate audience and Reader/Registrant app policy
+    R-->>I: Registry lease or catalog
 ```
 
 | Header | Kind | Meaning |
@@ -133,7 +169,10 @@ sequenceDiagram
 | `X-Kaleido-Process-Id` | end to end | the process the call belongs to |
 | `X-Kaleido-Origin` / `X-Kaleido-Origin-Tool` | end to end | the front door (`mcp`) and the tool; informational, never an authorization input |
 | `X-Kaleido-Calling-Processor` / `X-Kaleido-Calling-Step` | this hop | the step that made the call |
+| `X-Kaleido-Caller-Chain` | bounded end-to-end path | a JSON array of application hops; accepted only from `Kaleido:Http:CallerChain:TrustedNetworks` (loopback in Development), otherwise restarted from the authenticated token's `azp` or nearest `act`; never authorization evidence |
 
 The caller's identity is never read from headers: it comes from the authenticated principal, and
 handlers and sources read it from `IKaleidoCorrelationContextAccessor` (`CallerName`, `CallerId`,
-`CallerActor`). Who may do what is ASP.NET's authorization, on the principal itself.
+`CallerActor`, `CallerChain`). Kaleido appends its service name on outbound calls, but the chain is
+an informational audit record, not proof: the platform gateway must strip caller-chain headers
+from outside requests. Who may do what is ASP.NET's authorization, on the principal itself.

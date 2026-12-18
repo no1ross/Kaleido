@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Hosting.AspNet;
@@ -37,6 +38,7 @@ public static partial class KaleidoEndpointRouteBuilderExtensions
             }
         }
 
+        endpoints.MapKaleidoHealth();
         return root;
     }
 
@@ -115,6 +117,12 @@ public static partial class KaleidoEndpointRouteBuilderExtensions
                 "Call AddServer() before mapping local Kaleido HTTP endpoints.");
         if (server.AuthorizationMode == KaleidoAuthorizationMode.None)
         {
+            if (!services.GetRequiredService<IHostEnvironment>().IsDevelopment())
+            {
+                throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidOptions,
+                    "Local Kaleido HTTP endpoints cannot use AuthorizationMode None outside Development.");
+            }
+
             LogAuthorizationDisabled(services.GetRequiredService<ILoggerFactory>().CreateLogger("Kaleido.Hosting.AspNet"));
         }
         else if (services.GetService<IAuthenticationSchemeProvider>()?.GetAllSchemesAsync().GetAwaiter().GetResult().Any() != true)

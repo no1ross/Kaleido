@@ -33,6 +33,7 @@ public sealed class TestControlRegistry : IAsyncDisposable
             .ConfigureWebHost(web =>
             {
                 web.UseTestServer();
+                web.UseUrls("https://localhost");
                 web.ConfigureServices(services =>
                 {
                     services.AddRouting();

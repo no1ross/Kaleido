@@ -66,11 +66,14 @@ public sealed record ProcessEventContext
     public Kaleido.Observability.KaleidoCaller? Caller { get; init; }
 
     /// <summary>
-    /// The application acting for the caller on the hop that produced this event (a calling service or a
-    /// front door), from the principal's actor claim - never from headers (ADR 0022). <see langword="null"/>
-    /// when the principal names none.
+    /// The entry application named by the authenticated token's <c>azp</c> or nearest <c>act</c>,
+    /// never from a header. Later hops may forward the same token; <see cref="CallerChain"/> records
+    /// their informational path. <see langword="null"/> when the principal names none.
     /// </summary>
     public string? CallerActor { get; init; }
+
+    /// <summary>The informational ordered caller path; never authorization evidence.</summary>
+    public IReadOnlyList<string> CallerChain { get; init; } = [];
 
     /// <summary>
     /// The front door the request came through (e.g. <c>mcp</c>), end-to-end (<c>X-Kaleido-Origin</c>).

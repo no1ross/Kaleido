@@ -25,7 +25,8 @@ Correlation has three kinds of fields:
 | Per-hop | `CallingStepName` | `X-Kaleido-Calling-Step` | The step in that processor that made this call. |
 | Local | `ExecutingStepName` | *(none)* | The step this service is executing; set by the runtime for a step handler's scope and used to stamp outbound calls. |
 | Local | `CallerName` / `CallerId` | *(none)* | Authenticated caller — from the request principal after authentication, never from headers. |
-| Local (per hop) | `CallerActor` | *(none)* | The application acting for the caller on this hop (a calling service, a front door): the principal's `act` claim (its `sub` when it is an object), else `azp`, else `appid`. **Trusted**: from the token, never from headers; each service reads its own caller's. |
+| Informational (bounded end-to-end path) | `CallerChain` | `X-Kaleido-Caller-Chain` | Ordered application hops, starting from the authenticated token's `azp` or nearest `act` subject; each Kaleido outbound call appends its own service. The JSON array is accepted inbound only from configured trusted networks (loopback in Development), otherwise restarted from the token. It is never authorization evidence. |
+| Local | `CallerActor` | *(none)* | The entry application named by the authenticated principal's `azp` or nearest `act` subject, never `appid` or a header. It is authenticated token metadata, not proof of any subsequent hop; see `CallerChain`. |
 
 The processor **instance id** (`KaleidoServiceOptions.InstanceId`) is local too: each
 service records its own instance id in its trace tags, events and logs. It is never sent,
@@ -92,6 +93,13 @@ authentication is registered; otherwise every caller looks anonymous, and a hand
 that has not seen the process fails with `pro_process_not_found` because the calling processor is
 dropped.)
 
+`CallerChain` has a separate, narrower network trust boundary: only
+`Kaleido:Http:CallerChain:TrustedNetworks` may forward its bounded JSON header, and only on
+an authenticated request. Nothing outside Development is trusted by default; Development trusts loopback. An untrusted or malformed chain
+is discarded and restarted from the authenticated token's `azp` (else nearest `act`). The
+platform's outside gateway must strip inbound caller-chain headers. These are audit hints, not
+an authorization input, even when they came from a trusted internal network.
+
 Override the predicate to apply a custom policy (e.g. service-account-only trust):
 
 ```csharp
@@ -115,10 +123,11 @@ Anonymous requests get `CallerName = null`, `CallerId = null`. The caller's role
 authorization reads them from `HttpContext.User` through ASP.NET ([AUTHORIZATION.md](authorization.md), #574).
 `KaleidoCorrelationContext.Caller` (`KaleidoCaller { Name, Id }`) is the caller as Kaleido tags it.
 
-These fields feed the **caller tags** and audit, never authorization - see
-[`AUTHORIZATION.md`](authorization.md). They are **not** propagated outbound: each hop derives
-its own caller identity from its own authenticated principal. Service-to-service calls must carry
-credentials the next hop can authenticate (e.g. a bearer token) - the transport's job, not Kaleido's.
+These principal-derived fields feed the **caller tags** and audit, never authorization - see
+[`AUTHORIZATION.md`](authorization.md). They are **not** propagated as identity headers: each hop
+derives its own caller identity from its authenticated principal. The separate informational
+`CallerChain` is forwarded only to trusted platform peers with this service appended. Service-to-service
+calls carry a credential the next hop can authenticate (e.g. a bearer token); Kaleido does not issue it.
 
 ### Caller tags (tagging only)
 
