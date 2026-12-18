@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Http.Resilience;
 using Polly.CircuitBreaker;
@@ -36,9 +35,24 @@ public static class KaleidoHttpClientPipelineServiceCollectionExtensions
             throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions, "Kaleido:Client:BaseUrl must be an absolute http or https gateway URL without embedded credentials.");
         }
 
+        var transport = builder.Configuration.GetSection("Kaleido:Http")
+            .BindOver(new KaleidoHttpTransportOptions(), ConfigurationErrorCodes.InvalidHttpOptions).Transport;
+        if (!Enum.IsDefined(transport))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidHttpOptions,
+                "Kaleido:Http:Transport must be RequireHttps or SecuredByPlatform.");
+        }
+
+        if (transport == KaleidoHttpTransport.RequireHttps
+            && ((configured.BaseUrl is { } url && Uri.TryCreate(url, UriKind.Absolute, out var address) && !string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                || configured.Targets.Any(target => !string.Equals(new Uri(target.BaseUrl, UriKind.Absolute).Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))))
+        {
+            throw new KaleidoConfigurationException(HttpClientErrorCodes.InvalidClientOptions,
+                "Kaleido:Client:BaseUrl and Targets require HTTPS unless Kaleido:Http:Transport is explicitly SecuredByPlatform.");
+        }
+
         services.AddSingleton(configured);
         services.TryAddSingleton<KaleidoDependencyState>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoClientTransportCheck>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, KaleidoClientHandlerFilter>());
         return builder;
     }

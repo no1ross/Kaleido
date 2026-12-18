@@ -91,12 +91,13 @@ public sealed class QueryEventFactoryTests
     [Fact]
     public void CreateQueryExecuted_RecordsTheOriginAndTheCallersActor()
     {
-        var correlation = new KaleidoCorrelationContext { RequestId = "test-request", Origin = "mcp", OriginTool = "clinic_patient", CallerActor = "radiology" };
+        var correlation = new KaleidoCorrelationContext { RequestId = "test-request", Origin = "mcp", OriginTool = "clinic_patient", CallerActor = "radiology", CallerChain = ["ui", "radiology"] };
         var details = new QueryObservationDetails("test-context", null, true, QueryExecutionMode.LocalView);
 
         var envelope = Sut.CreateQueryExecuted<TestView>(correlation, details, new QueryRequest(), new QueryResult<TestView>(0, 0, 10, []));
 
         Assert.Equal(("mcp", "clinic_patient", "radiology"), (envelope.Context.Origin, envelope.Context.OriginTool, envelope.Context.CallerActor));
+        Assert.Equal(["ui", "radiology"], envelope.Context.CallerChain);
     }
 
     [Fact]

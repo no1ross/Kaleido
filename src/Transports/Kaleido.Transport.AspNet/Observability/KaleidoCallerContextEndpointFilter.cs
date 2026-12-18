@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Transport.AspNet.Observability;
 
@@ -30,6 +33,9 @@ internal sealed class KaleidoCallerContextEndpointFilter
 internal static class KaleidoCallerContextHttpContextExtensions
 {
     private const string SubjectClaimType = "sub";
+    private static readonly Action<ILogger, Exception?> LogIgnoredChain =
+        LoggerMessage.Define(LogLevel.Warning, new EventId(574, "IgnoredCallerChain"),
+            "Ignoring untrusted or malformed caller chain header");
 
     /// <summary>
     /// Sets the caller (name, subject id and acting app) on the request's <see cref="KaleidoCorrelationContext"/>
@@ -74,7 +80,9 @@ internal static class KaleidoCallerContextHttpContextExtensions
 
         // The application acting for the caller on this hop, from the principal only (ADR 0022).
         var callerActor = authenticated ? ActorOf(user) : null;
+        var callerChain = ReadCallerChain(httpContext, callerActor);
         Activity.Current?.SetTag(KaleidoTelemetryTags.CallerActor, callerActor);
+        Activity.Current?.SetTag(KaleidoTelemetryTags.CallerChain, JsonSerializer.Serialize(callerChain));
 
         initializer.Initialize(
             accessor.Current with
@@ -82,39 +90,87 @@ internal static class KaleidoCallerContextHttpContextExtensions
                 CallerName = callerName,
                 CallerId = callerId,
                 CallerActor = callerActor,
+                CallerChain = callerChain,
             });
     }
 
-    // RFC 8693 "act" (a JSON object naming the actor's "sub", or a plain value), else the authorized
-    // party ("azp", OpenID Connect) or Entra ID's "appid".
+    // RFC 8693 "act" (a JSON object naming the nearest actor's "sub", or a plain value), after the authorized
+    // party ("azp", OpenID Connect); Entra ID's "appid" is not an entry identity.
     private static string? ActorOf(ClaimsPrincipal user)
     {
-        if (user.FindFirst("act")?.Value is { } act)
+        if (user.FindFirst("azp")?.Value is { } azp && ValidPart(azp))
         {
-            return SubjectOf(act);
+            return azp;
         }
 
-        return user.FindFirst("azp")?.Value ?? user.FindFirst("appid")?.Value;
+        return user.FindFirst("act")?.Value is { } act ? SubjectOf(act) : null;
     }
 
-    private static string SubjectOf(string act)
+    private static IReadOnlyList<string> ReadCallerChain(HttpContext context, string? entry)
+    {
+        IReadOnlyList<string> restart = entry is { Length: > 0 } && ValidPart(entry) ? [entry] : [];
+        var header = context.Request.Headers[KaleidoCorrelationHeaders.CallerChain];
+        if (header.Count == 0)
+        {
+            return restart;
+        }
+
+        var options = context.RequestServices.GetService<KaleidoHttpServerOptions>();
+        var address = context.Connection.RemoteIpAddress;
+        var trusted = context.User.Identity?.IsAuthenticated == true && address is not null
+            && ((context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true && IPAddress.IsLoopback(address))
+                || options?.CallerChain.TrustedNetworks.Any(network => IPNetwork.TryParse(network, out var parsed) && parsed.Contains(address)) == true);
+        if (trusted && header.Count == 1 && header[0] is { Length: <= 1024 } raw)
+        {
+            try
+            {
+                var chain = JsonSerializer.Deserialize<string[]>(raw);
+                if (chain is { Length: > 0 and <= 16 } && chain.All(ValidPart))
+                {
+                    return chain;
+                }
+            }
+            catch (JsonException)
+            {
+                return IgnoreChain(context, restart);
+            }
+        }
+
+        return IgnoreChain(context, restart);
+    }
+
+    private static IReadOnlyList<string> IgnoreChain(HttpContext context, IReadOnlyList<string> restart)
+    {
+        if (context.RequestServices.GetService<ILogger<KaleidoCallerContextEndpointFilter>>() is { } logger)
+        {
+            LogIgnoredChain(logger, null);
+        }
+        return restart;
+    }
+
+    private static bool ValidPart(string? part) =>
+        part is { Length: > 0 and <= 128 }
+        && part.All(c => !char.IsControl(c) && !char.IsWhiteSpace(c));
+
+    private static string? SubjectOf(string act)
     {
         if (!act.TrimStart().StartsWith('{'))
         {
-            return act;
+            return ValidPart(act) ? act : null;
         }
 
         try
         {
             using var document = JsonDocument.Parse(act);
-
-            return document.RootElement.TryGetProperty("sub", out var subject) && subject.ValueKind == JsonValueKind.String
-                ? subject.GetString() ?? act
-                : act;
+            var subject = document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("sub", out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+            return ValidPart(subject) ? subject : null;
         }
         catch (JsonException)
         {
-            return act;
+            return null;
         }
     }
 }

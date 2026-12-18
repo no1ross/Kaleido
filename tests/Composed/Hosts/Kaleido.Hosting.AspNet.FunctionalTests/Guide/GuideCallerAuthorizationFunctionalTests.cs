@@ -11,6 +11,7 @@ using Kaleido.Queryable.Client;
 using Kaleido.Registry.Client;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +30,7 @@ public sealed class GuideCallerAuthorizationFunctionalTests : IAsyncLifetime
         authority = await StartAuthorityAsync();
         var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         builder.Services.AddKaleido(builder.Configuration, new()
@@ -190,7 +191,7 @@ public sealed class GuideCallerAuthorizationFunctionalTests : IAsyncLifetime
     private static async Task<WebApplication> StartAuthorityAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(policies =>
         {

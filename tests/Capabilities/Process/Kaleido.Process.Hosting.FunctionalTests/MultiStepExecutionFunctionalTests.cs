@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kaleido.Provider.InMemory;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -409,7 +410,7 @@ public sealed class MultiStepExecutionFunctionalTests
     private static async Task<WebApplication> StartAsync(bool includeFrameworkMessages = false)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<ReceivedInput>();
         builder.Services.AddSingleton<SeedRuns>();
         builder.Services.AddSingleton<RepeatRuns>();

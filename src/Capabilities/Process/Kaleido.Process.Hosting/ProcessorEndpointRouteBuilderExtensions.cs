@@ -59,6 +59,7 @@ public static partial class ProcessorEndpointRouteBuilderExtensions
             method.MakeGenericMethod(step.StepType).Invoke(null, [group, published, authorization, server]);
         }
 
+        endpoints.MapKaleidoHealth();
         return group;
     }
 

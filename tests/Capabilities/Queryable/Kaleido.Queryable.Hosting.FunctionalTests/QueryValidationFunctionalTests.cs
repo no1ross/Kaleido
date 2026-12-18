@@ -6,6 +6,7 @@ using Kaleido.Eventing;
 using Kaleido.Transport.AspNet;
 using Kaleido.Storage;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -104,7 +105,7 @@ public sealed class QueryValidationFunctionalTests
     {
         var logs = new ConcurrentQueue<(LogLevel Level, string Text)>();
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug).AddProvider(new CapturingLoggerProvider(logs)));
         var outbox = new Mock<IKaleidoOutboxStore>();
         outbox.Setup(store => store.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -259,7 +260,7 @@ public sealed class InformationRequestFunctionalTests
     private static async Task<WebApplication> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddSingleton(new ProcessHttpServerFunctionalTests.StoredProcesses());
         builder.Services.AddSingleton(new ProcessHttpServerFunctionalTests.StoredIdempotency());

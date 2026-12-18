@@ -5,6 +5,7 @@ using Kaleido.Provider.SQLite;
 using Kaleido.Server;
 using Kaleido.Transport.Contracts;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -119,7 +120,7 @@ public sealed class MultiNodeRouterFunctionalTests
     private static async Task<WebApplication> StartNodeAsync(string path, FakeTimeProvider time)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<TimeProvider>(time);
         builder.Services.Configure<MemoryCacheOptions>(options => options.Clock = new RouterClock(time));
         builder.Services.AddKaleido(builder.Configuration, new()

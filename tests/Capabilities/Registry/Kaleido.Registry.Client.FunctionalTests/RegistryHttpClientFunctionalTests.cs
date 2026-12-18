@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,11 +17,11 @@ public sealed class RegistryHttpClientFunctionalTests
     public async Task FixedEndpointClient_RegistersReadsConditionallyRenewsAndDeregisters()
     {
         await using var authority = await StartAuthorityAsync();
-        using var gatewayClient = new HttpClient(authority.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost/") };
+        using var gatewayClient = new HttpClient(authority.GetTestServer().CreateHandler()) { BaseAddress = new Uri("https://localhost/") };
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         }).Build();
         services.AddKaleido(configuration, new()
         {
@@ -82,13 +83,13 @@ public sealed class RegistryHttpClientFunctionalTests
             InnerHandler = authority.GetTestServer().CreateHandler(),
         })
         {
-            BaseAddress = new Uri("http://localhost/"),
+            BaseAddress = new Uri("https://localhost/"),
         };
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Client:BaseUrl"] = "http://localhost/",
+            ["Kaleido:Client:BaseUrl"] = "https://localhost/",
         });
         builder.Services.AddKaleido(builder.Configuration, new()
         {
@@ -179,7 +180,7 @@ public sealed class RegistryHttpClientFunctionalTests
         {
             EnvironmentName = enforceAuthorization ? Environments.Production : Environments.Development,
         });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (enforceAuthorization)
         {
             builder.Services.AddTestJwtBearer();

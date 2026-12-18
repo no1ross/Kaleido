@@ -162,6 +162,7 @@ public sealed class QueryableObservabilityTests
         Assert.Equal("REQ-001", activity.GetTagItem(KaleidoTelemetryTags.RequestId));
         Assert.Equal("calling-processor", activity.GetTagItem(KaleidoTelemetryTags.CallingProcessor));
         Assert.Equal("calling-step", activity.GetTagItem(KaleidoTelemetryTags.CallingStep));
+        Assert.Equal(["pega", "mcp"], Assert.IsType<string[]>(activity.GetTagItem(KaleidoTelemetryTags.CallerChain)));
         Assert.Equal(processId.ToString(), activity.GetTagItem(KaleidoTelemetryTags.ProcessId));
         Assert.Equal("grid", activity.GetTagItem(QueryableTelemetry.TagQueryView));
         Assert.Equal(false, activity.GetTagItem(QueryableTelemetry.TagQueryDirect));
@@ -297,7 +298,8 @@ public sealed class QueryableObservabilityTests
                     RequestId = "REQ-001",
                     ProcessId = processId,
                     CallingProcessorName = "calling-processor",
-                    CallingStepName = "calling-step"
+                    CallingStepName = "calling-step",
+                    CallerChain = ["pega", "mcp"],
                 });
 
         return new QueryableObservability(

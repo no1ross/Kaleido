@@ -1,6 +1,7 @@
 using Kaleido.Transport.AspNet.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Transport.AspNet;
 
@@ -51,7 +52,25 @@ public static class KaleidoHttpServerServiceCollectionExtensions
         var httpOptions = builder.Configuration
             .GetSection(KaleidoHttpServerOptions.SectionName)
             .BindOver(options ?? new KaleidoHttpServerOptions(), ConfigurationErrorCodes.InvalidHttpOptions);
+        if (!Enum.IsDefined(httpOptions.Transport))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidHttpOptions,
+                "Kaleido:Http:Transport must be RequireHttps or SecuredByPlatform.");
+        }
+
+        if (httpOptions.CallerChain?.TrustedNetworks is not { } networks
+            || networks.Any(network => !System.Net.IPNetwork.TryParse(network, out _)))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidHttpOptions,
+                "Kaleido:Http:CallerChain:TrustedNetworks must contain valid IP addresses or CIDR networks.");
+        }
+
+        httpOptions.Health.ValidateHealth();
+        httpOptions = httpOptions with { CallerChain = httpOptions.CallerChain with { TrustedNetworks = [.. networks] } };
         builder.Services.AddSingleton(httpOptions);
+        builder.Services.AddSingleton<KaleidoHealthEndpointRouteBuilderExtensions.MappingState>();
+        builder.Services.AddHealthChecks();
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoHttpListenerTransportCheck>());
 
         // Capability authorization is ASP.NET's (#574): the typed routes' policies, and the same policies
         // checked by IAuthorizationService on the dynamic paths. 401/403 responses are produced by the

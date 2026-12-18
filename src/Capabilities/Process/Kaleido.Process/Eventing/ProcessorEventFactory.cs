@@ -50,6 +50,7 @@ internal sealed class ProcessorEventFactory(
             CallingStepName = correlation.CallingStepName,
             Caller = correlation.Caller,
             CallerActor = correlation.CallerActor,
+            CallerChain = correlation.CallerChain,
             Origin = correlation.Origin,
             OriginTool = correlation.OriginTool,
         };

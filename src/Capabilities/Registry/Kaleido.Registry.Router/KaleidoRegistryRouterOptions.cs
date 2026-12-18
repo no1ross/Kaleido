@@ -33,6 +33,21 @@ public sealed record KaleidoRegistryRouterOptions : IKaleidoOptions
         }
     }
 
+    internal static void ValidateTransport(KaleidoRegistryRouterOptions options, KaleidoHttpTransport transport)
+    {
+        if (!Enum.IsDefined(transport))
+        {
+            throw new KaleidoConfigurationException(ConfigurationErrorCodes.InvalidHttpOptions,
+                "Kaleido:Http:Transport must be RequireHttps or SecuredByPlatform.");
+        }
+
+        if (transport == KaleidoHttpTransport.RequireHttps && options.Targets.Any(target =>
+            !Uri.TryCreate(target.BaseUrl, UriKind.Absolute, out var address) || !string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw Invalid();
+        }
+    }
+
     private static bool ValidTarget(KaleidoRegistryRouterTargetOptions target)
     {
         if (!KaleidoServiceOptions.IsValidServiceName(target.ServiceName)

@@ -1,6 +1,7 @@
 using System.Net;
 using Kaleido.Guide.Examples.Deployment;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,19 +29,29 @@ public sealed class DeploymentExampleTests : IDisposable
     public async Task ReadyRoute_ExcludesAnUnhealthyDependencyFromTheGuideHost()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
+        builder.Services.AddKaleido(builder.Configuration, new()
+        {
+            ServiceName = "operations",
+            ServiceVersion = "1",
+            Assemblies = [typeof(DeploymentExampleTests).Assembly],
+            TypeFilter = _ => false,
+        }).AddHttp();
         builder.Services.AddHealthChecks()
             .AddCheck("own-store", () => HealthCheckResult.Healthy(), tags: ["ready"])
             .AddCheck("dependency", () => HealthCheckResult.Unhealthy(), tags: ["dependency"]);
         await using var app = builder.Build();
+        app.MapKaleido();
         Operations.MapOperations(app);
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
         using var all = await client.GetAsync("/health", TestContext.Current.CancellationToken);
         using var ready = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+        using var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, all.StatusCode);
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
         await app.StopAsync(TestContext.Current.CancellationToken);
     }
 

@@ -313,6 +313,7 @@ var registryTime = new ManualTimeProvider();
 registryBuilder.Services.AddSingleton<TimeProvider>(registryTime);
 registryBuilder.Services.Configure<Microsoft.Extensions.Caching.Memory.MemoryCacheOptions>(options => options.Clock = registryTime);
 registryBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+registryBuilder.Configuration["Kaleido:Http:Transport"] = "SecuredByPlatform";
 registryBuilder.Services.AddKaleido(registryBuilder.Configuration, new()
 {
     ServiceName = "registry",
@@ -329,10 +330,11 @@ await registryApp.StartAsync();
 var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var availabilityRead = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 var gatewayTarget = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, EnvironmentName = "Development" });
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
 {
+    ["Kaleido:Http:Transport"] = "SecuredByPlatform",
     ["Kaleido:Client:BaseUrl"] = registryApp.Urls.First(),
     // AddMcp() requires it: the agent's token is exchanged, never passed through (#574).
     ["Kaleido:Client:OnBehalfOfCalls"] = "Exchange",
@@ -423,6 +425,7 @@ try
         ?? throw new Exception("local Registry catalog was missing");
     var combinedBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, EnvironmentName = "Development" });
     combinedBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+    combinedBuilder.Configuration["Kaleido:Http:Transport"] = "SecuredByPlatform";
     combinedBuilder.Services.AddKaleido(combinedBuilder.Configuration, new()
     {
         ServiceName = "combined-registry", ServiceVersion = "1", Assemblies = [typeof(StartStep).Assembly], TypeFilter = _ => false,
@@ -643,8 +646,9 @@ using Kaleido.Server;
 // No central Registry host or participation is created in this process.
 var database = Path.Combine(Path.GetTempPath(), "kaleido-direct-" + Guid.NewGuid().ToString("N") + ".db");
 var connection = "Data Source=" + database;
-var targetBuilder = WebApplication.CreateBuilder(args);
+var targetBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, EnvironmentName = "Development" });
 targetBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+targetBuilder.Configuration["Kaleido:Http:Transport"] = "SecuredByPlatform";
 targetBuilder.Services.AddKaleido(targetBuilder.Configuration, new()
 {
     ServiceName = "host",
@@ -673,9 +677,10 @@ try
         return 1;
     }
 
-    var consumerBuilder = WebApplication.CreateBuilder(args);
+    var consumerBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, EnvironmentName = "Development" });
     consumerBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     {
+        ["Kaleido:Http:Transport"] = "SecuredByPlatform",
         ["Kaleido:Client:Targets:0:ServiceName"] = "host",
         ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
         ["Kaleido:Client:Targets:0:BaseUrl"] = targetApp.Urls.First(),

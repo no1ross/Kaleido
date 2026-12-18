@@ -5,6 +5,7 @@ using Kaleido.Process.Eventing;
 using Kaleido.Provider.InMemory;
 using Kaleido.Provider.SQLite;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -127,7 +128,7 @@ public sealed class PersistenceFailureFunctionalTests
             var publisher = new RecordingPublisher();
             var runs = new RecordRuns();
             var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
+            builder.WebHost.UseTestServer().UseUrls("https://localhost");
             builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.AddSingleton(refusal);
             builder.Services.AddSingleton(publisher);

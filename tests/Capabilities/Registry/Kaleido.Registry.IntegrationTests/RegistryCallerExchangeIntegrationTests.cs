@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +67,7 @@ public sealed class RegistryCallerExchangeIntegrationTests
     private static async Task<WebApplication> StartAuthorityAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(policies =>
         {
@@ -96,7 +97,7 @@ public sealed class RegistryCallerExchangeIntegrationTests
     private static async Task<WebApplication> StartProxyAsync(WebApplication authority)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Kaleido:Client:BaseUrl"] = "https://localhost/",

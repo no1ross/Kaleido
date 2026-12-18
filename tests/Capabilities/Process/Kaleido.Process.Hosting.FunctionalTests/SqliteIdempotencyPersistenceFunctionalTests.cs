@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Kaleido.Provider.SQLite;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -294,7 +295,7 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
     private static async Task<WebApplication> StartAsync(string path, string service, TimeProvider? clock = null, string version = "1", WebApplication? target = null)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (clock is not null)
         {
             builder.Services.AddSingleton(clock);
@@ -389,7 +390,7 @@ public sealed class SqliteIdempotencyPersistenceFunctionalTests
         public async Task<ProcessStepHandlerResult> ExecuteAsync(SharedDbHandoffStep step, ProcessStepContext context, CancellationToken cancellationToken)
         {
             using var client = clients.CreateClient("sqlite-target");
-            using var request = new HttpRequestMessage(HttpMethod.Post, "http://localhost/processes/steps/startstep")
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://localhost/processes/steps/startstep")
             {
                 Content = JsonContent.Create(new { processStep = new { } }, options: KaleidoJsonOptions.Options),
             };

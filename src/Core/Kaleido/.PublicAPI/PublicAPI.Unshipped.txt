@@ -20,6 +20,7 @@ const Kaleido.Exceptions.FrameworkErrorCodes.TypeMismatch = "type_mismatch" -> s
 const Kaleido.Exceptions.FrameworkErrorCodes.UnsupportedDataType = "unsupported_data_type" -> string!
 const Kaleido.KaleidoServiceOptions.MaxServiceVersionLength = 64 -> int
 const Kaleido.Observability.KaleidoTelemetryTags.CallerActor = "kaleido.caller.actor" -> string!
+const Kaleido.Observability.KaleidoTelemetryTags.CallerChain = "kaleido.caller.chain" -> string!
 const Kaleido.Observability.KaleidoTelemetryTags.CallingProcessor = "kaleido.calling.processor" -> string!
 const Kaleido.Observability.KaleidoTelemetryTags.CallingStep = "kaleido.calling.step" -> string!
 const Kaleido.Observability.KaleidoTelemetryTags.Origin = "kaleido.origin" -> string!
@@ -112,6 +113,8 @@ Kaleido.Observability.KaleidoCorrelationContext.<Clone>$() -> Kaleido.Observabil
 Kaleido.Observability.KaleidoCorrelationContext.Caller.get -> Kaleido.Observability.KaleidoCaller?
 Kaleido.Observability.KaleidoCorrelationContext.CallerActor.get -> string?
 Kaleido.Observability.KaleidoCorrelationContext.CallerActor.init -> void
+Kaleido.Observability.KaleidoCorrelationContext.CallerChain.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kaleido.Observability.KaleidoCorrelationContext.CallerChain.init -> void
 Kaleido.Observability.KaleidoCorrelationContext.CallerId.get -> string?
 Kaleido.Observability.KaleidoCorrelationContext.CallerId.init -> void
 Kaleido.Observability.KaleidoCorrelationContext.CallerName.get -> string?

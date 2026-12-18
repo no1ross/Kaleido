@@ -6,6 +6,7 @@ using Kaleido.Process.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,8 @@ public sealed class ProcessHttpServerFunctionalTests
     {
         await using var app = await StartAsync();
         using var client = Client(app);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
         var requestId = Guid.NewGuid().ToString("N");
         client.DefaultRequestHeaders.TryAddWithoutValidation(KaleidoCorrelationHeaders.RequestId, requestId);
         using var execute = await client.PostAsJsonAsync(StepUrl,
@@ -702,7 +705,7 @@ public sealed class ProcessHttpServerFunctionalTests
         bool includeVisibility = false, bool includeFrameworkMessages = false, bool includeOptionalEnumStep = false)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         if (includePolicyStep)
         {

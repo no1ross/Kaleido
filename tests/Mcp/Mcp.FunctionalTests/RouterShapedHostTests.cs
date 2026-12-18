@@ -21,7 +21,7 @@ public sealed class RouterShapedHostTests
             o.ValidateOnBuild = true;
         });
         builder.Configuration["Kaleido:ServiceName"] = "mcp-reader";
-        builder.Configuration["Kaleido:Client:BaseUrl"] = "http://registry.test/";
+        builder.Configuration["Kaleido:Client:BaseUrl"] = "https://registry.test/";
         builder.Configuration["Kaleido:Client:OnBehalfOfCalls"] = "Exchange";
 
         builder.Services.AddKaleido(builder.Configuration, new()

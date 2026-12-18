@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Kaleido.Transport.Client.Pipeline;
 
 internal static class KaleidoHttpCorrelationStamper
@@ -10,6 +12,24 @@ internal static class KaleidoHttpCorrelationStamper
         if (context.RequestId.Sanitize() is { } requestId)
         {
             request.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.RequestId, requestId);
+        }
+
+        if (localServiceName is { Length: > 0 and <= 128 } serviceName
+            && serviceName.All(c => !char.IsControl(c) && !char.IsWhiteSpace(c)))
+        {
+            var chain = context.CallerChain
+                .Where(part => part is { Length: > 0 and <= 128 } && part.All(c => !char.IsControl(c) && !char.IsWhiteSpace(c)))
+                .TakeLast(15)
+                .Append(serviceName)
+                .ToList();
+            var value = JsonSerializer.Serialize(chain);
+            while (value.Length > 1024 && chain.Count > 1)
+            {
+                chain.RemoveAt(0);
+                value = JsonSerializer.Serialize(chain);
+            }
+
+            request.Headers.TryAddWithoutValidation(KaleidoCorrelationHeaders.CallerChain, value);
         }
 
         if (context.Origin.Sanitize() is { } origin)

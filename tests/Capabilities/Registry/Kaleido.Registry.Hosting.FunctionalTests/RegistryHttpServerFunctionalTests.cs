@@ -10,6 +10,7 @@ using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Caching.Memory;
@@ -28,7 +29,7 @@ public sealed class RegistryHttpServerFunctionalTests
     public async Task ProductionAuthority_RejectsUnauthenticatedRegistration()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -52,6 +53,8 @@ public sealed class RegistryHttpServerFunctionalTests
     {
         await using var app = await StartAsync();
         using var client = app.GetTestClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
         var id = Guid.NewGuid();
 
         using var registration = await client.PostAsJsonAsync("/registry/instances", Registration(id), KaleidoJsonOptions.Options, TestContext.Current.CancellationToken);
@@ -920,7 +923,7 @@ public sealed class RegistryHttpServerFunctionalTests
         {
             EnvironmentName = enforceAuthorization || zeroTrust ? Environments.Production : Environments.Development,
         });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         if (fakeTime is not null)
         {
             builder.Services.AddSingleton<TimeProvider>(fakeTime);

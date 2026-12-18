@@ -138,6 +138,7 @@ public class McpClinicFixture : IAsyncLifetime
                 .ConfigureWebHost(web =>
                 {
                     web.UseTestServer();
+                    web.UseUrls("https://localhost");
 
                     web.ConfigureServices(services =>
                     {
@@ -283,9 +284,11 @@ public class McpClinicFixture : IAsyncLifetime
     private async Task<IHost> StartWardAsync()
     {
         var ward = await new HostBuilder()
+            .UseEnvironment(Environments.Development)
             .ConfigureWebHost(web =>
             {
                 web.UseTestServer();
+                web.UseUrls("https://localhost");
                 web.ConfigureServices(services =>
                 {
                     services.AddRouting();

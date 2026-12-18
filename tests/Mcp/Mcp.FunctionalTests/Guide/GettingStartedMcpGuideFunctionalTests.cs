@@ -3,11 +3,13 @@ using Kaleido.Guide.Examples.Callers;
 using Kaleido.Guide.Examples.GettingStarted;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -55,8 +57,8 @@ public sealed class GettingStartedMcpGuideFunctionalTests
 
     private static async Task<WebApplication> StartPublisherAsync(TestControlRegistry registry)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddTestJwtBearer();
         OrdersService.AddOrdersWithCentralRegistry(builder.Services, builder.Configuration);
@@ -76,7 +78,7 @@ public sealed class GettingStartedMcpGuideFunctionalTests
     private static async Task<WebApplication> StartReaderAsync(TestControlRegistry registry, WebApplication publisher)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = "https://localhost/" });
         builder.Services.AddSingleton<ITokenExchange, SignedTokenExchange>();
         OrdersService.AddOrdersWithMcp(builder.Services, builder.Configuration);

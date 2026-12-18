@@ -1,6 +1,7 @@
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -34,7 +35,7 @@ internal static class RedisRegistryTestHost
         {
             EnvironmentName = enforceAuthorization ? Environments.Production : Environments.Development,
         });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<TimeProvider>(time);
         builder.Services.Configure<MemoryCacheOptions>(options => options.Clock = new RedisRegistryClock(time));
         if (enforceAuthorization)

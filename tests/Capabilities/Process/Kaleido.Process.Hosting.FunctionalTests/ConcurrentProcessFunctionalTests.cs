@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Kaleido.Provider.InMemory;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -104,7 +105,7 @@ public sealed class ConcurrentProcessFunctionalTests
     private static async Task<WebApplication> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<SlowGate>();
         builder.Services.AddKaleido(builder.Configuration, new()
         {

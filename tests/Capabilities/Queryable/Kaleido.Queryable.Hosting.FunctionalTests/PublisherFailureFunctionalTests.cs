@@ -6,6 +6,7 @@ using Kaleido.Transport.AspNet;
 using Kaleido.Provider.InMemory;
 using Kaleido.Queryable.Hosting.FunctionalTests.Contract;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -37,7 +38,7 @@ public sealed class PublisherFailureFunctionalTests
     private static async Task<WebApplication> StartAsync(FailingPublisher publisher)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<ContractRecords>();
         builder.Services.AddSingleton(publisher);
         builder.Services.AddKaleido(builder.Configuration, new()

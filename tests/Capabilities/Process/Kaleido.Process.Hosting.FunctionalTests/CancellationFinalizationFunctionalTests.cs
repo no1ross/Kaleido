@@ -5,6 +5,7 @@ using Kaleido.Process.Eventing;
 using Kaleido.Provider.InMemory;
 using Kaleido.Provider.SQLite;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -104,7 +105,7 @@ public sealed class CancellationFinalizationFunctionalTests
             var cancellation = new CancellationControl();
             var publisher = new RecordingPublisher();
             var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
+            builder.WebHost.UseTestServer().UseUrls("https://localhost");
             builder.Services.AddSingleton(cancellation);
             builder.Services.AddSingleton(publisher);
             var kaleido = builder.Services.AddKaleido(builder.Configuration, new()

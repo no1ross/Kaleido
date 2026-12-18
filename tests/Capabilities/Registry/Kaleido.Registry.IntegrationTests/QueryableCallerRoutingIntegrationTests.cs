@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Testing.Identity;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,7 +71,7 @@ public sealed class QueryableCallerRoutingIntegrationTests
     private static async Task<WebApplication> StartAuthorityAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(policies =>
         {
@@ -100,7 +101,7 @@ public sealed class QueryableCallerRoutingIntegrationTests
     private static async Task<WebApplication> StartPublisherAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer(CatalogAudience);
         var outbox = new Mock<IKaleidoOutboxStore>();
         outbox.Setup(x => x.AddAsync(It.IsAny<IReadOnlyCollection<KaleidoOutboxEvent>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
@@ -128,7 +129,7 @@ public sealed class QueryableCallerRoutingIntegrationTests
     private static async Task<WebApplication> StartProxyAsync(WebApplication authority, WebApplication publisher, TaskCompletionSource<bool> read)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Kaleido:Client:BaseUrl"] = "https://localhost/",

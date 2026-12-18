@@ -115,6 +115,10 @@ internal sealed partial class QueryableObservability(
         activity?.SetTag(KaleidoTelemetryTags.ProcessorInstanceId, serviceOptions.InstanceId.ToString());
         activity?.SetTag(KaleidoTelemetryTags.CallingProcessor, correlation.CallingProcessorName);
         activity?.SetTag(KaleidoTelemetryTags.CallingStep, correlation.CallingStepName);
+        if (correlation.CallerChain.Count > 0)
+        {
+            activity?.SetTag(KaleidoTelemetryTags.CallerChain, correlation.CallerChain.ToArray());
+        }
 
         if (correlation.ProcessId.HasValue)
         {

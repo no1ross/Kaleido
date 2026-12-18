@@ -27,9 +27,12 @@ public static class KaleidoRegistryRouterServiceCollectionExtensions
         var supplied = routerOptions ?? new KaleidoRegistryRouterOptions();
         var codeOptions = supplied with
         {
-            Targets = supplied.Targets is null ? [] : [.. supplied.Targets.OfType<KaleidoRegistryRouterTargetOptions>().Select(target => target with { })],
+            Targets = [.. supplied.Targets.OfType<KaleidoRegistryRouterTargetOptions>().Select(target => target with { })],
         };
         builder.AddCentralRegistry(registryOptions, serverOptions, httpOptions);
+        var transport = (builder.Services.Last(descriptor => descriptor.ServiceType == typeof(KaleidoHttpServerOptions))
+            .ImplementationInstance as KaleidoHttpServerOptions)?.Transport ?? KaleidoHttpTransport.RequireHttps;
+        KaleidoRegistryRouterOptions.ValidateTransport(builder.BindOptions(routerOptions), transport);
         builder.Services.TryAddSingleton<IConfiguration>(builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(codeOptions);

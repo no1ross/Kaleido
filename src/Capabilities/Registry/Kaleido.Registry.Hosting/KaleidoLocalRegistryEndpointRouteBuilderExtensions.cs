@@ -36,6 +36,7 @@ public static class KaleidoLocalRegistryEndpointRouteBuilderExtensions
             .Produces(StatusCodes.Status304NotModified)
             .Produces<RegistryErrorResponse>(StatusCodes.Status406NotAcceptable)
             .ProducesKaleidoErrors();
+        endpoints.MapKaleidoHealth();
         return group;
     }
 

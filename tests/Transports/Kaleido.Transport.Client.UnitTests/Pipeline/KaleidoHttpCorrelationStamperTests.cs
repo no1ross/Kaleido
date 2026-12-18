@@ -28,6 +28,61 @@ public sealed class KaleidoHttpCorrelationStamperTests : Kaleido.UnitTests.SutFi
     }
 
     [Fact]
+    public void Stamp_AppendsLocalServiceToCallerChainWithoutMutatingInboundContext()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://gateway.test/registry");
+        var context = new KaleidoCorrelationContext { CallerChain = ["ui-app", "intake"] };
+
+        request.StampKaleidoCorrelation(context, localServiceName: "radiology");
+
+        Assert.Equal("[\"ui-app\",\"intake\",\"radiology\"]", Assert.Single(request.Headers.GetValues(KaleidoCorrelationHeaders.CallerChain)));
+        Assert.Equal(["ui-app", "intake"], context.CallerChain);
+    }
+
+    [Fact]
+    public void Stamp_LongChainRetainsRecentHopsAndAlwaysAppendsThisService()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://gateway.test/registry");
+        request.StampKaleidoCorrelation(
+            new KaleidoCorrelationContext { CallerChain = Enumerable.Range(0, 16).Select(i => $"hop-{i}").ToArray() },
+            localServiceName: "radiology");
+
+        var chain = System.Text.Json.JsonSerializer.Deserialize<string[]>(Assert.Single(request.Headers.GetValues(KaleidoCorrelationHeaders.CallerChain)));
+        Assert.Equal(16, chain?.Length);
+        Assert.Equal("hop-1", chain?[0]);
+        Assert.Equal("radiology", chain?[^1]);
+    }
+
+    [Fact]
+    public void Stamp_BoundsTheSerializedCallerChainEvenWithLongValidNames()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://gateway.test/registry");
+        var hops = Enumerable.Range(0, 16).Select(index => new string((char)('a' + index), 120)).ToArray();
+
+        request.StampKaleidoCorrelation(new KaleidoCorrelationContext { CallerChain = hops }, localServiceName: "radiology");
+
+        var header = Assert.Single(request.Headers.GetValues(KaleidoCorrelationHeaders.CallerChain));
+        var chain = Assert.IsType<string[]>(System.Text.Json.JsonSerializer.Deserialize<string[]>(header));
+        Assert.True(header.Length <= 1024);
+        Assert.True(chain.Length < 16);
+        Assert.Equal("radiology", chain[^1]);
+    }
+
+    [Fact]
+    public void Stamp_DropsMalformedCallerChainPartsBeforeSending()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://gateway.test/registry");
+        var context = new KaleidoCorrelationContext
+        {
+            CallerChain = ["", "bad name", "bad\ncontrol", new string('x', 129), "valid"],
+        };
+
+        request.StampKaleidoCorrelation(context, localServiceName: "relay");
+
+        Assert.Equal("[\"valid\",\"relay\"]", Assert.Single(request.Headers.GetValues(KaleidoCorrelationHeaders.CallerChain)));
+    }
+
+    [Fact]
     public void Stamp_ExecutingStepUsesThisServicesPerHopIdentity_NotTheInboundCallers()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://gateway.test/member/1/queryable/my-context/query");

@@ -9,11 +9,16 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
 {
     private sealed class HostCredentialHandler : DelegatingHandler;
 
-    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", string? onBehalfOfCalls = null, bool directTargets = false)
+    private static IKaleidoBuilder Builder(IServiceCollection services, string? gateway = "https://gateway.test/", string? onBehalfOfCalls = null, bool directTargets = false, string? transport = null, string targetOrigin = "https://member.test")
     {
         var builder = new Mock<IKaleidoBuilder>();
         builder.Setup(x => x.Services).Returns(services);
         var settings = new Dictionary<string, string?> { ["Kaleido:Client:BaseUrl"] = gateway };
+        if (transport is not null)
+        {
+            settings["Kaleido:Http:Transport"] = transport;
+        }
+
         if (onBehalfOfCalls is not null)
         {
             settings["Kaleido:Client:OnBehalfOfCalls"] = onBehalfOfCalls;
@@ -23,7 +28,7 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
         {
             settings["Kaleido:Client:Targets:0:ServiceName"] = "member";
             settings["Kaleido:Client:Targets:0:ServiceVersion"] = "1";
-            settings["Kaleido:Client:Targets:0:BaseUrl"] = "https://member.test";
+            settings["Kaleido:Client:Targets:0:BaseUrl"] = targetOrigin;
             settings["Kaleido:Client:Targets:1:ServiceName"] = "orders";
             settings["Kaleido:Client:Targets:1:ServiceVersion"] = "2";
             settings["Kaleido:Client:Targets:1:BaseUrl"] = "https://orders.test";
@@ -66,8 +71,7 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
         Assert.Equal(new Uri("https://gateway.test/"), client.BaseAddress);
         Assert.Single(services, x => x.ImplementationInstance is KaleidoClientHandlerRegistration);
         Assert.Single(services, x => x.ImplementationInstance is KaleidoHttpClientName);
-        Assert.Single(services, x => x.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
-            && x.ImplementationType == typeof(KaleidoClientTransportCheck));
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService));
     }
 
     [Fact]
@@ -157,6 +161,44 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
         var state = provider.GetRequiredService<KaleidoDependencyState>();
         state.Observe(origin, HttpStatusCode.OK);
         Assert.False(state.Available(origin, resilienceEnabled: true));
+    }
+
+    [Theory]
+    [InlineData("http://localhost/")]
+    [InlineData("http://gateway.test/")]
+    public void AddPipeline_DefaultRejectsPlaintextGatewayEvenOnLoopback(string origin)
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), origin).AddKaleidoHttpClientPipeline());
+        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, error.Code);
+        Assert.DoesNotContain(origin, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddPipeline_DefaultRejectsPlaintextDirectTarget()
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), gateway: null,
+            directTargets: true, targetOrigin: "http://localhost").AddKaleidoHttpClientPipeline());
+        Assert.Equal(HttpClientErrorCodes.InvalidClientOptions, error.Code);
+    }
+
+    [Theory]
+    [InlineData("http://localhost/", "SecuredByPlatform")]
+    [InlineData("https://gateway.test/", "RequireHttps")]
+    public void AddPipeline_AllowsExplicitPlatformSecurityOrHttps(string origin, string mode)
+    {
+        var services = new ServiceCollection();
+        Builder(services, origin, transport: mode).AddKaleidoHttpClientPipeline();
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(KaleidoClientOptions));
+    }
+
+    [Theory]
+    [InlineData("Warn")]
+    [InlineData("Invalid")]
+    [InlineData("99")]
+    public void AddPipeline_RejectsInvalidTransportMode(string mode)
+    {
+        var error = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), transport: mode).AddKaleidoHttpClientPipeline());
+        Assert.Equal(ConfigurationErrorCodes.InvalidHttpOptions, error.Code);
     }
 
     [Fact]

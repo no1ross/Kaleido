@@ -35,6 +35,9 @@ public static class KaleidoTelemetryTags
     /// <summary>The front door's name for what started the request (the MCP tool; end-to-end, informational).</summary>
     public const string OriginTool = "kaleido.origin.tool";
 
-    /// <summary>The application acting for the caller on this hop, from the principal's actor claim.</summary>
+    /// <summary>The informational ordered application path, never authorization evidence.</summary>
+    public const string CallerChain = "kaleido.caller.chain";
+
+    /// <summary>The entry application from the authenticated principal's <c>azp</c> or nearest <c>act</c>.</summary>
     public const string CallerActor = "kaleido.caller.actor";
 }

@@ -55,7 +55,8 @@ public sealed class KaleidoOutboxEventExtensionsTests
         Assert.NotNull(published);
         Assert.Equal(envelope.Event.EventId, published.Event.EventId);
         Assert.Equal(envelope.Event.OccurredOn, published.Event.OccurredOn);
-        Assert.Equal(envelope.Context, published.Context);
+        Assert.Equal(envelope.Context with { CallerChain = published.Context.CallerChain }, published.Context);
+        Assert.Equal(envelope.Context.CallerChain, published.Context.CallerChain);
         Assert.Equal("completed", published.Event.Status);
 
         // object-typed members come back as JSON.

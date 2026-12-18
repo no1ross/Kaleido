@@ -6,6 +6,7 @@ using Kaleido.Exceptions;
 using Kaleido.Testing.Identity;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -272,7 +273,7 @@ public sealed class StandaloneProcessClientFunctionalTests
     public async Task DirectTarget_ReadsLocalV1RegistryAndExecutesPinnedProcessWithoutCentralAuthority()
     {
         var publisherBuilder = WebApplication.CreateBuilder();
-        publisherBuilder.WebHost.UseTestServer();
+        publisherBuilder.WebHost.UseTestServer().UseUrls("https://localhost");
         publisherBuilder.Services.AddTestJwtBearer();
         publisherBuilder.Services.AddAuthorization(policies => policies.AddPolicy("local-reader", policy =>
             policy.RequireAssertion(context => context.User.HasClaim("client_id", "reader-app")
@@ -434,7 +435,7 @@ public sealed class StandaloneProcessClientFunctionalTests
     private static async Task<WebApplication> StartProxyAsync(WebApplication authority, WebApplication versionTwo, WebApplication versionThree, TaskCompletionSource<bool> read)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Kaleido:Client:BaseUrl"] = "https://localhost/",
@@ -483,7 +484,7 @@ public sealed class StandaloneProcessClientFunctionalTests
     private static async Task<WebApplication> StartAuthorityAsync()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddTestJwtBearer();
         builder.Services.AddAuthorization(policies =>
         {
@@ -513,7 +514,7 @@ public sealed class StandaloneProcessClientFunctionalTests
     private static async Task<WebApplication> StartPublisherAsync(WebApplication authority, string version, TaskCompletionSource<bool> registered, string audience = TestTokenIssuer.PlatformAudience)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Kaleido:Client:BaseUrl"] = "https://localhost/",

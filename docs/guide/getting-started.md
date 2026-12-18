@@ -155,8 +155,8 @@ endpoints.MapKaleido();
 
 `MapKaleido()` maps the installed local capability endpoints and the local Registry read on this host. The first service does not register with a central authority or install outbound clients. If it later makes local-only outbound calls, it must name the target service and version. The separate MCP recipe below opts the same Orders service into central publication and outbound HTTP clients explicitly. See the [HTTP hosting README](../../src/Composed/Hosts/Kaleido.Hosting.AspNet/README.md) for these separate host roles.
 
-> `AuthorizationMode.None` leaves every capability open, for local evaluation. The default is
-> `Authenticated`; see [Callers and correlation](callers-and-correlation.md).
+> `AuthorizationMode.None` leaves every capability open and maps only in Development for local evaluation.
+> The default is `Authenticated`; see [Callers and correlation](callers-and-correlation.md).
 
 ## 5. Call it
 

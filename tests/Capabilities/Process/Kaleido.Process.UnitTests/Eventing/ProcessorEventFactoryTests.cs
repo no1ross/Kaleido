@@ -77,13 +77,14 @@ public sealed class ProcessorEventFactoryTests
     [Fact]
     public void CreateProcessCreated_RecordsTheOriginAndTheCallersActor()
     {
-        var correlation = new KaleidoCorrelationContext { RequestId = "test-request", Origin = "mcp", OriginTool = "clinic_start_visit", CallerActor = "intake" };
+        var correlation = new KaleidoCorrelationContext { RequestId = "test-request", Origin = "mcp", OriginTool = "clinic_start_visit", CallerActor = "intake", CallerChain = ["ui", "intake"] };
         var context = new ProcessContext { ProcessId = Guid.NewGuid(), ProcessorName = "test" };
         var request = new ProcessRequest { Processor = new ProcessorRequest { Steps = new Dictionary<string, object?>() } };
 
         var result = Sut.CreateProcessCreated(correlation, context, request);
 
         Assert.Equal(("mcp", "clinic_start_visit", "intake"), (result.Context.Origin, result.Context.OriginTool, result.Context.CallerActor));
+        Assert.Equal(["ui", "intake"], result.Context.CallerChain);
     }
 
     [Fact]

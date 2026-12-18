@@ -8,6 +8,7 @@ using Kaleido.Testing.Identity;
 using Kaleido.Transport.Contracts;
 using Kaleido.Transport.Contracts.Process;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -24,7 +25,7 @@ public sealed class CombinedRegistryRouterFunctionalTests
     public async Task ProductionCombinedHost_RejectsUnauthenticatedAuthority()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddKaleido(builder.Configuration, new()
         {
             ServiceName = "registry",
@@ -42,7 +43,7 @@ public sealed class CombinedRegistryRouterFunctionalTests
     public async Task CombinedHost_ForwardsOnlyApprovedPublishedPathAndVersion()
     {
         var destination = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
-        destination.WebHost.UseTestServer();
+        destination.WebHost.UseTestServer().UseUrls("https://localhost");
         destination.Services.AddTestJwtBearer();
         destination.Services.AddAuthorization(options => options.AddPolicy("read", policy => policy.RequireRole("reader")));
         await using var service = destination.Build();
@@ -67,7 +68,7 @@ public sealed class CombinedRegistryRouterFunctionalTests
 
         var time = new FakeTimeProvider();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseTestServer();
+        builder.WebHost.UseTestServer().UseUrls("https://localhost");
         builder.Services.AddSingleton<TimeProvider>(time);
         var forwarder = new Mock<IForwarderHttpClientFactory>();
         forwarder.Setup(x => x.CreateClient(It.IsAny<ForwarderHttpClientContext>()))
@@ -89,6 +90,8 @@ public sealed class CombinedRegistryRouterFunctionalTests
             Assert.Throws<KaleidoConfigurationException>(app.MapKaleidoRegistryRouter).Code);
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
         var registration = new RegistryRegistration
         {
             Contract = new RegistryContractDescriptor { Name = RegistryContractNames.Registry, Version = RegistryContractNames.Version },

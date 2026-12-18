@@ -9,11 +9,12 @@ namespace Kaleido.Registry.Router.UnitTests;
 public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
 {
     private static RegistryRouterProxyConfigProvider CreateSut(Mock<IKaleidoRegistrySource> source,
-        IConfiguration? configuration = null, KaleidoRegistryRouterOptions? options = null, TimeProvider? time = null) =>
+        IConfiguration? configuration = null, KaleidoRegistryRouterOptions? options = null, TimeProvider? time = null,
+        Kaleido.Transport.AspNet.KaleidoHttpServerOptions? httpOptions = null) =>
         new(source.Object, configuration ?? new ConfigurationBuilder().Build(), options ?? new KaleidoRegistryRouterOptions
         {
             Targets = [new() { ServiceName = "catalog", ServiceVersion = "1", BaseUrl = "https://catalog.test/" }],
-        }, time ?? TimeProvider.System, Mock.Of<ILogger<RegistryRouterProxyConfigProvider>>());
+        }, httpOptions ?? new Kaleido.Transport.AspNet.KaleidoHttpServerOptions(), time ?? TimeProvider.System, Mock.Of<ILogger<RegistryRouterProxyConfigProvider>>());
 
     private static RegistryDocument Document(string status = RegistryAvailabilityNames.Available, string version = "1") => new()
     {
@@ -91,7 +92,7 @@ public sealed class RegistryRouterProxyConfigProviderTests : SutFixture
         using var sut = CreateSut(source, options: new KaleidoRegistryRouterOptions
         {
             Targets = [new() { ServiceName = "catalog", ServiceVersion = "1", BaseUrl = "http://catalog.test/" }],
-        });
+        }, httpOptions: new() { Transport = KaleidoHttpTransport.SecuredByPlatform });
 
         await sut.RefreshAsync(TestContext.Current.CancellationToken);
 
