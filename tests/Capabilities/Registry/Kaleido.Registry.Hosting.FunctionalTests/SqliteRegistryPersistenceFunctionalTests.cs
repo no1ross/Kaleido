@@ -42,17 +42,27 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             time.Advance(TimeSpan.FromMinutes(5));
             await using var restarted = await StartAsync(path);
             await TouchWatchAsync(restarted);
+            var resumedAt = time.GetUtcNow();
             using var reader = restarted.GetTestClient();
+            using var initialView = await reader.GetAsync("/registry/status", Cancel);
+            Assert.Equal(HttpStatusCode.OK, initialView.StatusCode);
+            time.Advance(new KaleidoRegistryCacheOptions().ViewTtl + TimeSpan.FromTicks(1));
             using var unknownResponse = await reader.GetAsync("/registry/status", Cancel);
             Assert.Equal(HttpStatusCode.OK, unknownResponse.StatusCode);
             var unknown = Assert.Single(Assert.IsType<RegistryStatusDocument>(await unknownResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, Cancel)).Services);
-            Assert.Equal(RegistryAvailabilityNames.Unknown, unknown.Availability.Status);
+            await using (var verification = restarted.Services.CreateAsyncScope())
+            {
+                var stored = await verification.ServiceProvider.GetRequiredService<IKaleidoRegistryStore>().ReadAsync(Cancel);
+                Assert.Equal(resumedAt, stored.WatchResumedUtc);
+            }
             Assert.Equal(1, unknown.UnknownInstances);
             Assert.Equal(RegistryInstanceStateNames.Unknown, Assert.Single(unknown.Instances).State);
+            Assert.Equal(RegistryAvailabilityNames.Unknown, unknown.Availability.Status);
             using var registryResponse = await reader.GetAsync("/registry", Cancel);
             var registry = Assert.IsType<RegistryDocument>(await registryResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(RegistryAvailabilityNames.Unknown, Assert.Single(registry.Services).Availability.Status);
-            Assert.Equal(HealthStatus.Degraded, await CompletenessAsync(restarted));
+            time.Advance(new KaleidoRegistryOptions().HeartbeatInterval + TimeSpan.FromTicks(1));
+            await WaitForCompletenessAsync(restarted, HealthStatus.Degraded);
 
             time.Advance(TimeSpan.FromSeconds(5));
             using var heartbeat = await reader.PutAsJsonAsync($"/registry/instances/{registration.InstanceId:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = true }, KaleidoJsonOptions.Options, Cancel);
