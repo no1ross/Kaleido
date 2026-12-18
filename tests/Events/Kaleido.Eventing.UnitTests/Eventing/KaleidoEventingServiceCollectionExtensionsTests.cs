@@ -299,6 +299,9 @@ public sealed class KaleidoEventingServiceCollectionExtensionsTests : SutFixture
 
         var outbox = Assert.Single(registrations, x => x.Name == "kaleido-outbox");
         Assert.Contains("outbox", outbox.Tags);
+        Assert.Equal(new KaleidoEventOptions().OutboxHealthFailureStatus, outbox.FailureStatus);
+        Assert.Equal(TimeSpan.FromSeconds(2), outbox.Timeout);
+        Assert.InRange(outbox.Timeout, TimeSpan.FromTicks(1), TimeSpan.FromSeconds(2));
     }
 
     private class OwnOutboxStore : IKaleidoOutboxStore
@@ -308,7 +311,7 @@ public sealed class KaleidoEventingServiceCollectionExtensionsTests : SutFixture
         public Task CompleteEventAsync(Guid eventId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task FailEventAsync(Guid eventId, DateTimeOffset? retryAtUtc, string errorMessage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RecordRelayAsync(KaleidoOutboxRelay relay, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class OtherOutboxStore : OwnOutboxStore;

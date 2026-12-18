@@ -60,6 +60,7 @@ public static class KaleidoRegistryHttpClientServiceCollectionExtensions
             if (settings.Targets.Count > 0)
             {
                 builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KaleidoLocalRegistryWarmup>());
+                builder.Services.AddDependencyHealthCheck();
             }
         }
 

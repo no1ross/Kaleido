@@ -35,6 +35,7 @@ public static class KaleidoRegistryRouterServiceCollectionExtensions
         builder.Services.AddSingleton(codeOptions);
         builder.Services.AddReverseProxy();
         builder.Services.AddSingleton<RegistryRouterProxyConfigProvider>();
+        builder.Services.AddSingleton<IRegistryHealthExpectations>(services => services.GetRequiredService<RegistryRouterProxyConfigProvider>());
         builder.Services.AddSingleton<IProxyConfigProvider>(services => services.GetRequiredService<RegistryRouterProxyConfigProvider>());
         builder.Services.AddSingleton<IHostedService>(services => services.GetRequiredService<RegistryRouterProxyConfigProvider>());
         return builder;

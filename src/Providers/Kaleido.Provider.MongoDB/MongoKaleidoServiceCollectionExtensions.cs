@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
 
 namespace Kaleido.Provider.MongoDB;
@@ -40,7 +41,9 @@ public static class MongoKaleidoServiceCollectionExtensions
     {
         AddServiceDatabase(builder, connectionString, databaseName);
         builder.Services.TryAddScoped<IMongoKaleidoTransaction>(services => services.GetRequiredService<MongoTransactionSession>());
-        return builder.AddContextStore<MongoProcessContextStore>().AddTransactions<MongoProcessTransactions>();
+        builder.AddContextStore<MongoProcessContextStore>().AddTransactions<MongoProcessTransactions>();
+        RegisterServiceHealthCheck(builder.Services);
+        return builder;
     }
 
     /// <summary>Selects MongoDB for the Eventing outbox, joining the active Process session when one exists.</summary>
@@ -52,7 +55,9 @@ public static class MongoKaleidoServiceCollectionExtensions
     {
         AddServiceDatabase(builder, connectionString, databaseName);
         builder.Services.TryAddSingleton<IMongoOutboxIndexes, MongoOutboxIndexes>();
-        return builder.AddOutboxStore<MongoKaleidoOutboxStore>();
+        builder.AddOutboxStore<MongoKaleidoOutboxStore>();
+        RegisterServiceHealthCheck(builder.Services);
+        return builder;
     }
 
     /// <summary>Selects MongoDB for server-side Process idempotency and opaque replay records.</summary>
@@ -63,7 +68,9 @@ public static class MongoKaleidoServiceCollectionExtensions
     public static IKaleidoBuilder AddMongoIdempotencyProvider(this IKaleidoBuilder builder, string connectionString, string databaseName)
     {
         AddServiceDatabase(builder, connectionString, databaseName);
-        return builder.AddIdempotencyStore<MongoProcessIdempotencyStore>();
+        builder.AddIdempotencyStore<MongoProcessIdempotencyStore>();
+        RegisterServiceHealthCheck(builder.Services);
+        return builder;
     }
 
     /// <summary>Selects the authoritative control Registry store on a separate MongoDB database.</summary>
@@ -98,7 +105,59 @@ public static class MongoKaleidoServiceCollectionExtensions
         }
 
         builder.Services.TryAddSingleton<IMongoRegistryIndexes, MongoRegistryIndexes>();
-        return builder.AddRegistryStore<MongoKaleidoRegistryStore>();
+        builder.AddRegistryStore<MongoKaleidoRegistryStore>();
+        RegisterRegistryHealthCheck(builder.Services);
+        return builder;
+    }
+
+    private sealed class ServiceHealthMarker;
+
+    private sealed class RegistryHealthMarker;
+
+    private static void RegisterServiceHealthCheck(IServiceCollection services)
+    {
+        if (services.Any(x => x.ServiceType == typeof(ServiceHealthMarker)))
+        {
+            return;
+        }
+
+        services.AddSingleton<ServiceHealthMarker>();
+        services.AddHealthChecks().Add(new HealthCheckRegistration(MongoDatabaseHealthCheck.ServiceName,
+            provider =>
+            {
+                var collections = new List<string>();
+                if (services.Any(x => x.ServiceType == typeof(IProcessContextStore) && x.ImplementationType == typeof(MongoProcessContextStore)))
+                {
+                    collections.Add("ProcessContexts");
+                }
+
+                if (services.Any(x => x.ServiceType == typeof(IKaleidoOutboxStore) && x.ImplementationType == typeof(MongoKaleidoOutboxStore)))
+                {
+                    collections.Add("OutboxEvents");
+                    collections.Add("OutboxRelays");
+                }
+
+                if (services.Any(x => x.ServiceType == typeof(IProcessIdempotencyStore) && x.ImplementationType == typeof(MongoProcessIdempotencyStore)))
+                {
+                    collections.Add("ProcessIdempotency");
+                }
+
+                return new MongoDatabaseHealthCheck(provider.GetRequiredService<MongoKaleidoDatabase>().Database, collections);
+            }, HealthStatus.Unhealthy, ["kaleido", "mongo", "ready"], TimeSpan.FromSeconds(2)));
+    }
+
+    private static void RegisterRegistryHealthCheck(IServiceCollection services)
+    {
+        if (services.Any(x => x.ServiceType == typeof(RegistryHealthMarker)))
+        {
+            return;
+        }
+
+        services.AddSingleton<RegistryHealthMarker>();
+        services.AddHealthChecks().Add(new HealthCheckRegistration(MongoDatabaseHealthCheck.RegistryName,
+            provider => new MongoDatabaseHealthCheck(provider.GetRequiredService<MongoRegistryDatabase>().Value.Database,
+                ["RegistryRegistrations", "RegistryRetiredBuilds", "RegistryInstances", "RegistryCurrentVersions", "RegistryWatch"]),
+            HealthStatus.Unhealthy, ["kaleido", "registry", "ready"], TimeSpan.FromSeconds(2)));
     }
 
     private static void AddServiceDatabase(IKaleidoBuilder builder, string connectionString, string databaseName)

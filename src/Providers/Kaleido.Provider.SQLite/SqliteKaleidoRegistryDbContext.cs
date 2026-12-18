@@ -7,7 +7,7 @@ namespace Kaleido.Provider.SQLite;
 /// <summary>
 /// The EF Core context of the SQLite control registry store (#553): registrations, instances and each
 /// service's current version, in the registry host's own database. Registered by
-/// <c>AddSqliteRegistryStore</c>; its tables are internal to the provider.
+/// <c>AddSqliteRegistryProvider</c>; its tables are internal to the provider.
 /// </summary>
 /// <remarks>
 /// Registration does not create the database. The registry host creates the schema once at startup by
@@ -16,7 +16,7 @@ namespace Kaleido.Provider.SQLite;
 /// machine; SQLite on a network share is unsafe, so registry nodes on several machines need a server
 /// database (a store of the host's own, <c>AddRegistryStore&lt;T&gt;()</c>).
 /// </remarks>
-/// <param name="options">The context options, configured by <c>AddSqliteRegistryStore</c>.</param>
+/// <param name="options">The context options, configured by <c>AddSqliteRegistryProvider</c>.</param>
 [ExcludeFromCodeCoverage]
 public sealed class SqliteKaleidoRegistryDbContext(
     DbContextOptions<SqliteKaleidoRegistryDbContext> options)

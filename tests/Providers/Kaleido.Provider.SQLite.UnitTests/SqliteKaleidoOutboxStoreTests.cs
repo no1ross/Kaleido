@@ -280,7 +280,7 @@ public sealed class SqliteKaleidoOutboxStoreTests
 
         var row = await dbContext.OutboxRelays.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
         Assert.Equal((instance.ToString("N"), "outbox-relay", "WarehousePublisher"), (row.InstanceId, row.ServiceName, row.Publisher));
-        Assert.Equal(now, (await sut.GetStatusAsync(now, TestContext.Current.CancellationToken)).LastRelaySeenUtc);
+        Assert.Equal(now, (await sut.GetStatusAsync(now, 10, TestContext.Current.CancellationToken)).LastRelaySeenUtc);
     }
 
     // A stopped instance never records again; its row is dropped once it is a week old.
@@ -313,11 +313,31 @@ public sealed class SqliteKaleidoOutboxStoreTests
         await sut.FailEventAsync(parked.EventId, retryAtUtc: null, "gave up", TestContext.Current.CancellationToken);
         await sut.AddAsync([oldest, Event(now.AddMinutes(-1)), future], TestContext.Current.CancellationToken);
 
-        var status = await sut.GetStatusAsync(now, TestContext.Current.CancellationToken);
+        var status = await sut.GetStatusAsync(now, 10, TestContext.Current.CancellationToken);
 
         Assert.Null(status.LastRelaySeenUtc);
         Assert.Equal(2, status.DueCount);
         Assert.Equal(oldest.OccurredUtc, status.OldestDueUtc);
+        var maximum = await sut.GetStatusAsync(now, int.MaxValue, TestContext.Current.CancellationToken);
+        Assert.Equal(2, maximum.DueCount);
+        Assert.Equal(oldest.OccurredUtc, maximum.OldestDueUtc);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_CapsCountAndSkipsOldestWhenOverThreshold()
+    {
+        using var dbContext = CreateDbContext();
+        var sut = CreateSut(dbContext);
+        var now = time.GetUtcNow();
+        await sut.AddAsync([Event(now.AddHours(-2)), Event(now.AddMinutes(-2)), Event(now)], TestContext.Current.CancellationToken);
+
+        var over = await sut.GetStatusAsync(now, 1, TestContext.Current.CancellationToken);
+        var within = await sut.GetStatusAsync(now, 3, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, over.DueCount);
+        Assert.Null(over.OldestDueUtc);
+        Assert.Equal(3, within.DueCount);
+        Assert.Equal(now.AddHours(-2), within.OldestDueUtc);
     }
 
     // #552, several relays on one database, deterministically: instance A selects the due entries, and

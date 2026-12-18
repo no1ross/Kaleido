@@ -15,7 +15,7 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
     IConfiguration configuration,
     KaleidoRegistryRouterOptions codeOptions,
     TimeProvider time,
-    ILogger<RegistryRouterProxyConfigProvider> logger) : BackgroundService, IProxyConfigProvider
+    ILogger<RegistryRouterProxyConfigProvider> logger) : BackgroundService, IProxyConfigProvider, IRegistryHealthExpectations
 {
     private readonly Lock _gate = new();
     private readonly List<ProxyConfig> _retired = [];
@@ -26,6 +26,28 @@ internal sealed partial class RegistryRouterProxyConfigProvider(
     private ProxyConfig _current = new([], []);
 
     public IProxyConfig GetConfig() => Volatile.Read(ref _current);
+
+    bool IRegistryHealthExpectations.IsValid
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _settings is not null;
+            }
+        }
+    }
+
+    IReadOnlyCollection<(string ServiceName, string ServiceVersion)> IRegistryHealthExpectations.ApprovedServices
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _settings?.Targets.Select(x => (x.ServiceName, x.ServiceVersion)).ToArray() ?? [];
+            }
+        }
+    }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {

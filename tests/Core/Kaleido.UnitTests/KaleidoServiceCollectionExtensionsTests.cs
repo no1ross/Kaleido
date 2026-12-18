@@ -2,6 +2,8 @@ using Kaleido.Exceptions;
 using Kaleido.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Kaleido.UnitTests;
 
@@ -22,6 +24,19 @@ public sealed class KaleidoServiceCollectionExtensionsTests
 
     private static ServiceDescriptor Single<TService>(IServiceCollection services) =>
         Assert.Single(services, x => x.ServiceType == typeof(TService));
+
+    [Fact]
+    public void AddKaleido_RegistersOneTransitionDecoratorWithoutAddingAProbe()
+    {
+        var services = new ServiceCollection();
+
+        services.AddKaleido(EmptyConfig(), DefaultServiceOptions());
+
+        Assert.Equal(ServiceLifetime.Singleton, Single<IKaleidoHealthTransitionRecorder>(services).Lifetime);
+        Assert.Equal(ServiceLifetime.Singleton,
+            Single<IPostConfigureOptions<HealthCheckServiceOptions>>(services).Lifetime);
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(IHealthCheck));
+    }
 
     [Fact]
     public void AddKaleido_RegistersConcreteMetadataHelpersAsSingletons()

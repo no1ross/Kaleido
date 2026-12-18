@@ -131,6 +131,35 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
     }
 
     [Fact]
+    public async Task NamedClient_OpenCircuitRemainsVisibleAfterTheLastCallIsRecordedSuccessful()
+    {
+        var services = new ServiceCollection();
+        var builder = Builder(services, gateway: "https://member.test/");
+        builder.AddKaleidoHttpClientPipeline(new KaleidoClientOptions
+        {
+            BaseUrl = "https://member.test/",
+            Resilience = new KaleidoResilienceOptions { MaxRetryAttempts = 0, CircuitBreakerMinimumThroughput = 2 },
+        });
+        builder.AddKaleidoNamedClient("kaleido-process");
+        services.Configure<HttpClientFactoryOptions>("kaleido-process", options =>
+            options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = new ServiceUnavailableHandler()));
+        using var provider = services.BuildServiceProvider();
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("kaleido-process");
+        var origin = new Uri("https://member.test/");
+        for (var index = 0; index < 2; index++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/registry");
+            KaleidoCallContext.MarkServiceOwn(request);
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        }
+
+        var state = provider.GetRequiredService<KaleidoDependencyState>();
+        state.Observe(origin, HttpStatusCode.OK);
+        Assert.False(state.Available(origin, resilienceEnabled: true));
+    }
+
+    [Fact]
     public void AddPipeline_MissingGateway_UsesThePublishedErrorCode()
     {
         var exception = Assert.Throws<KaleidoConfigurationException>(() => Builder(new ServiceCollection(), gateway: null).AddKaleidoHttpClientPipeline());
@@ -185,6 +214,12 @@ public sealed class KaleidoHttpClientPipelineServiceCollectionExtensionsTests : 
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
+    }
+
+    private sealed class ServiceUnavailableHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
     }
 
     private sealed class RecordingLogger : ILogger<KaleidoClientCallLoggingHandler>

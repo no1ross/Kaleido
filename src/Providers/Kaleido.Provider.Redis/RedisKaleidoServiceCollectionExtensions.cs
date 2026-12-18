@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StackExchange.Redis;
 
 namespace Kaleido.Provider.Redis;
@@ -68,6 +69,8 @@ public static class RedisKaleidoServiceCollectionExtensions
         builder.Services.AddStackExchangeRedisCache(options => options.ConfigurationOptions = parsed);
         builder.Services.AddSingleton(new RedisCacheSelection(fingerprint,
             builder.Services.Last(x => x.ServiceType == typeof(IDistributedCache))));
+        builder.Services.AddHealthChecks().AddCheck<RedisCacheHealthCheck>(RedisCacheHealthCheck.Name,
+            failureStatus: HealthStatus.Degraded, tags: ["kaleido", "provider", "cache"], timeout: TimeSpan.FromSeconds(2));
         return builder;
     }
 

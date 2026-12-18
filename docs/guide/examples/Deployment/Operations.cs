@@ -2,6 +2,7 @@ using Kaleido.Guide.Examples.Persistence;
 using Kaleido.Observability.OpenTelemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kaleido.Guide.Examples.Deployment;
@@ -40,6 +41,10 @@ public static class Operations
     {
         // snippet: deployment-health-map
         app.MapHealthChecks("/health");
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains("ready"),
+        });
         // end snippet
     }
 }

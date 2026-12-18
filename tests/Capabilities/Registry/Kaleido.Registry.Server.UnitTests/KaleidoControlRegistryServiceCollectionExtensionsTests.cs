@@ -44,8 +44,9 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
         Assert.Same(source, provider.GetRequiredService<StoreRegistrySource>());
         Assert.Same(source, provider.GetRequiredService<IRegistryStatusReader>());
         var checks = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
-        Assert.Contains("ready", checks.Single(x => x.Name == "kaleido-registry-store").Tags);
-        Assert.DoesNotContain("ready", checks.Single(x => x.Name == "kaleido-registry-completeness").Tags);
+        Assert.DoesNotContain(checks, x => x.Name == RegistryStoreHealthCheck.Name);
+        Assert.DoesNotContain("ready", checks.Single(x => x.Name == RegistryCompletenessHealthCheck.Name).Tags);
+        Assert.Same(source, provider.GetRequiredService<IRegistryHealthView>());
     }
 
     [Fact]
@@ -170,6 +171,11 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
         builder.AddInMemoryRegistryStore().AddInMemoryRegistryStore();
 
         Assert.Equal(typeof(InMemoryKaleidoRegistryStore), services.Single(x => x.ServiceType == typeof(IKaleidoRegistryStore)).ImplementationType);
+        using var provider = services.BuildServiceProvider();
+        var checks = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        var memoryStore = checks.Single(x => x.Name == RegistryStoreHealthCheck.Name);
+        Assert.Contains("ready", memoryStore.Tags);
+        Assert.Equal(TimeSpan.FromSeconds(2), memoryStore.Timeout);
         Assert.Equal(ConfigurationErrorCodes.ConflictingStore, Assert.Throws<KaleidoConfigurationException>(builder.AddRegistryStore<OwnStore>).Code);
     }
 
@@ -182,6 +188,7 @@ public sealed class KaleidoControlRegistryServiceCollectionExtensionsTests
 
         var store = services.Single(x => x.ServiceType == typeof(IKaleidoRegistryStore));
         Assert.Equal((typeof(OwnStore), ServiceLifetime.Scoped), (store.ImplementationType, store.Lifetime));
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(RegistryStoreHealthCheck));
         Assert.Equal(ConfigurationErrorCodes.ConflictingStore, Assert.Throws<KaleidoConfigurationException>(() => Builder(services).AddInMemoryRegistryStore()).Code);
     }
 

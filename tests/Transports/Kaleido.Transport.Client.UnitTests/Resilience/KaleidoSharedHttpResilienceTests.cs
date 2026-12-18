@@ -10,7 +10,7 @@ public sealed class KaleidoSharedHttpResilienceTests : Kaleido.UnitTests.SutFixt
     {
         var pipeline = new ResiliencePipelineBuilder<HttpResponseMessage>();
 
-        Assert.Same(pipeline, pipeline.AddSafeResilience(new KaleidoResilienceOptions { MaxRetryAttempts = 0 }));
+        Assert.Same(pipeline, pipeline.AddSafeResilience(new KaleidoResilienceOptions { MaxRetryAttempts = 0 }, new Polly.CircuitBreaker.CircuitBreakerStateProvider()));
         Assert.NotNull(pipeline.Build());
     }
 
@@ -27,7 +27,7 @@ public sealed class KaleidoSharedHttpResilienceTests : Kaleido.UnitTests.SutFixt
     {
         var time = new FakeTimeProvider();
         var pipeline = new ResiliencePipelineBuilder<HttpResponseMessage> { TimeProvider = time }
-            .AddSafeResilience(new KaleidoResilienceOptions { MaxRetryAttempts = 1, RetryDelay = TimeSpan.FromSeconds(1) }).Build();
+            .AddSafeResilience(new KaleidoResilienceOptions { MaxRetryAttempts = 1, RetryDelay = TimeSpan.FromSeconds(1) }, new Polly.CircuitBreaker.CircuitBreakerStateProvider()).Build();
         using var request = method is null ? null : new HttpRequestMessage(new HttpMethod(method), "/catalog/1/processes/state");
         if (noRetry is { } value && request is not null)
         {

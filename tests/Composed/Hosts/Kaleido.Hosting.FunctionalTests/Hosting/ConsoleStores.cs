@@ -58,6 +58,6 @@ internal sealed class ConsoleOutboxStore : IKaleidoOutboxStore
 
     public Task RecordRelayAsync(KaleidoOutboxRelay relay, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-        Task.FromResult(new KaleidoOutboxStatus { DueCount = Events.Count });
+    public Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken) =>
+        Task.FromResult(new KaleidoOutboxStatus { DueCount = Math.Min((long)Events.Count, (long)backlogMaxCount + 1) });
 }

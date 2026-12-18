@@ -37,7 +37,14 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
         Assert.Contains(provider.GetServices<IHostedService>(), service => service.GetType().Name == "CentralRegistrySync");
         Assert.Contains(provider.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
         Assert.False(provider.GetRequiredService<ControlRegistryRegistrar>().Publishes);
-        Assert.Contains("ready", Assert.Single(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value.Registrations).Tags);
+        var registrations = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        var ready = Assert.Single(registrations, x => x.Name == RegistrationHealthCheck.Name);
+        Assert.Contains("ready", ready.Tags);
+        Assert.True(ready.Timeout > TimeSpan.Zero && ready.Timeout <= TimeSpan.FromSeconds(2));
+        var dependency = Assert.Single(registrations, x => x.Name == RegistryDependencyHealthCheck.Name);
+        Assert.Contains("dependency", dependency.Tags);
+        Assert.DoesNotContain("ready", dependency.Tags);
+        Assert.Equal(TimeSpan.FromSeconds(2), dependency.Timeout);
         Assert.NotEmpty(provider.GetServices<IHttpMessageHandlerBuilderFilter>());
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(KaleidoHttpRegistryClient.ClientName);
         Assert.Equal(new Uri("https://gateway.internal/"), client.BaseAddress);
@@ -107,9 +114,12 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
             ["Kaleido:Client:Targets:0:ServiceVersion"] = "1",
             ["Kaleido:Client:Targets:0:BaseUrl"] = "https://member.test/",
         });
-        builder.AddLocalRegistryHttpClient();
+        builder.AddLocalRegistryHttpClient().AddLocalRegistryHttpClient();
 
         using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        var registrations = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Single(registrations, x => x.Name == RegistryDependencyHealthCheck.Name);
+        Assert.DoesNotContain(registrations, x => x.Name == RegistrationHealthCheck.Name);
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
         Assert.IsType<KaleidoLocalRegistryWarmup>(Assert.Single(provider.GetServices<IHostedService>(), x => x is KaleidoLocalRegistryWarmup));
@@ -193,7 +203,10 @@ public sealed class KaleidoRegistryHttpClientServiceCollectionExtensionsTests : 
 
         using var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         Assert.Single(provider.GetServices<IHostedService>(), service => service.GetType().Name == "ControlRegistryRegistrar");
-        Assert.Single(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value.Registrations);
+        var registrations = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Equal(2, registrations.Count);
+        Assert.Single(registrations, x => x.Name == RegistrationHealthCheck.Name);
+        Assert.Single(registrations, x => x.Name == RegistryDependencyHealthCheck.Name);
     }
 
     [Fact]

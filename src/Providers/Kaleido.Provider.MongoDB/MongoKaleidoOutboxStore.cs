@@ -123,22 +123,30 @@ internal sealed class MongoKaleidoOutboxStore(
         await Relays.DeleteManyAsync(Builders<BsonDocument>.Filter.Lt("seenUtc", seen - RelayRetention.Ticks), cancellationToken);
     }
 
-    public async Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken)
     {
-        await indexes.EnsureAsync(cancellationToken);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(backlogMaxCount);
         var due = Builders<BsonDocument>.Filter.Eq("isParked", value: false)
             & Builders<BsonDocument>.Filter.Lte("nextAttemptUtc", now.UtcTicks);
         var lastRelay = await Relays.Find(Builders<BsonDocument>.Filter.Empty)
             .Sort(Builders<BsonDocument>.Sort.Descending("seenUtc"))
             .FirstOrDefaultAsync(cancellationToken);
-        var oldest = await Events.Find(due)
-            .Sort(Builders<BsonDocument>.Sort.Ascending("occurredUtc"))
-            .FirstOrDefaultAsync(cancellationToken);
+        var occurred = await Events.Find(due)
+            .Project(Builders<BsonDocument>.Projection.Include("occurredUtc").Exclude("_id"))
+            .Limit(backlogMaxCount == int.MaxValue ? int.MaxValue : backlogMaxCount + 1)
+            .ToListAsync(cancellationToken);
+        long count = occurred.Count;
+        if (backlogMaxCount == int.MaxValue && count == int.MaxValue &&
+            await Events.Find(due).Skip(int.MaxValue).Limit(1).FirstOrDefaultAsync(cancellationToken) is not null)
+        {
+            count++;
+        }
+
         return new KaleidoOutboxStatus
         {
             LastRelaySeenUtc = lastRelay is null ? null : Utc(lastRelay["seenUtc"].AsInt64),
-            DueCount = await Events.CountDocumentsAsync(due, cancellationToken: cancellationToken),
-            OldestDueUtc = oldest is null ? null : Utc(oldest["occurredUtc"].AsInt64),
+            DueCount = count,
+            OldestDueUtc = count > backlogMaxCount || count == 0 ? null : Utc(occurred.Min(x => x["occurredUtc"].AsInt64)),
         };
     }
 

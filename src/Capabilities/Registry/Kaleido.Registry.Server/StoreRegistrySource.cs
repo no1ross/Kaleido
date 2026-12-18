@@ -11,12 +11,17 @@ internal interface IRegistryStatusReader
     Task<RegistryDocument> GetCapabilitiesAsync(CancellationToken cancellationToken);
 }
 
+internal interface IRegistryHealthView
+{
+    Task<RegistryView> GetHealthViewAsync(CancellationToken cancellationToken);
+}
+
 internal sealed class StoreRegistrySource(
     IServiceScopeFactory scopeFactory,
     IRegistryCache cache,
     KaleidoRegistryOptions options,
     TimeProvider time)
-    : IKaleidoRegistrySource, IRegistryStatusReader
+    : IKaleidoRegistrySource, IRegistryStatusReader, IRegistryHealthView
 {
     private readonly Lock _versionGate = new();
     private string[] _capabilityKey = [];
@@ -43,6 +48,8 @@ internal sealed class StoreRegistrySource(
         (await ViewAsync(cancellationToken)).Availability;
 
     public Task RefreshAsync(CancellationToken cancellationToken) => cache.InvalidateViewAsync(cancellationToken);
+
+    public Task<RegistryView> GetHealthViewAsync(CancellationToken cancellationToken) => ViewAsync(cancellationToken);
 
     private Task<RegistryView> ViewAsync(CancellationToken cancellationToken) => cache.GetViewAsync(BuildAsync, cancellationToken);
 

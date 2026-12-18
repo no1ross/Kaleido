@@ -14,7 +14,7 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task TwoAuthorityNodes_ReuseARealRedisViewWithoutReadingTheSecondStore()
+    public async Task TwoAuthorityNodes_ReuseARealRedisViewWhenTheSecondStoreCannotBeRead()
     {
         using var database = new TemporaryRegistryDatabase();
         var prefix = $"kaleido:test:{Guid.NewGuid():N}";
@@ -52,7 +52,8 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         Assert.Equal(original.Snapshot.Revision, shared.Snapshot.Revision);
         Assert.Equal(original.Snapshot.GeneratedAt, shared.Snapshot.GeneratedAt);
         Assert.Equal("orders", Assert.Single(Assert.Single(shared.Services).Queryables).Id);
-        offline.Verify(store => store.ReadAsync(It.IsAny<CancellationToken>()), Times.Never);
+        await second.StopAsync(Cancel);
+        await first.StopAsync(Cancel);
     }
 
     [Fact]
@@ -82,6 +83,7 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         Assert.Equal(before.Snapshot.Revision, after.Snapshot.Revision);
         Assert.NotEqual(before.Snapshot.GeneratedAt, after.Snapshot.GeneratedAt);
         Assert.Equal("orders", Assert.Single(Assert.Single(after.Services).Queryables).Id);
+        await app.StopAsync(Cancel);
     }
 
     [Fact]
@@ -103,6 +105,8 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         await RegisterAsync(secondClient, RedisRegistryTestHost.Registration(Guid.NewGuid(), "billing"));
         Assert.Equal("billing", Assert.Single((await ReadAsync(secondClient)).Services).Id.Name);
         Assert.Equal("catalog", Assert.Single((await ReadAsync(firstClient)).Services).Id.Name);
+        await second.StopAsync(Cancel);
+        await first.StopAsync(Cancel);
     }
 
     [Fact]
@@ -167,6 +171,7 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         sameCaller.Headers.IfNoneMatch.Add(limited.Headers.ETag);
         using var unchanged = await client.SendAsync(sameCaller, Cancel);
         Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+        await app.StopAsync(Cancel);
     }
 
     [Fact]
@@ -201,18 +206,22 @@ public sealed class RedisRegistryCacheFunctionalTests(RedisContainerFixture fixt
         {
             Assert.Equal(["1", "2"], (await ReadAsync(offlineClient)).Services
                 .Select(service => service.Id.Version).Order(StringComparer.Ordinal));
+            await offlineStart.StopAsync(Cancel);
         }
 
         await redis.StartAsync(Cancel);
+        using var multiplexer = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
+        await multiplexer.GetDatabase().KeyDeleteAsync($"{prefix}:view");
         await using var restarted = await RedisRegistryTestHost.StartAsync(database.Path, time, prefix, redis.GetConnectionString());
         using var restartedClient = restarted.GetTestClient();
         var restored = await ReadAsync(restartedClient);
         Assert.Equal(["1", "2"], restored.Services.Select(service => service.Id.Version).Order(StringComparer.Ordinal));
-        using var multiplexer = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
         Assert.True(await multiplexer.GetDatabase().KeyExistsAsync($"{prefix}:view"));
         time.Advance(TimeSpan.FromSeconds(2) + TimeSpan.FromTicks(1));
         var originalRecovered = await ReadAsync(client);
         Assert.Equal(["1", "2"], originalRecovered.Services.Select(service => service.Id.Version).Order(StringComparer.Ordinal));
+        await restarted.StopAsync(Cancel);
+        await app.StopAsync(Cancel);
     }
 
     private static async Task RegisterAsync(HttpClient client, RegistryRegistration registration)

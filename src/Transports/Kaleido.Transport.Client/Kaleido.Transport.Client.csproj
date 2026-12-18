@@ -35,6 +35,8 @@
 		<!-- The MCP adapter calls services as the caller, and for a process, through these clients' forwarding scopes, which are not public API. -->
 		<InternalsVisibleTo Include="Kaleido.Mcp" />
 		<InternalsVisibleTo Include="Kaleido.Registry.Client" />
+		<!-- Registry client health fixture observes the shared outbound state. -->
+		<InternalsVisibleTo Include="Kaleido.Registry.Client.UnitTests" />
 		<!-- Process HTTP calls use the shared named gateway, caller credential and correlation pipeline. -->
 		<InternalsVisibleTo Include="Kaleido.Process.Client" />
 		<InternalsVisibleTo Include="Kaleido.Process.Client.UnitTests" />

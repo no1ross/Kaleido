@@ -308,21 +308,65 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
             SeenUtc = time.GetUtcNow(),
         }, Cancel);
         await store.AddAsync([entry], Cancel);
-        var initial = await store.GetStatusAsync(time.GetUtcNow(), Cancel);
+        var initial = await store.GetStatusAsync(time.GetUtcNow(), 10, Cancel);
         Assert.Equal(1, initial.DueCount);
         Assert.Equal(time.GetUtcNow(), initial.LastRelaySeenUtc);
         Assert.Equal(time.GetUtcNow(), initial.OldestDueUtc);
+        var maximum = await store.GetStatusAsync(time.GetUtcNow(), int.MaxValue, Cancel);
+        Assert.Equal(1, maximum.DueCount);
+        Assert.Equal(time.GetUtcNow(), maximum.OldestDueUtc);
 
         Assert.Single(await store.ClaimEventsAsync(1, TimeSpan.FromMinutes(1), Cancel));
         await store.FailEventAsync(entry.EventId, time.GetUtcNow().AddMinutes(5), new string('x', 2100), Cancel);
-        Assert.Equal(0, (await store.GetStatusAsync(time.GetUtcNow(), Cancel)).DueCount);
+        Assert.Equal(0, (await store.GetStatusAsync(time.GetUtcNow(), 10, Cancel)).DueCount);
         time.Advance(TimeSpan.FromMinutes(5));
         var retried = Assert.Single(await store.ClaimEventsAsync(1, TimeSpan.FromMinutes(1), Cancel));
         Assert.Equal(1, retried.Attempts);
         Assert.Equal(2000, retried.LastError?.Length);
         await store.FailEventAsync(entry.EventId, null, "parked", Cancel);
-        Assert.Equal(0, (await store.GetStatusAsync(time.GetUtcNow(), Cancel)).DueCount);
+        Assert.Equal(0, (await store.GetStatusAsync(time.GetUtcNow(), 10, Cancel)).DueCount);
         Assert.Empty(await store.ClaimEventsAsync(1, TimeSpan.FromMinutes(1), Cancel));
+    }
+
+    [Fact]
+    public async Task OutboxStatus_BoundsDueCountAndSkipsOldestWhenOverThreshold()
+    {
+        var database = $"service_{Guid.NewGuid():N}";
+        using var provider = fixture.BuildProvider(database);
+        using var scope = provider.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>();
+        var now = DateTimeOffset.UtcNow;
+        var old = NewEvent(NewContext("orders")) with { OccurredUtc = now.AddHours(-2), NextAttemptUtc = now.AddMinutes(-1) };
+        var recent = NewEvent(NewContext("orders")) with { OccurredUtc = now.AddMinutes(-1), NextAttemptUtc = now.AddMinutes(-1) };
+        var future = NewEvent(NewContext("orders")) with { OccurredUtc = now.AddHours(-3), NextAttemptUtc = now.AddMinutes(1) };
+        var parked = NewEvent(NewContext("orders")) with { OccurredUtc = now.AddHours(-4), IsParked = true };
+        await store.AddAsync([old, recent, future, parked], Cancel);
+
+        var over = await store.GetStatusAsync(now, 1, Cancel);
+        var within = await store.GetStatusAsync(now, 2, Cancel);
+
+        Assert.Equal(2, over.DueCount);
+        Assert.Null(over.OldestDueUtc);
+        Assert.Equal(2, within.DueCount);
+        Assert.Equal(old.OccurredUtc, within.OldestDueUtc);
+    }
+
+    [Fact]
+    public async Task FirstOutboxStatus_DoesNotCreateIndexesOrCollections()
+    {
+        var database = $"service_{Guid.NewGuid():N}";
+        using var provider = fixture.BuildProvider(database);
+        using var scope = provider.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>();
+
+        var status = await store.GetStatusAsync(DateTimeOffset.UtcNow, 10, Cancel);
+
+        Assert.Equal(0, status.DueCount);
+        Assert.Null(status.LastRelaySeenUtc);
+        Assert.Null(status.OldestDueUtc);
+        var mongo = new MongoClient(fixture.ConnectionString).GetDatabase(database);
+        using var collections = await mongo.ListCollectionNamesAsync(cancellationToken: Cancel);
+        Assert.Empty(await collections.ToListAsync(Cancel));
     }
 
     [Fact]
@@ -331,8 +375,15 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
         var database = $"service_{Guid.NewGuid():N}";
         using var provider = fixture.BuildProvider(database);
         using var scope = provider.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>()
-            .GetStatusAsync(DateTimeOffset.UtcNow, Cancel);
+        var store = scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>();
+        await store.AddAsync([NewEvent(NewContext("orders"))], Cancel);
+        await store.RecordRelayAsync(new KaleidoOutboxRelay
+        {
+            InstanceId = Guid.NewGuid(),
+            ServiceName = "relay",
+            Publisher = "test",
+            SeenUtc = DateTimeOffset.UtcNow,
+        }, Cancel);
         var mongo = new MongoClient(fixture.ConnectionString).GetDatabase(database);
         using var events = await mongo.GetCollection<BsonDocument>("OutboxEvents").Indexes.ListAsync(Cancel);
         Assert.Contains("outbox_claim_due", (await events.ToListAsync(Cancel)).Select(x => x["name"].AsString));
@@ -341,24 +392,25 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
     }
 
     [Fact]
-    public async Task ConcurrentFirstOutboxReads_InitializeIndexesOnceAcrossScopes()
+    public async Task ConcurrentFirstOutboxWrites_InitializeIndexesOnceAcrossScopes()
     {
         var database = $"service_{Guid.NewGuid():N}";
         using var provider = fixture.BuildProvider(database);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var reads = Enumerable.Range(0, 8).Select(async _ =>
+        var writes = Enumerable.Range(0, 8).Select(async _ =>
         {
             await start.Task.WaitAsync(Cancel);
             using var scope = provider.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>()
-                .GetStatusAsync(DateTimeOffset.UtcNow, Cancel);
+            await scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>().RecordRelayAsync(new KaleidoOutboxRelay
+            {
+                InstanceId = Guid.NewGuid(),
+                ServiceName = "relay",
+                Publisher = "test",
+                SeenUtc = DateTimeOffset.UtcNow,
+            }, Cancel);
         }).ToArray();
         start.SetResult();
-
-        foreach (var status in await Task.WhenAll(reads))
-        {
-            Assert.Equal(0, status.DueCount);
-        }
+        await Task.WhenAll(writes);
 
         var collection = new MongoClient(fixture.ConnectionString).GetDatabase(database)
             .GetCollection<BsonDocument>("OutboxEvents");
@@ -462,7 +514,7 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
         using var scope = provider.CreateScope();
         var outbox = scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>();
 
-        var status = await outbox.GetStatusAsync(time.GetUtcNow(), Cancel);
+        var status = await outbox.GetStatusAsync(time.GetUtcNow(), 10, Cancel);
 
         Assert.Equal(0, status.DueCount);
         Assert.Null(status.LastRelaySeenUtc);

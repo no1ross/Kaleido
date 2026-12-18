@@ -17,10 +17,23 @@ internal sealed class KaleidoOutboxHealthCheck(
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         var now = time.GetUtcNow();
-        var status = await store.GetStatusAsync(now, cancellationToken);
+        KaleidoOutboxStatus status;
+        try
+        {
+            status = await store.GetStatusAsync(now, options.BacklogMaxCount, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return new HealthCheckResult(options.OutboxHealthFailureStatus, "The outbox status could not be read.");
+        }
         var data = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["dueCount"] = status.DueCount,
+            ["dueCountCapped"] = status.DueCount > options.BacklogMaxCount,
             ["lastRelaySeenUtc"] = status.LastRelaySeenUtc?.ToString("O", CultureInfo.InvariantCulture) ?? "never",
             ["oldestDueUtc"] = status.OldestDueUtc?.ToString("O", CultureInfo.InvariantCulture) ?? "none",
         };
@@ -37,7 +50,7 @@ internal sealed class KaleidoOutboxHealthCheck(
         {
             null => "No relay has ever drained this outbox: the events are not published, and the outbox keeps growing. Add AddOutboxRelay<TPublisher>() to one host on this database.",
             { } seen when now - seen > options.RelaySeenWithin => $"No relay was seen within {options.RelaySeenWithin} (last at {seen:O}): the events are not published, and the outbox keeps growing.",
-            _ when status.DueCount > options.BacklogMaxCount => string.Create(CultureInfo.InvariantCulture, $"{status.DueCount} events are due, more than {options.BacklogMaxCount}: the relay does not keep up, or its publisher keeps failing."),
+            _ when status.DueCount > options.BacklogMaxCount => string.Create(CultureInfo.InvariantCulture, $"More than {options.BacklogMaxCount} events are due: the relay does not keep up, or its publisher keeps failing."),
             _ when status.OldestDueUtc is { } oldest && now - oldest > options.BacklogMaxAge => $"The oldest due event occurred at {oldest:O}, longer ago than {options.BacklogMaxAge}: the relay does not keep up, or its publisher keeps failing.",
             _ => null,
         };

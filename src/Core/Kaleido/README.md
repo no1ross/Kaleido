@@ -16,6 +16,7 @@ For the full repository model, see:
 - `KaleidoServiceCollectionExtensions` — `AddKaleido()` entry point; assemblies come from `KaleidoServiceOptions.Assemblies` and no provider is selected here
 - `IKaleidoBuilder` / `KaleidoBuilder` — shared builder abstraction carrying `Services`, `Assemblies`, `Configuration` and `ServiceOptions`
 - `IKaleidoCorrelationContextAccessor` — scoped correlation accessor registered by bootstrap (a pre-existing registration wins)
+- an internal, singleton health-status transition recorder wraps only explicitly installed Kaleido-tagged checks; it adds no check or probe, and logs only name/status changes, never provider exceptions (see [deployment health](../../../docs/guide/deployment.md#health))
 - no event writer, outbox store or publisher: hosts can use [`Kaleido.Hosting`](../../Composed/Hosts/Kaleido.Hosting/README.md) to compose capability/Eventing registrations and check required providers; relay hosts separately add `AddOutboxRelay<TPublisher>()` and the typed dispatchers for stored event families (ADR 0036).
 
 ### Shared abstractions

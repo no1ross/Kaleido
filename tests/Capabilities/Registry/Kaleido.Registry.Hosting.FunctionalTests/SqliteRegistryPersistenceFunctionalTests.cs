@@ -42,33 +42,42 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             time.Advance(TimeSpan.FromMinutes(5));
             await using var restarted = await StartAsync(path);
             await TouchWatchAsync(restarted);
+            var resumedAt = time.GetUtcNow();
             using var reader = restarted.GetTestClient();
+            using var initialView = await reader.GetAsync("/registry/status", Cancel);
+            Assert.Equal(HttpStatusCode.OK, initialView.StatusCode);
+            time.Advance(new KaleidoRegistryCacheOptions().ViewTtl + TimeSpan.FromTicks(1));
             using var unknownResponse = await reader.GetAsync("/registry/status", Cancel);
             Assert.Equal(HttpStatusCode.OK, unknownResponse.StatusCode);
             var unknown = Assert.Single(Assert.IsType<RegistryStatusDocument>(await unknownResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, Cancel)).Services);
-            Assert.Equal(RegistryAvailabilityNames.Unknown, unknown.Availability.Status);
+            await using (var verification = restarted.Services.CreateAsyncScope())
+            {
+                var stored = await verification.ServiceProvider.GetRequiredService<IKaleidoRegistryStore>().ReadAsync(Cancel);
+                Assert.Equal(resumedAt, stored.WatchResumedUtc);
+            }
             Assert.Equal(1, unknown.UnknownInstances);
             Assert.Equal(RegistryInstanceStateNames.Unknown, Assert.Single(unknown.Instances).State);
+            Assert.Equal(RegistryAvailabilityNames.Unknown, unknown.Availability.Status);
             using var registryResponse = await reader.GetAsync("/registry", Cancel);
             var registry = Assert.IsType<RegistryDocument>(await registryResponse.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
             Assert.Equal(RegistryAvailabilityNames.Unknown, Assert.Single(registry.Services).Availability.Status);
-            Assert.Equal(HealthStatus.Degraded, await CompletenessAsync(restarted));
+            time.Advance(new KaleidoRegistryOptions().HeartbeatInterval + TimeSpan.FromTicks(1));
+            await WaitForCompletenessAsync(restarted, HealthStatus.Degraded);
 
             time.Advance(TimeSpan.FromSeconds(5));
             using var heartbeat = await reader.PutAsJsonAsync($"/registry/instances/{registration.InstanceId:D}/heartbeat", new RegistryHeartbeat { Contract = Contract(), Healthy = true }, KaleidoJsonOptions.Options, Cancel);
             Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-            time.Advance(TimeSpan.FromSeconds(1) + TimeSpan.FromTicks(1));
+            time.Advance(TimeSpan.FromSeconds(5) + TimeSpan.FromTicks(1));
             using var readyResponse = await reader.GetAsync("/registry/status", Cancel);
             var ready = Assert.Single(Assert.IsType<RegistryStatusDocument>(await readyResponse.Content.ReadFromJsonAsync<RegistryStatusDocument>(KaleidoJsonOptions.Options, Cancel)).Services);
             Assert.Equal(RegistryAvailabilityNames.Available, ready.Availability.Status);
             Assert.Equal(RegistryInstanceStateNames.Ready, Assert.Single(ready.Instances).State);
-            Assert.Equal(HealthStatus.Healthy, await CompletenessAsync(restarted));
+            await WaitForCompletenessAsync(restarted, HealthStatus.Healthy);
             await restarted.StopAsync(Cancel);
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            File.Delete(path);
+            await DeleteDatabaseAsync(path);
         }
     }
 
@@ -100,6 +109,7 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             var source = Assert.IsType<RegistryDocument>(await primed.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
             await distributed.ViewWritten.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
             Assert.NotEmpty(distributed.WrittenKeys);
+            var readsBeforeRemote = offline.Invocations.Count(x => x.Method.Name == nameof(IKaleidoRegistryStore.ReadAsync));
             using var remote = await secondClient.GetAsync("/registry", Cancel);
             Assert.Equal(HttpStatusCode.OK, remote.StatusCode);
             var shared = Assert.IsType<RegistryDocument>(await remote.Content.ReadFromJsonAsync<RegistryDocument>(KaleidoJsonOptions.Options, Cancel));
@@ -107,14 +117,13 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
             Assert.Equal(source.Snapshot.Revision, shared.Snapshot.Revision);
             Assert.Equal(source.Snapshot.GeneratedAt, shared.Snapshot.GeneratedAt);
             Assert.Contains(distributed.ReadKeys, key => distributed.WrittenKeys.Contains(key));
-            offline.Verify(store => store.ReadAsync(It.IsAny<CancellationToken>()), Times.Never);
+            Assert.Equal(readsBeforeRemote, offline.Invocations.Count(x => x.Method.Name == nameof(IKaleidoRegistryStore.ReadAsync)));
             await second.StopAsync(Cancel);
             await first.StopAsync(Cancel);
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            File.Delete(path);
+            await DeleteDatabaseAsync(path);
         }
     }
 
@@ -142,8 +151,37 @@ public sealed class SqliteRegistryPersistenceFunctionalTests
         }
         finally
         {
+            await DeleteDatabaseAsync(path);
+        }
+    }
+
+    private static async Task WaitForCompletenessAsync(WebApplication app, HealthStatus expected)
+    {
+        async Task WaitAsync()
+        {
+            while (await CompletenessAsync(app) != expected)
+            {
+                await Task.Delay(10, Cancel);
+            }
+        }
+
+        await WaitAsync().WaitAsync(TimeSpan.FromSeconds(5), Cancel);
+    }
+
+    private static async Task DeleteDatabaseAsync(string path)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
             SqliteConnection.ClearAllPools();
-            File.Delete(path);
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (IOException) when (attempt < 99)
+            {
+                await Task.Delay(20, CancellationToken.None);
+            }
         }
     }
 

@@ -286,17 +286,25 @@ public sealed class OrdersOutboxStore(OrdersDbContext db, OutboxOwner owner, Tim
     }
 
     // What the outbox health check reads: the last heartbeat and the due entries.
-    public async Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<KaleidoOutboxStatus> GetStatusAsync(DateTimeOffset now, int backlogMaxCount, CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(backlogMaxCount);
         var due = db.OutboxMessages.AsNoTracking().Where(x => !x.IsParked && x.NextAttemptUtc <= now.UtcTicks);
         var seen = await db.OutboxRelays.AsNoTracking().MaxAsync(x => (long?)x.SeenUtc, cancellationToken);
-        var oldest = await due.MinAsync(x => (long?)x.OccurredUtc, cancellationToken);
+        var occurred = await due.Select(x => x.OccurredUtc)
+            .Take(backlogMaxCount == int.MaxValue ? int.MaxValue : backlogMaxCount + 1)
+            .ToListAsync(cancellationToken);
+        long count = occurred.Count;
+        if (backlogMaxCount == int.MaxValue && count == int.MaxValue && await due.Skip(int.MaxValue).Take(1).AnyAsync(cancellationToken))
+        {
+            count++;
+        }
 
         return new KaleidoOutboxStatus
         {
             LastRelaySeenUtc = seen is { } ticks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null,
-            DueCount = await due.LongCountAsync(cancellationToken),
-            OldestDueUtc = oldest is { } occurred ? new DateTimeOffset(occurred, TimeSpan.Zero) : null,
+            DueCount = count,
+            OldestDueUtc = count > backlogMaxCount || count == 0 ? null : new DateTimeOffset(occurred.Min(), TimeSpan.Zero),
         };
     }
 

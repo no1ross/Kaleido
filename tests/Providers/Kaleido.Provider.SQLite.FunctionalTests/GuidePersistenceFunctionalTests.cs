@@ -146,7 +146,7 @@ public sealed class GuidePersistenceFunctionalTests : IDisposable
 
         Assert.Equal(1, retried.Attempts);
         Assert.Equal("broker down", retried.LastError);
-        Assert.Equal(0, (await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), Cancel))).DueCount);
+        Assert.Equal(0, (await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), 10, Cancel))).DueCount);
         Assert.Equal((1, 1), await CountsAsync(provider));
     }
 
@@ -156,17 +156,19 @@ public sealed class GuidePersistenceFunctionalTests : IDisposable
         await using var provider = await BuildAsync();
         await TransitionAsync(provider, NewProcess());
         var relay = new KaleidoOutboxRelay { InstanceId = Guid.NewGuid(), ServiceName = "outbox-relay", Publisher = "WarehousePublisher", SeenUtc = time.GetUtcNow() };
-        var before = await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), Cancel));
+        var before = await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), 10, Cancel));
 
         await WithOutboxAsync(provider, async store => { await store.RecordRelayAsync(relay, Cancel); return true; });
         time.Advance(TimeSpan.FromSeconds(30));
         await WithOutboxAsync(provider, async store => { await store.RecordRelayAsync(relay with { SeenUtc = time.GetUtcNow() }, Cancel); return true; });
-        var after = await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), Cancel));
+        var after = await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), 10, Cancel));
 
         Assert.Null(before.LastRelaySeenUtc);
         Assert.Equal(time.GetUtcNow(), after.LastRelaySeenUtc);
         Assert.Equal(1, after.DueCount);
         Assert.NotNull(after.OldestDueUtc);
+        var maximum = await WithOutboxAsync(provider, store => store.GetStatusAsync(time.GetUtcNow(), int.MaxValue, Cancel));
+        Assert.Equal(1, maximum.DueCount);
         await using var scope = provider.CreateAsyncScope();
         Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().OutboxRelays.CountAsync(Cancel));
     }

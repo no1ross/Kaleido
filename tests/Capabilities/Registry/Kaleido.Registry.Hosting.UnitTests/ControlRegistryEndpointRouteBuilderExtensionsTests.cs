@@ -48,6 +48,7 @@ public sealed class ControlRegistryEndpointRouteBuilderExtensionsTests
 
         Assert.Equal(ConfigurationErrorCodes.StoresNotChosen, exception.Code);
         Assert.Contains("AddInMemoryRegistryStore()", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("AddSqliteRegistryProvider", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

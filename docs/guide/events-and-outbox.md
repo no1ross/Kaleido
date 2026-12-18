@@ -108,10 +108,10 @@ it at run time, in its own database ([ADR 0036](../decisions/0036-stores-scoped-
   - no relay was seen within `RelaySeenWithin` (default 2 minutes), including when none ever ran;
   - the oldest due event is older than `BacklogMaxAge` (default 5 minutes);
   - more than `BacklogMaxCount` events are due (default 10,000).
-- **It reports `Degraded`** (`OutboxHealthFailureStatus`): the service still works and its events wait.
-  Set `Unhealthy` to fail readiness on it.
+- **It reports `Degraded` by default** (`OutboxHealthFailureStatus`): the service still works and its events wait.
+  Choosing `Unhealthy` changes the all-check health result but does not add a `ready` tag; the host decides which checks count as readiness.
 
-It calls no other service, so no check depends on another service's health.
+The due count is exact through `BacklogMaxCount` and capped at one over that threshold; health data includes `dueCountCapped` so an operator does not mistake the cap for the full backlog. The selected provider's own datastore check is separate. It calls no other service, so no check depends on another service's health.
 
 ## Redaction
 

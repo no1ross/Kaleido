@@ -149,6 +149,6 @@ internal sealed partial class InMemoryKaleidoRegistryStore : IKaleidoRegistrySto
                 ? RegistryInstanceChange.Done
                 : RegistryInstanceChange.NotAllowed;
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "InMemoryKaleidoRegistryStore is active. The control registry's registrations and instances are kept in memory only: lost on restart, and not shared between registry nodes. Register a durable registry store (e.g. AddSqliteRegistryStore, or AddRegistryStore<T>()) before deploying to production.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "InMemoryKaleidoRegistryStore is active. The control registry's registrations and instances are kept in memory only: lost on restart, and not shared between registry nodes. Register a durable registry store (e.g. AddSqliteRegistryProvider, or AddRegistryStore<T>()) before deploying to production.")]
     private static partial void LogInMemoryStoreActive(ILogger logger);
 }

@@ -48,7 +48,7 @@ public static class KaleidoEventingServiceCollectionExtensions
         services.TryAddScoped<IKaleidoEventWriter, KaleidoEventWriter>();
         // Every Eventing host watches its own outbox for a recent relay and backlog (#552).
         // The check resolves a scoped store, and AddEventing runs once so it is registered once.
-        services.AddHealthChecks().AddCheck<KaleidoOutboxHealthCheck>(KaleidoOutboxHealthCheck.Name, failureStatus: null, tags: ["kaleido", "outbox"]);
+        services.AddHealthChecks().AddCheck<KaleidoOutboxHealthCheck>(KaleidoOutboxHealthCheck.Name, failureStatus: events.OutboxHealthFailureStatus, tags: ["kaleido", "outbox"], timeout: TimeSpan.FromSeconds(2));
 
         return builder;
     }
