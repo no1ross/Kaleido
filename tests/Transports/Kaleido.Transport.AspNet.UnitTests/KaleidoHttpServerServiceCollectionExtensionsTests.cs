@@ -120,8 +120,8 @@ public sealed class KaleidoHttpServerServiceCollectionExtensionsTests : SutFixtu
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kaleido:Http:Health:LivePath"] = "/status/live",
-            ["Kaleido:Http:Health:ReadyPath"] = "/status/ready",
+            ["Kaleido:Http:Health:LivePath"] = "/status/live-v1",
+            ["Kaleido:Http:Health:ReadyPath"] = "/status/_ready.v1~",
         }).Build();
         var options = new KaleidoHttpServerOptions
         {
@@ -132,8 +132,8 @@ public sealed class KaleidoHttpServerServiceCollectionExtensionsTests : SutFixtu
         services.AddKaleido(configuration, ConfigureKaleido()).AddHttp(options);
 
         var registered = Assert.IsType<KaleidoHttpServerOptions>(Assert.Single(services, d => d.ServiceType == typeof(KaleidoHttpServerOptions)).ImplementationInstance);
-        Assert.Equal("/status/live", registered.Health.LivePath);
-        Assert.Equal("/status/ready", registered.Health.ReadyPath);
+        Assert.Equal("/status/live-v1", registered.Health.LivePath);
+        Assert.Equal("/status/_ready.v1~", registered.Health.ReadyPath);
         Assert.Equal("/health/live", options.Health.LivePath);
         Assert.Equal(KaleidoHttpTransport.SecuredByPlatform, registered.Transport);
         Assert.Equal(["10.0.0.0/8"], registered.CallerChain.TrustedNetworks);
@@ -145,6 +145,9 @@ public sealed class KaleidoHttpServerServiceCollectionExtensionsTests : SutFixtu
     [InlineData("/Same", "/same")]
     [InlineData("/health/live?x=1", "/health/ready")]
     [InlineData("/health/live#fragment", "/health/ready")]
+    [InlineData("/health/../ready", "/health/ready")]
+    [InlineData("/health/./ready", "/health/ready")]
+    [InlineData("/health/ready+", "/health/live")]
     [InlineData("/registry/status", "/health/ready")]
     [InlineData("/mcp", "/health/ready")]
     [InlineData("/processes/execute", "/health/ready")]

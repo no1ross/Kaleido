@@ -69,6 +69,20 @@ public sealed class KaleidoHttpCorrelationStamperTests : Kaleido.UnitTests.SutFi
     }
 
     [Fact]
+    public void Stamp_DropsMalformedCallerChainPartsBeforeSending()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://gateway.test/registry");
+        var context = new KaleidoCorrelationContext
+        {
+            CallerChain = ["", "bad name", "bad\ncontrol", new string('x', 129), "valid"],
+        };
+
+        request.StampKaleidoCorrelation(context, localServiceName: "relay");
+
+        Assert.Equal("[\"valid\",\"relay\"]", Assert.Single(request.Headers.GetValues(KaleidoCorrelationHeaders.CallerChain)));
+    }
+
+    [Fact]
     public void Stamp_ExecutingStepUsesThisServicesPerHopIdentity_NotTheInboundCallers()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://gateway.test/member/1/queryable/my-context/query");

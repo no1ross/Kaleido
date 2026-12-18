@@ -37,6 +37,17 @@ public sealed class KaleidoRegistryRouterOptionsTests : SutFixture<KaleidoRegist
     }
 
     [Fact]
+    public void ValidateTransport_RejectsMalformedDestinationEvenWhenCalledDirectly()
+    {
+        var options = Sut with { Targets = [new() { ServiceName = "catalog", ServiceVersion = "1", BaseUrl = "not-an-origin" }] };
+
+        var error = Assert.Throws<KaleidoConfigurationException>(() =>
+            KaleidoRegistryRouterOptions.ValidateTransport(options, KaleidoHttpTransport.RequireHttps));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidOptions, error.Code);
+    }
+
+    [Fact]
     public void ValidateTransport_RejectsUnknownPolicy()
     {
         var error = Assert.Throws<KaleidoConfigurationException>(() =>

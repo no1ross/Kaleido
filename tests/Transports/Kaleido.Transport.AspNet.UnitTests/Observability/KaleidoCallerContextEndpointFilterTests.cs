@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Kaleido.UnitTests;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Kaleido.Transport.AspNet.Observability.UnitTests;
 
@@ -180,6 +181,7 @@ public sealed class KaleidoCallerContextEndpointFilterTests
     [Theory]
     [InlineData("act", "{\"sub\":\"intake-service\"}", "intake-service")]
     [InlineData("act", "intake", "intake")]
+    [InlineData("act", "bad actor", null)]
     [InlineData("act", "{not json", null)]
     [InlineData("act", "{\"iss\":\"idp\"}", null)]
     [InlineData("azp", "kaleido-mcp", "kaleido-mcp")]
@@ -221,12 +223,14 @@ public sealed class KaleidoCallerContextEndpointFilterTests
     }
 
     [Theory]
-    [InlineData("[\"first\",\"intake\"]", "first", true, "10.1.2.3")]
-    [InlineData("[\"first\",\"intake\"]", "first", true, "::ffff:10.1.2.3")]
-    [InlineData("[\"forged\"]", "ui-app", false, "10.1.2.3")]
-    [InlineData("not-json", "ui-app", true, "10.1.2.3")]
-    [InlineData("[\"bad\\nvalue\"]", "ui-app", true, "10.1.2.3")]
-    public async Task InvokeAsync_OnlyAcceptsBoundedChainsFromTrustedNetworks(string header, string first, bool trusted, string remoteAddress)
+    [InlineData("[\"first\",\"intake\"]", "first", true, "10.1.2.3", false)]
+    [InlineData("[\"first\",\"intake\"]", "first", true, "::ffff:10.1.2.3", false)]
+    [InlineData("[\"first\",\"intake\"]", "first", false, "127.0.0.1", true)]
+    [InlineData("[\"forged\"]", "ui-app", false, "10.1.2.3", false)]
+    [InlineData("[\"forged\"]", "ui-app", false, null, false)]
+    [InlineData("not-json", "ui-app", true, "10.1.2.3", false)]
+    [InlineData("[\"bad\\nvalue\"]", "ui-app", true, "10.1.2.3", false)]
+    public async Task InvokeAsync_OnlyAcceptsBoundedChainsFromTrustedNetworks(string header, string first, bool trusted, string? remoteAddress, bool development)
     {
         var accessor = new Mock<IKaleidoCorrelationContextAccessor>();
         accessor.Setup(x => x.Current).Returns(new KaleidoCorrelationContext());
@@ -237,12 +241,21 @@ public sealed class KaleidoCallerContextEndpointFilterTests
         services.AddSingleton(accessor.Object);
         services.AddSingleton(initializer.Object);
         services.AddSingleton(new KaleidoHttpServerOptions { CallerChain = new KaleidoCallerChainOptions { TrustedNetworks = trusted ? ["10.0.0.0/8"] : [] } });
+        if (development)
+        {
+            var environment = new Mock<IHostEnvironment>();
+            environment.SetupGet(x => x.EnvironmentName).Returns(Environments.Development);
+            services.AddSingleton(environment.Object);
+        }
         var context = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("azp", "ui-app")], "test")),
             RequestServices = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true }),
         };
-        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteAddress);
+        if (remoteAddress is not null)
+        {
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteAddress);
+        }
         context.Request.Headers[KaleidoCorrelationHeaders.CallerChain] = header;
 
         await CreateSut().InvokeAsync(new DefaultEndpointFilterInvocationContext(context), _ => ValueTask.FromResult<object?>(null));

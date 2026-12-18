@@ -8,6 +8,8 @@ namespace Kaleido.Transport.AspNet.UnitTests;
 
 public sealed class KaleidoHttpListenerTransportCheckTests : SutFixture
 {
+    private static KaleidoHttpListenerTransportCheck CreateSut(KaleidoHttpServerOptions options, IServer server) => new(options, server);
+
     private static KaleidoHttpListenerTransportCheck CreateSut(KaleidoHttpServerOptions options, params string[] addresses)
     {
         var features = new FeatureCollection();
@@ -20,7 +22,7 @@ public sealed class KaleidoHttpListenerTransportCheckTests : SutFixture
         features.Set<IServerAddressesFeature>(bindings);
         var server = new Mock<IServer>();
         server.SetupGet(instance => instance.Features).Returns(features);
-        return new KaleidoHttpListenerTransportCheck(options, server.Object);
+        return CreateSut(options, server.Object);
     }
 
     [Theory]
@@ -40,6 +42,27 @@ public sealed class KaleidoHttpListenerTransportCheckTests : SutFixture
     {
         var error = await Assert.ThrowsAsync<KaleidoConfigurationException>(() =>
             CreateSut(new KaleidoHttpServerOptions()).StartedAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ConfigurationErrorCodes.InvalidHttpOptions, error.Code);
+    }
+
+    [Fact]
+    public async Task StartedAsync_RejectsMissingAddressesFeature()
+    {
+        var server = new Mock<IServer>();
+        server.SetupGet(instance => instance.Features).Returns(new FeatureCollection());
+
+        var error = await Assert.ThrowsAsync<KaleidoConfigurationException>(() =>
+            CreateSut(new KaleidoHttpServerOptions(), server.Object).StartedAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(ConfigurationErrorCodes.InvalidHttpOptions, error.Code);
+    }
+
+    [Fact]
+    public async Task StartedAsync_RejectsMalformedEffectiveAddress()
+    {
+        var error = await Assert.ThrowsAsync<KaleidoConfigurationException>(() =>
+            CreateSut(new KaleidoHttpServerOptions(), "not-an-origin").StartedAsync(TestContext.Current.CancellationToken));
+
         Assert.Equal(ConfigurationErrorCodes.InvalidHttpOptions, error.Code);
     }
 

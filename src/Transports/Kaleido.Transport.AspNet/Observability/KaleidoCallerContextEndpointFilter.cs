@@ -118,7 +118,7 @@ internal static class KaleidoCallerContextHttpContextExtensions
         var options = context.RequestServices.GetService<KaleidoHttpServerOptions>();
         var address = context.Connection.RemoteIpAddress;
         var trusted = context.User.Identity?.IsAuthenticated == true && address is not null
-            && (context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true && IPAddress.IsLoopback(address)
+            && ((context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true && IPAddress.IsLoopback(address))
                 || options?.CallerChain.TrustedNetworks.Any(network => IPNetwork.TryParse(network, out var parsed) && parsed.Contains(address)) == true);
         if (trusted && header.Count == 1 && header[0] is { Length: <= 1024 } raw)
         {
