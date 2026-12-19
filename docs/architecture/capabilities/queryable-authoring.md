@@ -57,25 +57,8 @@ On a full page, `IQueryContextExecutor<TView>` may need to count matches. The de
 
 The default grows with matching rows; the provider executor does not. An executor shared by EF and non-EF sources must choose EF operators only when `query.Provider is IAsyncQueryProvider`; EF async methods throw for an in-memory view beside EF sources (#352). MongoDB can apply the same principle with `CountDocumentsAsync`/`ToListAsync`.
 
-```csharp
-internal sealed class EfCoreQueryContextExecutor<TView> : IQueryContextExecutor<TView>
-    where TView : class
-{
-    public Task<int> CountAsync(IQueryable<TView> query, CancellationToken cancellationToken) =>
-        query.Provider is IAsyncQueryProvider       // Microsoft.EntityFrameworkCore.Query
-            ? EntityFrameworkQueryableExtensions.CountAsync(query, cancellationToken)
-            : Task.FromResult(query.Count());
-
-    public async Task<IReadOnlyList<TView>> ToListAsync(IQueryable<TView> query, CancellationToken cancellationToken) =>
-        query.Provider is IAsyncQueryProvider
-            ? await EntityFrameworkQueryableExtensions.ToListAsync(query, cancellationToken)
-            : query.ToList();
-
-    public IQueryable<TView> ApplyPage(IQueryable<TView> query, int size, int offset) =>
-        query.Skip(offset).Take(size);
-}
-
-builder.Services.AddSingleton(typeof(IQueryContextExecutor<>), typeof(EfCoreQueryContextExecutor<>));
-```
-
-The framework uses `TryAdd` for its default, so a host's registration wins before or after `AddQueryable()`. The integration example is `tests/Capabilities/Queryable/Kaleido.Queryable.FunctionalTests/EfCore/EfCoreQueryContextExecutorTests.cs`.
+The copyable, compiled [EF Core executor recipe and open-generic host registration](../../guide/queries.md#counting-and-listing-on-your-database)
+are maintained in the consumer guide. The framework uses `TryAdd` for its default, so a host's
+registration wins before or after `AddQueryable()`. The guide tests run the recipe itself with EF
+Core SQLite and in-memory LINQ; the Queryable implementation's independent integration suite is
+`tests/Capabilities/Queryable/Kaleido.Queryable.FunctionalTests/EfCore/EfCoreQueryContextExecutorTests.cs`.

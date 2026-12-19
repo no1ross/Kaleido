@@ -1,5 +1,7 @@
 using Kaleido.Clients;
 using Kaleido.Guide.Examples.Callers;
+using Kaleido.Guide.Examples.Queries;
+using Kaleido.Queryable.Runtime;
 using Kaleido.Transport.Client.Calls;
 using Kaleido.Transport.Client.Registration;
 using Kaleido.Hosting.AspNet;
@@ -23,6 +25,13 @@ public static class OrdersService
     // The MCP reader recipe also installs outbound clients; the basic service needs neither gateway nor clients.
     public static void AddOrdersWithCentralRegistry(IServiceCollection services, IConfiguration configuration) =>
         AddOrdersCore(services, configuration).AddClients();
+
+    public static void AddEfCoreQueryExecutor(IServiceCollection services)
+    {
+        // snippet: queries-ef-core-registration
+        services.AddSingleton(typeof(IQueryContextExecutor<>), typeof(EfCoreQueryContextExecutor<>));
+        // end snippet
+    }
 
     private static IKaleidoBuilder AddOrdersCore(IServiceCollection services, IConfiguration configuration)
     {
