@@ -118,7 +118,9 @@ public sealed class RegistryHttpServerFunctionalTests
     [Theory]
     [InlineData("anonymous")]
     [InlineData("user")]
+    [InlineData("user-with-registrant-role")]
     [InlineData("wrong-app")]
+    [InlineData("reader-app")]
     [InlineData("missing-version")]
     public async Task Registration_RequiresTheOwnServiceApplicationAndAVersion(string caller)
     {
@@ -134,7 +136,9 @@ public sealed class RegistryHttpServerFunctionalTests
         {
             "anonymous" => null,
             "user" => TestTokenIssuer.User("alice", ["viewer"], app: "catalog-app"),
+            "user-with-registrant-role" => TestTokenIssuer.User("alice", ["registrant", "Kaleido.Registrant.catalog"], app: "catalog-app"),
             "wrong-app" => TestTokenIssuer.App("other-app", ["registrant", "Kaleido.Registrant.other"]),
+            "reader-app" => TestTokenIssuer.App("reader-app", ["registry-reader", "Kaleido.Registrant.catalog"]),
             "missing-version" => TestTokenIssuer.App("catalog-app", ["registrant", "Kaleido.Registrant.catalog"]),
             _ => throw new ArgumentOutOfRangeException(nameof(caller)),
         };
@@ -568,17 +572,34 @@ public sealed class RegistryHttpServerFunctionalTests
     }
 
     [Theory]
-    [InlineData("/registry/status")]
-    [InlineData("/registry/capabilities")]
-    [InlineData("/registry/availability")]
-    public async Task RegistryReaderDocuments_RefuseAUserWithoutTheHostReaderPolicy(string path)
+    [InlineData("/registry/status", "viewer")]
+    [InlineData("/registry/capabilities", "viewer")]
+    [InlineData("/registry/availability", "viewer")]
+    [InlineData("/registry/capabilities", "registry-reader")]
+    public async Task RegistryReaderDocuments_RefuseAUserWithoutTheHostReaderPolicy(string path, string role)
     {
         await using var app = await StartAsync(enforceAuthorization: true);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri("https://localhost/");
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", ["viewer"]));
+        request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.User("alice", [role]));
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var error = Assert.IsType<RegistryErrorResponse>(await response.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
+        Assert.Equal(RegistryErrorCodes.ReaderNotAllowed, Assert.Single(error.Errors).Code);
+    }
+
+    [Fact]
+    public async Task ARegistrantWithoutReaderPolicy_CannotReadUnfilteredAuthorityDocuments()
+    {
+        await using var app = await StartAsync(enforceAuthorization: true);
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri("https://localhost/");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/registry/capabilities");
+        request.Headers.Authorization = TestJwtAuthentication.Bearer(TestTokenIssuer.App("catalog-app", ["registrant", "Kaleido.Registrant.catalog"]));
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         var error = Assert.IsType<RegistryErrorResponse>(await response.Content.ReadFromJsonAsync<RegistryErrorResponse>(KaleidoJsonOptions.Options, TestContext.Current.CancellationToken));
         Assert.Equal(RegistryErrorCodes.ReaderNotAllowed, Assert.Single(error.Errors).Code);
@@ -934,8 +955,8 @@ public sealed class RegistryHttpServerFunctionalTests
             builder.Services.AddTestJwtBearer();
             builder.Services.AddAuthorization(policies =>
             {
-                policies.AddPolicy("registry-registrant", policy => policy.RequireRole("registrant"));
-                policies.AddPolicy("registry-reader", policy => policy.RequireRole("registry-reader"));
+                policies.AddPolicy("registry-registrant", policy => policy.RequireClaim("client_id").RequireRole("registrant"));
+                policies.AddPolicy("registry-reader", policy => policy.RequireClaim("client_id").RequireRole("registry-reader"));
                 if (superuserHandler)
                 {
                     policies.AddPolicy("clinician-only", policy => policy.RequireRole("clinician"));
