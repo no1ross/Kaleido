@@ -208,9 +208,65 @@ public sealed class MyInvoicesSource(IKaleidoCorrelationContextAccessor correlat
 ## Counting and listing on your database
 
 Listing the page and counting the total is `IQueryContextExecutor<TView>`. Kaleido's default works
-for any LINQ source but counts an async query by **reading every matching row**. On EF Core, register
-the EF Core executor, so a full page is counted with one `SELECT COUNT(*)`; it uses LINQ for any other
-source of the host. The code: [Queryable authoring](../architecture/capabilities/queryable-authoring.md).
+for any LINQ source but counts an async query by **reading every matching row**. On EF Core, use
+this host-owned executor so a full page is counted with a provider-native `SELECT COUNT(*)` and
+materialized asynchronously. An in-memory source in the **same** host still uses LINQ: EF Core's
+async methods cannot run against its provider. Copy the compiled recipe into your host's namespace;
+Kaleido does not depend on EF Core. Alongside a host-owned EF Core reference, use these imports:
+
+<!-- snippet: queries-ef-core-imports -->
+```csharp
+using Kaleido.Queryable.Runtime;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
+```
+
+<!-- snippet: queries-ef-core-executor -->
+```csharp
+/// <summary>Uses EF Core's async operators for EF queries and LINQ for other sources in the same host.</summary>
+public sealed class EfCoreQueryContextExecutor<TView> : IQueryContextExecutor<TView>
+    where TView : class
+{
+    /// <inheritdoc />
+    public Task<int> CountAsync(IQueryable<TView> query, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return query.Provider is IAsyncQueryProvider
+            ? EntityFrameworkQueryableExtensions.CountAsync(query, cancellationToken)
+            : Task.FromResult(query.Count());
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<TView>> ToListAsync(IQueryable<TView> query, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return query.Provider is IAsyncQueryProvider
+            ? EfListAsync(query, cancellationToken)
+            : Task.FromResult<IReadOnlyList<TView>>(query.ToList());
+    }
+
+    /// <inheritdoc />
+    public IQueryable<TView> ApplyPage(IQueryable<TView> query, int size, int offset) =>
+        query.Skip(offset).Take(size);
+
+    private static async Task<IReadOnlyList<TView>> EfListAsync(IQueryable<TView> query, CancellationToken cancellationToken) =>
+        await EntityFrameworkQueryableExtensions.ToListAsync(query, cancellationToken);
+}
+```
+
+In your host, reference EF Core and register the open generic executor. The guide's basic in-memory
+host does **not** register it. Kaleido's default executor uses `TryAdd`, so your registration wins
+whether it runs before or after `AddQueryable()`:
+
+<!-- snippet: queries-ef-core-registration -->
+```csharp
+services.AddSingleton(typeof(IQueryContextExecutor<>), typeof(EfCoreQueryContextExecutor<>));
+```
+
+The [provider-native execution notes](../architecture/capabilities/queryable-authoring.md#provider-native-async-execution)
+include the measured full-page counts, and the compiled recipe is tested against both SQLite and
+in-memory LINQ queries. This is a **consumer recipe**, not an extra Kaleido package or a new
+Queryable client API.
 
 ## Queries as lookups
 
