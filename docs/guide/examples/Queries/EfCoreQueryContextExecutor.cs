@@ -21,16 +21,19 @@ public sealed class EfCoreQueryContextExecutor<TView> : IQueryContextExecutor<TV
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<TView>> ToListAsync(IQueryable<TView> query, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<TView>> ToListAsync(IQueryable<TView> query, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return query.Provider is IAsyncQueryProvider
-            ? await EntityFrameworkQueryableExtensions.ToListAsync(query, cancellationToken)
-            : query.ToList();
+            ? EfListAsync(query, cancellationToken)
+            : Task.FromResult<IReadOnlyList<TView>>(query.ToList());
     }
 
     /// <inheritdoc />
     public IQueryable<TView> ApplyPage(IQueryable<TView> query, int size, int offset) =>
         query.Skip(offset).Take(size);
+
+    private static async Task<IReadOnlyList<TView>> EfListAsync(IQueryable<TView> query, CancellationToken cancellationToken) =>
+        await EntityFrameworkQueryableExtensions.ToListAsync(query, cancellationToken);
 }
 // end snippet
