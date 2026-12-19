@@ -265,6 +265,9 @@ public sealed class PersistenceFailureFunctionalTests
     {
         public Task<ProcessContext?> LoadAsync(ProcessKey key, CancellationToken cancellationToken) => inner.LoadAsync(key, cancellationToken);
 
+        public Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken) =>
+            inner.PurgeEndedAsync(scope, olderThanUtc, maxCount, cancellationToken);
+
         public async Task<ProcessContext> SaveAsync(ProcessContext context, CancellationToken cancellationToken)
         {
             if (refusal.On)

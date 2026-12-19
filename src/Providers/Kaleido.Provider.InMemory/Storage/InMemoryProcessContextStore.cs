@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Kaleido.Process;
 using Microsoft.Extensions.Logging;
 
 namespace Kaleido.Provider.InMemory.Storage;
@@ -54,6 +55,33 @@ internal sealed partial class InMemoryProcessContextStore : IProcessContextStore
         LogSaved(_logger, context.ProcessId, context.Steps.Count);
 
         return Task.FromResult(saved);
+    }
+
+    public Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope.ProcessorName, nameof(scope));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1000);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            var keys = _contexts.Where(entry =>
+                    string.Equals(entry.Key.ProcessorName, scope.ProcessorName, StringComparison.Ordinal)
+                    && string.Equals(entry.Key.ProcessorVersion, scope.ProcessorVersion, StringComparison.Ordinal)
+                    && (entry.Value.State is ProcessExecutionState.Complete or ProcessExecutionState.BusinessFailure)
+                    && entry.Value.UpdatedUtc <= olderThanUtc)
+                .OrderBy(entry => entry.Value.UpdatedUtc)
+                .ThenBy(entry => entry.Key.ProcessId)
+                .Take(maxCount)
+                .Select(entry => entry.Key)
+                .ToArray();
+            foreach (var key in keys)
+            {
+                _contexts.TryRemove(key, out _);
+            }
+
+            return Task.FromResult(keys.Length);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "InMemoryProcessContextStore is active. Process state is kept in memory only: lost on restart, and it grows without bound in long-running processes. Register a durable IProcessContextStore (e.g. AddSqliteContextProvider, or AddContextStore<T>()) before deploying to production.")]

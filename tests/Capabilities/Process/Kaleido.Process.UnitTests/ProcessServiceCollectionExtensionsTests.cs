@@ -354,6 +354,8 @@ public sealed class ProcessServiceCollectionExtensionsTests
         public Task<Kaleido.Process.Context.ProcessContext?> LoadAsync(ProcessKey key, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<Kaleido.Process.Context.ProcessContext> SaveAsync(Kaleido.Process.Context.ProcessContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class OwnTransactions : IProcessTransactions

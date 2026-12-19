@@ -79,6 +79,24 @@ public sealed class GuidePersistenceFunctionalTests : IDisposable
         WithOutboxAsync(provider, store => store.ClaimEventsAsync(10, Lease, Cancel));
 
     [Fact]
+    public async Task GuideContextStore_PurgesTerminalStateButKeepsHandOffAndEventHistory()
+    {
+        await using var provider = await BuildAsync();
+        var cutoff = time.GetUtcNow().AddDays(-90);
+        var complete = NewProcess() with { State = ProcessExecutionState.Complete, CreatedUtc = cutoff.AddDays(-1), UpdatedUtc = cutoff };
+        var handOff = NewProcess() with { State = ProcessExecutionState.HandOff, TargetProcessorName = "returns", CreatedUtc = cutoff.AddDays(-1), UpdatedUtc = cutoff };
+        await TransitionAsync(provider, complete);
+        await TransitionAsync(provider, handOff);
+        await using var scope = provider.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<IProcessContextStore>();
+
+        Assert.Equal(1, await store.PurgeEndedAsync(new ProcessStoreScope("orders", "1"), cutoff, 1, Cancel));
+        Assert.Null(await store.LoadAsync(complete.Key, Cancel));
+        Assert.NotNull(await store.LoadAsync(handOff.Key, Cancel));
+        Assert.Equal((1, 2), await CountsAsync(provider));
+    }
+
+    [Fact]
     public async Task AStateTransition_StoresTheStateAndItsEventTogether()
     {
         await using var provider = await BuildAsync();

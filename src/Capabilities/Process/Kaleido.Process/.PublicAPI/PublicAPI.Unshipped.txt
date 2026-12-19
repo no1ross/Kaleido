@@ -473,6 +473,20 @@ Kaleido.Process.KaleidoProcessOptions.IncludeFrameworkMessages.init -> void
 Kaleido.Process.KaleidoProcessOptions.IsEntryProcessor.get -> bool
 Kaleido.Process.KaleidoProcessOptions.IsEntryProcessor.init -> void
 Kaleido.Process.KaleidoProcessOptions.KaleidoProcessOptions() -> void
+Kaleido.Process.KaleidoProcessPurgeOptions
+Kaleido.Process.KaleidoProcessPurgeOptions.<Clone>$() -> Kaleido.Process.KaleidoProcessPurgeOptions!
+Kaleido.Process.KaleidoProcessPurgeOptions.BatchSize.get -> int
+Kaleido.Process.KaleidoProcessPurgeOptions.BatchSize.init -> void
+Kaleido.Process.KaleidoProcessPurgeOptions.Equals(Kaleido.Process.KaleidoProcessPurgeOptions? other) -> bool
+Kaleido.Process.KaleidoProcessPurgeOptions.Interval.get -> System.TimeSpan
+Kaleido.Process.KaleidoProcessPurgeOptions.Interval.init -> void
+Kaleido.Process.KaleidoProcessPurgeOptions.KaleidoProcessPurgeOptions() -> void
+Kaleido.Process.KaleidoProcessPurgeOptions.MaxBatchesPerRun.get -> int
+Kaleido.Process.KaleidoProcessPurgeOptions.MaxBatchesPerRun.init -> void
+Kaleido.Process.KaleidoProcessPurgeOptions.RetiredVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kaleido.Process.KaleidoProcessPurgeOptions.RetiredVersions.init -> void
+Kaleido.Process.KaleidoProcessPurgeOptions.Retention.get -> System.TimeSpan
+Kaleido.Process.KaleidoProcessPurgeOptions.Retention.init -> void
 Kaleido.Process.LookupAttribute
 Kaleido.Process.LookupAttribute.Display.get -> string![]!
 Kaleido.Process.LookupAttribute.Display.init -> void
@@ -519,6 +533,7 @@ Kaleido.Process.ProcessorRequest.Equals(Kaleido.Process.ProcessorRequest? other)
 Kaleido.Process.ProcessorRequest.ProcessorRequest() -> void
 Kaleido.Process.ProcessorRequest.Steps.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
 Kaleido.Process.ProcessorRequest.Steps.init -> void
+Kaleido.Process.ProcessPurgeServiceCollectionExtensions
 Kaleido.Process.ProcessRequest
 Kaleido.Process.ProcessRequest.<Clone>$() -> Kaleido.Process.ProcessRequest!
 Kaleido.Process.ProcessRequest.Equals(Kaleido.Process.ProcessRequest? other) -> bool
@@ -659,6 +674,7 @@ Kaleido.Process.StepProcessingMessage.Type.get -> Kaleido.Process.MessageType
 Kaleido.Process.StepProcessingMessage.Type.init -> void
 Kaleido.Process.Storage.IProcessContextStore
 Kaleido.Process.Storage.IProcessContextStore.LoadAsync(Kaleido.Process.Storage.ProcessKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Process.Context.ProcessContext?>!
+Kaleido.Process.Storage.IProcessContextStore.PurgeEndedAsync(Kaleido.Process.Storage.ProcessStoreScope scope, System.DateTimeOffset olderThanUtc, int maxCount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Kaleido.Process.Storage.IProcessContextStore.SaveAsync(Kaleido.Process.Context.ProcessContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kaleido.Process.Context.ProcessContext!>!
 Kaleido.Process.Storage.IProcessTransaction
 Kaleido.Process.Storage.IProcessTransaction.CommitAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
@@ -675,6 +691,15 @@ Kaleido.Process.Storage.ProcessKey.ProcessorName.get -> string!
 Kaleido.Process.Storage.ProcessKey.ProcessorName.init -> void
 Kaleido.Process.Storage.ProcessKey.ProcessorVersion.get -> string?
 Kaleido.Process.Storage.ProcessKey.ProcessorVersion.init -> void
+Kaleido.Process.Storage.ProcessStoreScope
+Kaleido.Process.Storage.ProcessStoreScope.Deconstruct(out string! ProcessorName, out string? ProcessorVersion) -> void
+Kaleido.Process.Storage.ProcessStoreScope.Equals(Kaleido.Process.Storage.ProcessStoreScope other) -> bool
+Kaleido.Process.Storage.ProcessStoreScope.ProcessStoreScope() -> void
+Kaleido.Process.Storage.ProcessStoreScope.ProcessStoreScope(string! ProcessorName, string? ProcessorVersion) -> void
+Kaleido.Process.Storage.ProcessStoreScope.ProcessorName.get -> string!
+Kaleido.Process.Storage.ProcessStoreScope.ProcessorName.init -> void
+Kaleido.Process.Storage.ProcessStoreScope.ProcessorVersion.get -> string?
+Kaleido.Process.Storage.ProcessStoreScope.ProcessorVersion.init -> void
 override Kaleido.Process.Context.ProcessContext.Equals(object? obj) -> bool
 override Kaleido.Process.Context.ProcessContext.GetHashCode() -> int
 override Kaleido.Process.Context.ProcessContext.ToString() -> string!
@@ -739,6 +764,9 @@ override Kaleido.Process.InformationResponseItem.ToString() -> string!
 override Kaleido.Process.KaleidoProcessOptions.Equals(object? obj) -> bool
 override Kaleido.Process.KaleidoProcessOptions.GetHashCode() -> int
 override Kaleido.Process.KaleidoProcessOptions.ToString() -> string!
+override Kaleido.Process.KaleidoProcessPurgeOptions.Equals(object? obj) -> bool
+override Kaleido.Process.KaleidoProcessPurgeOptions.GetHashCode() -> int
+override Kaleido.Process.KaleidoProcessPurgeOptions.ToString() -> string!
 override Kaleido.Process.ProcessMessage.Equals(object? obj) -> bool
 override Kaleido.Process.ProcessMessage.GetHashCode() -> int
 override Kaleido.Process.ProcessMessage.ToString() -> string!
@@ -764,6 +792,7 @@ override Kaleido.Process.StepProcessingMessage.Equals(object? obj) -> bool
 override Kaleido.Process.StepProcessingMessage.GetHashCode() -> int
 override Kaleido.Process.StepProcessingMessage.ToString() -> string!
 override Kaleido.Process.Storage.ProcessKey.GetHashCode() -> int
+override Kaleido.Process.Storage.ProcessStoreScope.GetHashCode() -> int
 override sealed Kaleido.Process.Eventing.ExecutionCompleted.Equals(Kaleido.Process.Eventing.ProcessEventBase? other) -> bool
 override sealed Kaleido.Process.Eventing.PlanBuilt.Equals(Kaleido.Process.Eventing.ProcessEventBase? other) -> bool
 override sealed Kaleido.Process.Eventing.ProcessCreated.Equals(Kaleido.Process.Eventing.ProcessEventBase? other) -> bool
@@ -822,6 +851,8 @@ static Kaleido.Process.InformationResponseItem.operator !=(Kaleido.Process.Infor
 static Kaleido.Process.InformationResponseItem.operator ==(Kaleido.Process.InformationResponseItem? left, Kaleido.Process.InformationResponseItem? right) -> bool
 static Kaleido.Process.KaleidoProcessOptions.operator !=(Kaleido.Process.KaleidoProcessOptions? left, Kaleido.Process.KaleidoProcessOptions? right) -> bool
 static Kaleido.Process.KaleidoProcessOptions.operator ==(Kaleido.Process.KaleidoProcessOptions? left, Kaleido.Process.KaleidoProcessOptions? right) -> bool
+static Kaleido.Process.KaleidoProcessPurgeOptions.operator !=(Kaleido.Process.KaleidoProcessPurgeOptions? left, Kaleido.Process.KaleidoProcessPurgeOptions? right) -> bool
+static Kaleido.Process.KaleidoProcessPurgeOptions.operator ==(Kaleido.Process.KaleidoProcessPurgeOptions? left, Kaleido.Process.KaleidoProcessPurgeOptions? right) -> bool
 static Kaleido.Process.ProcessMessage.operator !=(Kaleido.Process.ProcessMessage? left, Kaleido.Process.ProcessMessage? right) -> bool
 static Kaleido.Process.ProcessMessage.operator ==(Kaleido.Process.ProcessMessage? left, Kaleido.Process.ProcessMessage? right) -> bool
 static Kaleido.Process.ProcessorRequest.operator !=(Kaleido.Process.ProcessorRequest? left, Kaleido.Process.ProcessorRequest? right) -> bool
@@ -829,6 +860,7 @@ static Kaleido.Process.ProcessorRequest.operator ==(Kaleido.Process.ProcessorReq
 static Kaleido.Process.ProcessRequest.ForStep<TStep>(TStep! step, System.Guid? processId = null) -> Kaleido.Process.ProcessRequest!
 static Kaleido.Process.ProcessRequest.operator !=(Kaleido.Process.ProcessRequest? left, Kaleido.Process.ProcessRequest? right) -> bool
 static Kaleido.Process.ProcessRequest.operator ==(Kaleido.Process.ProcessRequest? left, Kaleido.Process.ProcessRequest? right) -> bool
+static Kaleido.Process.ProcessPurgeServiceCollectionExtensions.AddProcessPurge(this Kaleido.IKaleidoBuilder! builder, Kaleido.Process.KaleidoProcessPurgeOptions? options = null) -> Kaleido.IKaleidoBuilder!
 static Kaleido.Process.ProcessResult.operator !=(Kaleido.Process.ProcessResult? left, Kaleido.Process.ProcessResult? right) -> bool
 static Kaleido.Process.ProcessResult.operator ==(Kaleido.Process.ProcessResult? left, Kaleido.Process.ProcessResult? right) -> bool
 static Kaleido.Process.ProcessServiceCollectionExtensions.AddContextStore<TStore>(this Kaleido.IKaleidoBuilder! builder) -> Kaleido.IKaleidoBuilder!
@@ -849,8 +881,12 @@ static Kaleido.Process.StepProcessingMessage.operator ==(Kaleido.Process.StepPro
 static Kaleido.Process.StepProcessingMessage.Warning(string! code, string! message) -> Kaleido.Process.StepProcessingMessage!
 static Kaleido.Process.Storage.ProcessKey.operator !=(Kaleido.Process.Storage.ProcessKey left, Kaleido.Process.Storage.ProcessKey right) -> bool
 static Kaleido.Process.Storage.ProcessKey.operator ==(Kaleido.Process.Storage.ProcessKey left, Kaleido.Process.Storage.ProcessKey right) -> bool
+static Kaleido.Process.Storage.ProcessStoreScope.operator !=(Kaleido.Process.Storage.ProcessStoreScope left, Kaleido.Process.Storage.ProcessStoreScope right) -> bool
+static Kaleido.Process.Storage.ProcessStoreScope.operator ==(Kaleido.Process.Storage.ProcessStoreScope left, Kaleido.Process.Storage.ProcessStoreScope right) -> bool
 virtual Kaleido.Process.Eventing.ProcessEventBase.EqualityContract.get -> System.Type!
 virtual Kaleido.Process.Eventing.ProcessEventBase.Equals(Kaleido.Process.Eventing.ProcessEventBase? other) -> bool
 virtual Kaleido.Process.Eventing.ProcessEventBase.PrintMembers(System.Text.StringBuilder! builder) -> bool
 ~override Kaleido.Process.Storage.ProcessKey.Equals(object obj) -> bool
 ~override Kaleido.Process.Storage.ProcessKey.ToString() -> string
+~override Kaleido.Process.Storage.ProcessStoreScope.Equals(object obj) -> bool
+~override Kaleido.Process.Storage.ProcessStoreScope.ToString() -> string

@@ -63,6 +63,25 @@ internal sealed partial class SqliteProcessContextStore(
         }
     }
 
+    public async Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope.ProcessorName, nameof(scope));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1000);
+        cancellationToken.ThrowIfCancellationRequested();
+        var version = StoredVersion(scope.ProcessorVersion);
+        return await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM "ProcessContexts"
+            WHERE rowid IN (
+                SELECT rowid FROM "ProcessContexts"
+                WHERE "ProcessorName" = {scope.ProcessorName} AND "ProcessorVersion" = {version}
+                  AND "State" IN ('Complete', 'BusinessFailure') AND "UpdatedUtc" <= {olderThanUtc}
+                ORDER BY "UpdatedUtc", "ProcessId" LIMIT {maxCount}
+            ) AND "ProcessorName" = {scope.ProcessorName} AND "ProcessorVersion" = {version}
+              AND "State" IN ('Complete', 'BusinessFailure') AND "UpdatedUtc" <= {olderThanUtc}
+            """, cancellationToken);
+    }
+
     public async Task<ProcessContext> SaveAsync(
         ProcessContext context,
         CancellationToken cancellationToken)

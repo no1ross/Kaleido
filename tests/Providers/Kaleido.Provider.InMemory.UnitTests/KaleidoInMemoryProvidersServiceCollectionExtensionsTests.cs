@@ -204,6 +204,7 @@ public sealed class KaleidoInMemoryProvidersServiceCollectionExtensionsTests : K
     {
         public Task<ProcessContext?> LoadAsync(ProcessKey key, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<ProcessContext> SaveAsync(ProcessContext context, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken) => throw new NotImplementedException();
     }
 
     private sealed class DurableIdempotencyStore : IProcessIdempotencyStore
