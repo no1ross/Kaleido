@@ -2,7 +2,9 @@
 
 Kaleido never authenticates callers itself — the host owns authentication
 (`AddAuthentication`/`UseAuthentication`, JWT, cookies, whatever). Kaleido consumes the
-resulting principal via the transport and enforces one gate:
+resulting principal via the transport and enforces one gate. For the complete consumer-owned
+policy inventory (including local and central Registry reads, registration, MCP and host claim
+mapping examples), see [Policy inventory](../guide/callers-and-correlation.md#policy-inventory-what-the-consumer-defines):
 
 - **Capability authorization** — `KaleidoAuthorizationAttribute` on steps, query sources,
   and views narrows access with `Roles` / `Policy`, or opens it with `AllowAnonymous`.
@@ -27,7 +29,7 @@ services.AddKaleido(configuration, new()
 
 `Kaleido.Registry.AuthorizationMetadata` and `[KaleidoAuthorization]` are foundation declarations under `src/Core/Kaleido/Registry/`; the final transport-neutral `Kaleido.Server` project binds mode and service defaults through `AddServer()`. The host's transport still enforces the effective rule.
 
-The service-wide mode and default can also be bound from `Kaleido:Server:AuthorizationMode`, `Kaleido:Server:DefaultAuthorization:Policy` and `Kaleido:Server:DefaultAuthorization:Roles:0`. Process's separate optional default binds from `Kaleido:Process:DefaultAuthorization:*`; when absent, standalone Process uses an unspecified rule. Hosting's service-default inheritance remains a later owner.
+The service-wide mode and default can also be bound from `Kaleido:Server:AuthorizationMode`, `Kaleido:Server:DefaultAuthorization:Policy` and `Kaleido:Server:DefaultAuthorization:Roles:0`. Process's separate optional default binds from `Kaleido:Process:DefaultAuthorization:*`, and Queryable's from `Kaleido:Queryable:DefaultAuthorization:*`; `AddHosting()` inherits the service default into each when its own is absent. Standalone capability registration with no default uses an unspecified rule.
 
 **The default is `Authenticated`** ([ADR 0021](../decisions/0021-authenticated-by-default.md)): a host that never sets the
 mode enforces an authenticated caller on every capability, and without an authentication scheme

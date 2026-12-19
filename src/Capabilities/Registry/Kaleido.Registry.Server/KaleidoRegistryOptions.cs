@@ -41,10 +41,10 @@ public sealed record KaleidoRegistryOptions : IKaleidoOptions
     public string RegistrantRolePrefix { get; init; } = "Kaleido.Registrant.";
 
     /// <summary>
-    /// A fallback for IdPs without app roles: each service name, mapped to the client ids allowed to register
-    /// it, compared with the caller's actor (<c>act</c>, else <c>azp</c>, else <c>appid</c>; else its
-    /// subject). A caller may register what its roles and this map allow together. Not checked when the
-    /// host's <c>AuthorizationMode</c> is <c>None</c>.
+    /// A fallback for IdPs without app roles: each service name maps to client ids allowed to register
+    /// it, compared with the token-derived actor (<c>azp</c>, else nearest <c>act</c> subject), else
+    /// the stable subject id. After the host's registrant policy admits the app, either a matching
+    /// per-service role or this map grants its service scope. Not checked in <c>None</c> mode.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Registrants { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);

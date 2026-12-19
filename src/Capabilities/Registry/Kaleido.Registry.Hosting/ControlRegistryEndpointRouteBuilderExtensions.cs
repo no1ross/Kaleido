@@ -345,8 +345,8 @@ public static class ControlRegistryEndpointRouteBuilderExtensions
             KaleidoJsonOptions.Options,
             statusCode: StatusCodes.Status403Forbidden);
 
-    // The registering service as its token describes it: its identity (the actor - act/azp/appid - else its
-    // subject) and its roles, read from the principal as IsInRole reads them: each identity's own
+    // The registering service as its token describes it: its identity (azp, else nearest act subject,
+    // else stable subject id) and its roles, read from the principal as IsInRole reads them: each identity's own
     // RoleClaimType (#433, #574).
     private static RegistryCaller Registrant(HttpContext httpContext, IKaleidoCorrelationContextAccessor caller) =>
         new(

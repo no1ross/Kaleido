@@ -323,6 +323,9 @@ public sealed class ControlRegistryTests : SutFixture
     {
         var answer = await CreateSut().RegisterAsync(Registration(), anonymous ? Nobody : MemberCaller, Cancel);
         Assert.Equal((RegistryAnswerKind.NotAllowed, RegistryErrorCodes.RegistrantNotAllowed), (answer.Kind, answer.Code));
+        var message = Assert.IsType<string>(answer.Message);
+        Assert.Contains("Kaleido:Registry:Authority:RegistrantRolePrefix", message, StringComparison.Ordinal);
+        Assert.Contains("Kaleido:Registry:Authority:Registrants", message, StringComparison.Ordinal);
         store.VerifyNoOtherCalls();
         cache.VerifyNoOtherCalls();
     }

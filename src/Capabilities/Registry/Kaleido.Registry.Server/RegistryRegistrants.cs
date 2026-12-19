@@ -1,13 +1,13 @@
 namespace Kaleido.Registry.Server;
 
 // The caller of a registration, heartbeat or deregistration, as its validated token describes it: its
-// identity (the actor - act, azp or appid - else its subject) and its roles.
+// identity (token actor: azp, else nearest act subject; else the stable subject id) and its roles.
 internal sealed record RegistryCaller(string? Id, IReadOnlyCollection<string> Roles);
 
 // Which services a caller may register, renew and remove (#553), from what the IdP assigned it:
 // - each app role {RegistrantRolePrefix}{service} (Kaleido.Registrant.code-sets), assigned to the service's
 //   app registration - no per-service configuration in the registry;
-// - and, as a fallback, Kaleido:Registry:Registrants (service -> client ids), turned around once at startup.
+// - and, as a fallback, Kaleido:Registry:Authority:Registrants (service -> client ids), turned around once at startup.
 // A caller may register the union of both. Service names compare without case.
 internal interface IRegistryRegistrants
 {
