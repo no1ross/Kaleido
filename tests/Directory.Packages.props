@@ -13,7 +13,7 @@
         <PackageVersion Include="Moq" Version="4.18.4" />
         <PackageVersion Include="Testcontainers.MongoDb" Version="4.17.0" />
         <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
-        <PackageVersion Include="xunit.v3" Version="4.0.3" />
+        <PackageVersion Include="xunit.v3" Version="4.0.4" />
         <!-- Analyzer testing packages (Kaleido.Analyzers.UnitTests) -->
         <!-- Reference-assembly test packages require Roslyn >= 4.11.0; only the test Workspaces
              versions move, while shipped analyzer projects retain their 4.8.0 minimum compiler. -->
