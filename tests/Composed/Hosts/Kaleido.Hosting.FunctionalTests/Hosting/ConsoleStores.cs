@@ -1,3 +1,4 @@
+using Kaleido.Process;
 using Kaleido.Process.Context;
 using Kaleido.Process.Exceptions;
 using Kaleido.Process.Storage;
@@ -33,6 +34,28 @@ internal sealed class ConsoleProcessStore : IProcessContextStore
             var saved = context with { Version = context.Version + 1 };
             _contexts[context.Key] = saved;
             return Task.FromResult(saved);
+        }
+    }
+
+    public Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope.ProcessorName, nameof(scope));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1000);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_sync)
+        {
+            var keys = _contexts.Where(entry => entry.Key.ProcessorName == scope.ProcessorName
+                    && entry.Key.ProcessorVersion == scope.ProcessorVersion
+                    && (entry.Value.State is ProcessExecutionState.Complete or ProcessExecutionState.BusinessFailure)
+                    && entry.Value.UpdatedUtc <= olderThanUtc)
+                .Take(maxCount).Select(entry => entry.Key).ToArray();
+            foreach (var key in keys)
+            {
+                _contexts.Remove(key);
+            }
+
+            return Task.FromResult(keys.Length);
         }
     }
 }

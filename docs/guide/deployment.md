@@ -80,6 +80,36 @@ services.AddDataProtection()
 Kaleido never creates or migrates your schema. With your own stores it is yours (migrations as usual).
 The [SQLite reference provider](../../src/Providers/Kaleido.Provider.SQLite/README.md) creates a **new** schema through an explicit host `EnsureCreatedAsync()` call and implements opaque Process.Server replay on that schema. It does not migrate old HTTP-shaped replay columns or Registry registration keys: plan a deliberate migration before reusing an existing database (#587/#623).
 
+## Process state retention
+
+Process context stores hold only current resumable state; events are the history. A host that
+wants bounded state retention **explicitly** registers `AddProcessPurge()` after its Process
+runtime and chosen context store. `AddProcess()` alone never deletes state. A Process-owned
+background worker runs a bounded sweep immediately, then once per day by default; the host can
+configure `Kaleido:Process:Purge:Retention` (90 days), `Interval`, `BatchSize` (500) and
+`MaxBatchesPerRun` (20). These limits apply across all versions in the sweep and use
+`TimeProvider`, not a health request. Custom `IProcessContextStore` implementations must provide
+the required `PurgeEndedAsync` storage operation (breaking to their implementers).
+
+Only `Complete` and `BusinessFailure` state last **saved** at or before the retention cutoff is
+eligible. An active or awaiting process is never purged. A `HandOff` origin is retained even
+when old: its target can hand the process back, and Kaleido cannot prove otherwise across
+stores. The worker always scopes to this service's exact version; the host can explicitly
+list `Kaleido:Process:Purge:RetiredVersions` of the **same** service to clear older versions
+after their hosts retire. Another service's state under the same process id is untouched.
+There is no Kaleido purge/admin HTTP endpoint. After deletion, `GET /processes/{id}` returns
+404 and a later resume fails `pro_process_not_found`; independently retained Process events
+and outbox records are not part of this cleanup. Some hand-off rows may continue to grow.
+
+The in-memory, SQLite and MongoDB context providers implement only the storage operation;
+they do not each run a worker. SQLite's child state rows cascade from the deleted context,
+not from outbox or idempotency tables. Newly saved MongoDB contexts carry indexed terminal
+state and update-time metadata. Pre-feature documents without those fields are deliberately
+not scanned/backfilled or purged until rewritten (pre-release decision). Existing SQLite or
+custom schemas require a deliberate migration; no store is silently truncated. See
+[ADR 0069](../decisions/0069-opt-in-process-state-retention.md) and the
+[configuration keys](../CONFIGURATION.md).
+
 ## Health
 
 | Check | Registered by | What it checks / readiness |

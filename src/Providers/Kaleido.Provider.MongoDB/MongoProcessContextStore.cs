@@ -5,7 +5,8 @@ using MongoDB.Driver;
 
 namespace Kaleido.Provider.MongoDB;
 
-internal sealed class MongoProcessContextStore(MongoKaleidoDatabase database, MongoTransactionSession current) : IProcessContextStore
+internal sealed class MongoProcessContextStore(MongoKaleidoDatabase database, MongoTransactionSession current,
+    IMongoProcessContextIndexes indexes) : IProcessContextStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -58,6 +59,8 @@ internal sealed class MongoProcessContextStore(MongoKaleidoDatabase database, Mo
         {
             ["_id"] = id,
             ["version"] = saved.Version,
+            ["state"] = (int)saved.State,
+            ["updatedUtc"] = saved.UpdatedUtc.UtcTicks,
             ["payload"] = JsonSerializer.Serialize(saved, JsonOptions),
         };
         var session = current.Current;
@@ -93,6 +96,38 @@ internal sealed class MongoProcessContextStore(MongoKaleidoDatabase database, Mo
         }
 
         return saved;
+    }
+
+    public async Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope.ProcessorName, nameof(scope));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1000);
+        cancellationToken.ThrowIfCancellationRequested();
+        await indexes.EnsureAsync(cancellationToken);
+
+        var filter = Builders<BsonDocument>.Filter.Eq("_id.processor", scope.ProcessorName)
+            & Builders<BsonDocument>.Filter.Eq("_id.version", scope.ProcessorVersion ?? string.Empty)
+            & Builders<BsonDocument>.Filter.In("state", [(int)ProcessExecutionState.Complete,
+                (int)ProcessExecutionState.BusinessFailure])
+            & Builders<BsonDocument>.Filter.Lte("updatedUtc", olderThanUtc.UtcTicks);
+        var candidates = await _contexts.Find(filter)
+            .Sort(Builders<BsonDocument>.Sort.Ascending("state").Ascending("updatedUtc"))
+            .Limit(maxCount)
+            .Project(Builders<BsonDocument>.Projection.Include("_id").Include("version"))
+            .ToListAsync(cancellationToken);
+
+        if (candidates.Count == 0)
+        {
+            return 0;
+        }
+
+        var deletes = candidates.Select(candidate => new DeleteOneModel<BsonDocument>(
+            filter & Builders<BsonDocument>.Filter.Eq("_id", candidate["_id"])
+                & Builders<BsonDocument>.Filter.Eq("version", candidate["version"]))).ToArray();
+        var result = await _contexts.BulkWriteAsync(deletes, new BulkWriteOptions { IsOrdered = false }, cancellationToken);
+        return (int)result.DeletedCount;
     }
 
     private static BsonDocument Id(ProcessKey key) => new()

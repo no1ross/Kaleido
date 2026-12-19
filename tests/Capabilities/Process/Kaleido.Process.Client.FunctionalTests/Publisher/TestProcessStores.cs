@@ -31,6 +31,28 @@ public sealed class TestProcessContextStore(StoredProcesses state) : IProcessCon
             return Task.FromResult(saved);
         }
     }
+
+    public Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope.ProcessorName, nameof(scope));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1000);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (state.Gate)
+        {
+            var keys = state.States.Where(entry => entry.Key.ProcessorName == scope.ProcessorName
+                    && entry.Key.ProcessorVersion == scope.ProcessorVersion
+                    && (entry.Value.State is ProcessExecutionState.Complete or ProcessExecutionState.BusinessFailure)
+                    && entry.Value.UpdatedUtc <= olderThanUtc)
+                .Take(maxCount).Select(entry => entry.Key).ToArray();
+            foreach (var key in keys)
+            {
+                state.States.Remove(key);
+            }
+
+            return Task.FromResult(keys.Length);
+        }
+    }
 }
 
 public sealed class StoredIdempotency

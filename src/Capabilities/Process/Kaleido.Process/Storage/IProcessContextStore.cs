@@ -58,4 +58,17 @@ public interface IProcessContextStore
     Task<ProcessContext> SaveAsync(
         ProcessContext context,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes at most <paramref name="maxCount"/> terminal states in the exact processor/version
+    /// <paramref name="scope"/> whose stored <see cref="ProcessContext.UpdatedUtc"/> is no later than
+    /// <paramref name="olderThanUtc"/>. Only Complete and BusinessFailure may be removed; a HandOff
+    /// origin may be resumed and must remain. This does not remove events or idempotency records.
+    /// </summary>
+    /// <param name="scope">Owning processor and exact version; never another service's records.</param>
+    /// <param name="olderThanUtc">Inclusive UTC retention cutoff.</param>
+    /// <param name="maxCount">Maximum number of contexts to remove in this operation, from 1 through 1000.</param>
+    /// <param name="cancellationToken">Cancels cleanup before its bounded operation completes.</param>
+    /// <returns>The number of contexts removed, from zero through <paramref name="maxCount"/>.</returns>
+    Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken);
 }

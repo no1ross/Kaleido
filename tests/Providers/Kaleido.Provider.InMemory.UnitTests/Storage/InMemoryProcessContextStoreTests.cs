@@ -215,6 +215,49 @@ public sealed class InMemoryProcessContextStoreTests
         Assert.Equal(ProcessExecutionState.Complete, (await store.LoadAsync(target.Key, CancellationToken.None))!.State);
     }
 
+    [Fact]
+    public async Task PurgeEndedAsync_RespectsStateCutoffScopeAndBatchLimit()
+    {
+        var store = CreateSut();
+        var cutoff = new DateTimeOffset(2026, 9, 20, 12, 0, 0, TimeSpan.Zero);
+        var complete = new ProcessContext { ProcessId = Guid.NewGuid(), ProcessorName = Processor, ProcessorVersion = Version1, State = ProcessExecutionState.Complete, UpdatedUtc = cutoff };
+        var failed = complete with { ProcessId = Guid.NewGuid(), State = ProcessExecutionState.BusinessFailure };
+        var handoff = complete with { ProcessId = Guid.NewGuid(), State = ProcessExecutionState.HandOff };
+        var active = complete with { ProcessId = Guid.NewGuid(), State = ProcessExecutionState.Active };
+        var newer = complete with { ProcessId = Guid.NewGuid(), UpdatedUtc = cutoff.AddTicks(1) };
+        var otherVersion = complete with { ProcessorVersion = Version2 };
+        var otherService = complete with { ProcessorName = OtherProcessor };
+        var legacy = complete with { ProcessorVersion = null };
+        var rows = new[] { complete, failed, handoff, active, newer, otherVersion, otherService, legacy };
+        foreach (var row in rows)
+        {
+            await store.SaveAsync(row, TestContext.Current.CancellationToken);
+        }
+
+        var scope = new ProcessStoreScope(Processor, Version1);
+        Assert.Equal(1, await store.PurgeEndedAsync(scope, cutoff, 1, TestContext.Current.CancellationToken));
+        Assert.Equal(1, await store.PurgeEndedAsync(scope, cutoff, 10, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await store.PurgeEndedAsync(scope, cutoff, 10, TestContext.Current.CancellationToken));
+
+        Assert.Null(await store.LoadAsync(complete.Key, TestContext.Current.CancellationToken));
+        Assert.Null(await store.LoadAsync(failed.Key, TestContext.Current.CancellationToken));
+        foreach (var retained in rows.Skip(2))
+        {
+            Assert.NotNull(await store.LoadAsync(retained.Key, TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task PurgeEndedAsync_RejectsInvalidLimitAndCancellation()
+    {
+        var store = CreateSut();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.PurgeEndedAsync(new ProcessStoreScope(Processor, Version1), DateTimeOffset.UtcNow, 0, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.PurgeEndedAsync(new ProcessStoreScope(Processor, Version1), DateTimeOffset.UtcNow, 1001, TestContext.Current.CancellationToken));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PurgeEndedAsync(new ProcessStoreScope(Processor, Version1), DateTimeOffset.UtcNow, 1, cancellation.Token));
+    }
+
     // A process of one version is not found by another (#552).
     [Fact]
     public async Task AProcessOfOneVersion_IsNotFoundByAnother()

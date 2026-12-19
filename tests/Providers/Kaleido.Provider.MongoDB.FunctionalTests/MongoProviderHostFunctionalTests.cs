@@ -178,6 +178,105 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
     }
 
     [Fact]
+    public async Task PurgeEnded_UsesExactScopeInclusiveCutoffAndBoundedBatchesWithoutTouchingOtherStores()
+    {
+        var database = $"service_{Guid.NewGuid():N}";
+        using var provider = fixture.BuildProvider(database);
+        using var scope = provider.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IProcessContextStore>();
+        var cutoff = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+        var complete = NewContext("orders") with { State = ProcessExecutionState.Complete, UpdatedUtc = cutoff };
+        var failure = NewContext("orders") with { State = ProcessExecutionState.BusinessFailure, UpdatedUtc = cutoff.AddTicks(-1) };
+        var retained = new[]
+        {
+            NewContext("orders") with { State = ProcessExecutionState.HandOff, UpdatedUtc = cutoff.AddDays(-1) },
+            NewContext("orders") with { State = ProcessExecutionState.Active, UpdatedUtc = cutoff.AddDays(-1) },
+            NewContext("orders") with { State = ProcessExecutionState.Complete, UpdatedUtc = cutoff.AddTicks(1) },
+            NewContext("orders") with { ProcessorVersion = "2", State = ProcessExecutionState.Complete, UpdatedUtc = cutoff.AddDays(-1) },
+            NewContext("returns") with { State = ProcessExecutionState.Complete, UpdatedUtc = cutoff.AddDays(-1) },
+            NewContext("orders") with { ProcessorVersion = null, State = ProcessExecutionState.Complete, UpdatedUtc = cutoff.AddDays(-1) },
+        };
+        foreach (var context in new[] { complete, failure }.Concat(retained))
+        {
+            await store.SaveAsync(context, Cancel);
+        }
+
+        var mongo = new MongoClient(fixture.ConnectionString).GetDatabase(database);
+        var contexts = mongo.GetCollection<BsonDocument>("ProcessContexts");
+        var saved = await contexts.Find(new BsonDocument("_id.processId", complete.ProcessId.ToString("N")))
+            .FirstAsync(Cancel);
+        Assert.Equal((int)ProcessExecutionState.Complete, saved["state"].AsInt32);
+        Assert.Equal(cutoff.UtcTicks, saved["updatedUtc"].AsInt64);
+        using (var indexes = await contexts.Indexes.ListAsync(Cancel))
+        {
+            Assert.DoesNotContain(await indexes.ToListAsync(Cancel), x => x["name"].AsString == "process_ended_retention");
+        }
+
+        var legacy = NewContext("orders") with { State = ProcessExecutionState.Complete, UpdatedUtc = cutoff.AddDays(-1) };
+        await contexts.InsertOneAsync(new BsonDocument
+        {
+            ["_id"] = new BsonDocument
+            {
+                ["processor"] = "orders",
+                ["version"] = "1",
+                ["processId"] = legacy.ProcessId.ToString("N"),
+            },
+            ["version"] = 1L,
+            ["payload"] = JsonSerializer.Serialize(legacy with { Version = 1 }),
+        }, cancellationToken: Cancel);
+        var eventRecord = NewEvent(complete);
+        await scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>().AddAsync([eventRecord], Cancel);
+        var admission = Admission(DateTimeOffset.UtcNow);
+        await scope.ServiceProvider.GetRequiredService<IProcessIdempotencyStore>().AdmitAsync(admission, Cancel);
+
+        Assert.Equal(1, await store.PurgeEndedAsync(new ProcessStoreScope("orders", "1"), cutoff, 1, Cancel));
+        using (var indexes = await contexts.Indexes.ListAsync(Cancel))
+        {
+            Assert.Single(await indexes.ToListAsync(Cancel), x => x["name"].AsString == "process_ended_retention");
+        }
+
+        Assert.Equal(1, await store.PurgeEndedAsync(new ProcessStoreScope("orders", "1"), cutoff, 1, Cancel));
+        Assert.Equal(0, await store.PurgeEndedAsync(new ProcessStoreScope("orders", "1"), cutoff, 1, Cancel));
+        Assert.Null(await store.LoadAsync(complete.Key, Cancel));
+        Assert.Null(await store.LoadAsync(failure.Key, Cancel));
+        foreach (var context in retained.Append(legacy))
+        {
+            Assert.NotNull(await store.LoadAsync(context.Key, Cancel));
+        }
+
+        Assert.Equal(eventRecord.EventId, Assert.Single(await scope.ServiceProvider.GetRequiredService<IKaleidoOutboxStore>()
+            .ClaimEventsAsync(1, TimeSpan.FromMinutes(1), Cancel)).EventId);
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IProcessIdempotencyStore>()
+            .AdmitAsync(admission with { AdmissionId = Guid.NewGuid() }, Cancel));
+        Assert.Equal(1, await store.PurgeEndedAsync(new ProcessStoreScope("orders", null), cutoff, 1, Cancel));
+        Assert.Null(await store.LoadAsync(retained[^1].Key, Cancel));
+    }
+
+    [Fact]
+    public async Task ConcurrentPurgeEnded_CountsOnlySuccessfulDeletesAndLeavesResumedState()
+    {
+        using var provider = fixture.BuildProvider($"service_{Guid.NewGuid():N}");
+        using var scope = provider.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IProcessContextStore>();
+        var cutoff = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+        var resumed = await store.SaveAsync(NewContext("orders") with
+        {
+            State = ProcessExecutionState.Complete,
+            UpdatedUtc = cutoff,
+        }, Cancel);
+        await store.SaveAsync(resumed with { State = ProcessExecutionState.Active, UpdatedUtc = cutoff.AddDays(1) }, Cancel);
+        var ended = NewContext("orders") with { State = ProcessExecutionState.BusinessFailure, UpdatedUtc = cutoff };
+        await store.SaveAsync(ended, Cancel);
+
+        var sweeps = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            store.PurgeEndedAsync(new ProcessStoreScope("orders", "1"), cutoff, 10, Cancel)));
+
+        Assert.Equal(1, sweeps.Sum());
+        Assert.Null(await store.LoadAsync(ended.Key, Cancel));
+        Assert.Equal(ProcessExecutionState.Active, Assert.IsType<ProcessContext>(await store.LoadAsync(resumed.Key, Cancel)).State);
+    }
+
+    [Fact]
     public async Task IdempotencyAdmission_IsFencedAndReplaysOpaqueBytes()
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero));

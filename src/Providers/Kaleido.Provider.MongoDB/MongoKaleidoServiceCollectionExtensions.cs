@@ -41,6 +41,7 @@ public static class MongoKaleidoServiceCollectionExtensions
     {
         AddServiceDatabase(builder, connectionString, databaseName);
         builder.Services.TryAddScoped<IMongoKaleidoTransaction>(services => services.GetRequiredService<MongoTransactionSession>());
+        builder.Services.TryAddSingleton<IMongoProcessContextIndexes, MongoProcessContextIndexes>();
         builder.AddContextStore<MongoProcessContextStore>().AddTransactions<MongoProcessTransactions>();
         RegisterServiceHealthCheck(builder.Services);
         return builder;

@@ -138,6 +138,59 @@ public sealed class SqliteProcessContextStoreTests
     private static readonly KaleidoCaller SubjectOnly = new() { Id = "sub-42" };
 
     [Fact]
+    public async Task PurgeEndedAsync_OnlyDeletesOldTerminalRowsInTheExactScope_AndCascadesChildren()
+    {
+        using var db = CreateDbContext();
+        var store = CreateSut(db);
+        var cutoff = new DateTimeOffset(2026, 9, 20, 12, 0, 0, TimeSpan.Zero);
+        var complete = CreateContext(Guid.NewGuid(), ProcessExecutionState.Complete) with { ProcessorVersion = Version1, UpdatedUtc = cutoff };
+        var failed = complete with { ProcessId = Guid.NewGuid(), State = ProcessExecutionState.BusinessFailure };
+        var handoff = complete with { ProcessId = Guid.NewGuid(), State = ProcessExecutionState.HandOff };
+        var active = complete with { ProcessId = Guid.NewGuid(), State = ProcessExecutionState.Active };
+        var newer = complete with { ProcessId = Guid.NewGuid(), UpdatedUtc = cutoff.AddTicks(1) };
+        var otherVersion = complete with { ProcessorVersion = Version2 };
+        var otherProcessor = complete with { ProcessorName = OtherProcessor };
+        var legacy = complete with { ProcessorVersion = null };
+        var rows = new[] { complete, failed, handoff, active, newer, otherVersion, otherProcessor, legacy };
+        foreach (var row in rows)
+        {
+            await store.SaveAsync(row, TestContext.Current.CancellationToken);
+        }
+
+        db.OutboxEvents.Add(new Entities.OutboxEventEntity { EventId = Guid.NewGuid(), EventType = "kaleido.process.completed", ServiceName = Processor, Payload = "{}" });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var scope = new ProcessStoreScope(Processor, Version1);
+        Assert.Equal(1, await store.PurgeEndedAsync(scope, cutoff, 1, TestContext.Current.CancellationToken));
+        Assert.Equal(1, await store.PurgeEndedAsync(scope, cutoff, 10, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await store.PurgeEndedAsync(scope, cutoff, 10, TestContext.Current.CancellationToken));
+        Assert.Null(await store.LoadAsync(complete.Key, TestContext.Current.CancellationToken));
+        Assert.Null(await store.LoadAsync(failed.Key, TestContext.Current.CancellationToken));
+        foreach (var retained in rows.Skip(2))
+        {
+            Assert.NotNull(await store.LoadAsync(retained.Key, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(6, await db.ProcessContexts.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(12, await db.ProcessStepContexts.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(12, await db.ProcessAvailableSteps.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(6, await db.ProcessRequiredSteps.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, await db.OutboxEvents.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task PurgeEndedAsync_CancellationAndInvalidLimitDoNotDelete()
+    {
+        using var db = CreateDbContext();
+        var store = CreateSut(db);
+        var scope = new ProcessStoreScope(Processor, Version1);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.PurgeEndedAsync(scope, DateTimeOffset.UtcNow, 0, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.PurgeEndedAsync(scope, DateTimeOffset.UtcNow, 1001, TestContext.Current.CancellationToken));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PurgeEndedAsync(scope, DateTimeOffset.UtcNow, 1, cancellation.Token));
+    }
+
+    [Fact]
     public async Task LoadAsync_WhenProcessNotFound_ReturnsNull()
     {
         using var dbContext = CreateDbContext();

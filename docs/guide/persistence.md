@@ -65,7 +65,7 @@ written without a transaction, and a failure to write them never fails the reque
 
 ## Your own stores on EF Core
 
-The following consumer-owned EF Core example and its compiled source implement the current Process and Eventing store contracts on a host-owned schema; Process.Server idempotency is a separate explicit store choice. The SQLite provider above is the ready-to-use reference choice; this recipe instead shows conditional saves, shared scoped `DbContext`/transactions and leased outbox delivery for a custom provider. Its compiled snippets and functional tests exercise the current contracts; a consumer still owns its schema and migrations.
+The following consumer-owned EF Core example and its compiled source implement the current Process and Eventing store contracts on a host-owned schema; Process.Server idempotency is a separate explicit store choice. The SQLite provider above is the ready-to-use reference choice; this recipe instead shows conditional saves, shared scoped `DbContext`/transactions and leased outbox delivery for a custom provider. Its compiled snippets and functional tests exercise the current contracts; a consumer still owns its schema and migrations. Its Process row also stores indexed state and UTC update ticks for the required bounded `PurgeEndedAsync`; existing consumer databases need an explicit schema migration before using this version of the recipe. The host never installs cleanup without `AddProcessPurge()` ([ADR 0069](../decisions/0069-opt-in-process-state-retention.md)).
 
 <!-- snippet: persistence-dbcontext -->
 ```csharp
@@ -83,6 +83,7 @@ public sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options) :
     {
         // A process is stored under its processor, version and id: services and versions may share it.
         modelBuilder.Entity<ProcessRow>().HasKey(x => new { x.ProcessorName, x.ProcessorVersion, x.ProcessId });
+        modelBuilder.Entity<ProcessRow>().HasIndex(x => new { x.ProcessorName, x.ProcessorVersion, x.StateKind, x.UpdatedUtcTicks });
         modelBuilder.Entity<OutboxMessage>().HasKey(x => x.EventId);
         modelBuilder.Entity<OutboxRelayRow>().HasKey(x => x.InstanceId);
     }
@@ -98,6 +99,10 @@ public sealed class ProcessRow
     public Guid ProcessId { get; set; }
 
     public long Version { get; set; }
+
+    public ProcessExecutionState StateKind { get; set; }
+
+    public long UpdatedUtcTicks { get; set; }
 
     public string State { get; set; } = string.Empty;
 }
@@ -175,6 +180,8 @@ public sealed class OrdersContextStore(OrdersDbContext db) : IProcessContextStor
                 ProcessorVersion = context.ProcessorVersion ?? string.Empty,
                 ProcessId = context.ProcessId,
                 Version = saved.Version,
+                StateKind = saved.State,
+                UpdatedUtcTicks = saved.UpdatedUtc.UtcTicks,
                 State = state,
             });
             await db.SaveChangesAsync(cancellationToken);
@@ -183,9 +190,28 @@ public sealed class OrdersContextStore(OrdersDbContext db) : IProcessContextStor
 
         var updated = await ByKey(db.Processes, context.Key)
             .Where(x => x.Version == context.Version)
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.Version, saved.Version).SetProperty(p => p.State, state), cancellationToken);
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.Version, saved.Version)
+                .SetProperty(p => p.StateKind, saved.State)
+                .SetProperty(p => p.UpdatedUtcTicks, saved.UpdatedUtc.UtcTicks)
+                .SetProperty(p => p.State, state), cancellationToken);
 
         return updated == 1 ? saved : throw new ProcessConcurrencyException(context.ProcessId);
+    }
+
+    public async Task<int> PurgeEndedAsync(ProcessStoreScope scope, DateTimeOffset olderThanUtc, int maxCount, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope.ProcessorName, nameof(scope));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1000);
+        cancellationToken.ThrowIfCancellationRequested();
+        var version = scope.ProcessorVersion ?? string.Empty;
+        var eligible = db.Processes.AsNoTracking().Where(row => row.ProcessorName == scope.ProcessorName
+            && row.ProcessorVersion == version
+            && (row.StateKind == ProcessExecutionState.Complete || row.StateKind == ProcessExecutionState.BusinessFailure)
+            && row.UpdatedUtcTicks <= olderThanUtc.UtcTicks);
+        var ids = await eligible.OrderBy(row => row.UpdatedUtcTicks).ThenBy(row => row.ProcessId)
+            .Select(row => row.ProcessId).Take(maxCount).ToArrayAsync(cancellationToken);
+        return ids.Length == 0 ? 0 : await eligible.Where(row => ids.Contains(row.ProcessId)).ExecuteDeleteAsync(cancellationToken);
     }
 
     private static IQueryable<ProcessRow> ByKey(IQueryable<ProcessRow> rows, ProcessKey key)
