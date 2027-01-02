@@ -85,6 +85,7 @@ Framework-shaping decisions, with the alternatives considered and why. Issues an
 | [0067](./0067-provider-owned-datastore-and-passive-dependency-health.md) | Provider checks per underlying datastore; passive participant and authority status with bounded outbox health | Accepted | #571, #669 |
 | [0068](./0068-tls-caller-chain-and-always-on-health.md) | Require HTTPS by default, trust bounded caller-chain headers only from configured peers, and map liveness/readiness automatically | Accepted; supersedes 0027's warn-only HTTP choice and extends 0038 | #574 |
 | [0069](./0069-opt-in-process-state-retention.md) | Opt-in bounded cleanup of terminal Process state per service/version; hand-offs are never purged | Accepted | #555, #552 |
+| [0070](./0070-opt-in-input-item-types-in-registry.md) | Shared questionnaire-style input item types are optional Registry hints for Process and Queryable | Accepted | #684 |
 
 Earlier decisions still to be recorded (correlation model, authorization responses, error-code
 ownership, telemetry, health checks, event envelopes, case ownership and identity tagging) are

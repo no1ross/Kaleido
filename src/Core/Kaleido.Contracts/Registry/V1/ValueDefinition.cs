@@ -18,6 +18,11 @@ public sealed record ValueDefinition
     /// <remarks>A prompt is presentation guidance, not a required question or an accepted value.</remarks>
     public string? Prompt { get; init; }
 
+    /// <summary>Optional questionnaire-style meaning of an input, such as <c>longText</c> or <c>choice</c>.</summary>
+    /// <remarks>Only step inputs and Queryable query-context fields or parameters use this hint. It does not change <see cref="Schema"/> or describe an output. Unannotated values omit the member on JSON reads.</remarks>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ItemType { get; init; }
+
     /// <summary>Separately declares whether this named value must occur and may explicitly be null.</summary>
     /// <remarks>It says nothing about empty strings or other restrictions on non-null values; those belong to <see cref="Schema"/>.</remarks>
     public required PresenceDefinition Presence { get; init; }

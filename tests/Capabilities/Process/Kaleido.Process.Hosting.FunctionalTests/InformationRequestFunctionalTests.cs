@@ -38,7 +38,7 @@ public sealed class InformationRequestFunctionalTests
         Assert.Equal(nameof(AnswerQuestionsStep), result.RequiredStep);
         Assert.Equal(Questionnaires.FirstRound, request.InformationRequestId);
         Assert.Matches("^[0-9a-f]{32}$", request.ExchangeId);
-        Assert.Equal(InformationItemType.Choice, request.Items.Single(item => item.Id.EndsWith("-reason", StringComparison.Ordinal)).Type);
+        Assert.Equal(InputItemType.Choice, request.Items.Single(item => item.Id.EndsWith("-reason", StringComparison.Ordinal)).Type);
 
         var state = await GetStateAsync(client, result.ProcessId);
         Assert.Equal(ProcessExecutionState.AwaitingInformation, state.State);
@@ -335,13 +335,13 @@ public static class Questionnaires
         Title = "Questions",
         Items =
         [
-            new InformationItem { Id = $"{id}-intro", Text = "Answer every question.", Type = InformationItemType.Display },
-            new InformationItem { Id = $"{id}-more", Text = "Ask another round?", Type = InformationItemType.Boolean },
+            new InformationItem { Id = $"{id}-intro", Text = "Answer every question.", Type = InputItemType.Display },
+            new InformationItem { Id = $"{id}-more", Text = "Ask another round?", Type = InputItemType.Boolean },
             new InformationItem
             {
                 Id = $"{id}-reason",
                 Text = "Why?",
-                Type = InformationItemType.Choice,
+                Type = InputItemType.Choice,
                 Options =
                 [
                     new InformationOption { Value = "a", Display = "Reason A" },
@@ -353,7 +353,7 @@ public static class Questionnaires
             {
                 Id = $"{id}-detail",
                 Text = "Describe reason B.",
-                Type = InformationItemType.Text,
+                Type = InputItemType.Text,
                 EnableWhen = [new InformationCondition { Question = $"{id}-reason", Operator = InformationConditionOperator.Equals, Answer = "b" }],
             },
         ],

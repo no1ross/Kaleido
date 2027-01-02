@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kaleido.Exceptions;
 using Kaleido.Process.Exceptions;
+using Kaleido.Registry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using MongoDB.Bson;
@@ -135,7 +136,7 @@ public sealed class MongoProviderHostFunctionalTests(MongoReplicaSetFixture fixt
             {
                 InformationRequestId = "confirm-order",
                 ExchangeId = "exchange-1",
-                Items = [new InformationItem { Id = "answer", Text = "Confirm?", Type = InformationItemType.Text }],
+                Items = [new InformationItem { Id = "answer", Text = "Confirm?", Type = InputItemType.Text }],
             },
             AvailableSteps = ["AnswerStep", "ReviewStep"],
             Steps = [new StepContext { StepName = "StartStep", Status = StepExecutionStatus.Completed, FirstExecuted = now }],

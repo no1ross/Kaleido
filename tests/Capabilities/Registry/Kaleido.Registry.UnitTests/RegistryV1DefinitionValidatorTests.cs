@@ -988,6 +988,76 @@ public sealed class RegistryV1DefinitionValidatorTests : Kaleido.UnitTests.SutFi
         CreateSut().Validate(Service(processes: [process]));
     }
 
+    [Theory]
+    [InlineData("longText", "string", null)]
+    [InlineData("boolean", "boolean", null)]
+    [InlineData("wholeNumber", "integer", null)]
+    [InlineData("number", "number", null)]
+    [InlineData("date", "string", "date")]
+    [InlineData("dateTime", "string", "date-time")]
+    public void Validate_QueryInputItemTypeMatchesItsTechnicalSchema(string itemType, string type, string? format)
+    {
+        var input = Value("input", new ValueSchema { Type = type, Format = format }) with { ItemType = itemType };
+        CreateSut().Validate(Service(queryables: [new QueryableDefinition { Id = "orders", Fields = [input] }]));
+    }
+
+    [Theory]
+    [InlineData("group", "string")]
+    [InlineData("display", "string")]
+    [InlineData("dateTime", "boolean")]
+    [InlineData("unexpected", "string")]
+    [InlineData("choice", "string")]
+    public void Validate_RejectsUnsupportedOrMismatchedInputItemType(string itemType, string type)
+    {
+        var input = Value("input", new ValueSchema { Type = type }) with { ItemType = itemType };
+        RejectsInvalidRegistration(Service(queryables: [new QueryableDefinition { Id = "orders", Fields = [input] }]));
+    }
+
+    [Fact]
+    public void Validate_ChoiceRequiresALookupAndOutputsCannotDescribeInputTypes()
+    {
+        var choice = Value("id", new ValueSchema { Type = "string", Format = "uuid" }) with
+        {
+            ItemType = "choice",
+            ValueSource = new ValueSourceDefinition
+            {
+                Kind = "lookup",
+                Lookup = new LookupSourceDefinition
+                {
+                    Service = new ServiceReference { Name = "member", Version = "1" },
+                    Queryable = "Members",
+                    ValueField = "id",
+                    Group = "member",
+                },
+            },
+        };
+        CreateSut().Validate(Service(processes: [new ProcessDefinition { Id = "intake", Steps = [Step("capture") with { Inputs = [choice] }] }]));
+
+        RejectsInvalidRegistration(Service(processes: [new ProcessDefinition
+        {
+            Id = "intake",
+            Steps = [Step("capture") with { Result = choice }],
+        }]));
+        RejectsInvalidRegistration(Service(queryables: [new QueryableDefinition
+        {
+            Id = "members",
+            Result = Result(new ValueSchema { Type = "object", Properties = new Dictionary<string, ValueDefinition> { ["id"] = choice } }),
+        }]));
+        var nested = Value("nested", new ValueSchema
+        {
+            Type = "object",
+            Properties = new Dictionary<string, ValueDefinition>
+            {
+                ["name"] = Value("name", new ValueSchema { Type = "string" }) with { ItemType = "text" },
+            },
+        });
+        RejectsInvalidRegistration(Service(processes: [new ProcessDefinition
+        {
+            Id = "intake",
+            Steps = [Step("capture") with { Inputs = [nested] }],
+        }]));
+    }
+
     private static QueryResultDefinition Result(ValueSchema schema) => new() { Kind = "collection", ItemSchema = schema };
 
     private static void RejectsInvalidRegistration(ServiceDefinition service)

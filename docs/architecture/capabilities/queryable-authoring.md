@@ -45,6 +45,10 @@ The route comments illustrate the HTTP adapter; the source and view contracts th
 - Prefer `IQuerySource<T>` / `IQueryViewSource<…>` when the queryable is already available (in-memory, pre-fetched, deferred LINQ). Use async source/view interfaces when producing it requires async I/O. Never block inside a sync implementation with `.Result` or `.GetAwaiter().GetResult()`.
 - A delegated source (`IDelegatedQuerySource<TQueryContext, TResult, TParameters>`) is a facade: Kaleido validates the consumer query against `TQueryContext`; the source translates it to a downstream query (including hidden internal criteria), calls a remote source/view using `query.ToApiBody()`, and maps its response. Paging/filtering/sorting occur downstream and `QueryResult` is returned unchanged. Delegated sources have no views; fulfillment kind is not published.
 
+## Opt-in input item types
+
+`[InputItem(InputItemType.Text)]` on a query-context property or source/view parameter publishes an optional `itemType` alongside its Registry V1 `ValueDefinition`. The attribute and enum are in `Kaleido.Registry`; unannotated properties are unchanged. This semantic hint helps an API consumer interpret an input but does not change filter/search capabilities, parameter validation or the returned result schema. Queryable has no published lookup source for inputs in this slice, so `[InputItem(InputItemType.Choice)]` is invalid here (KAL2023). The source still decides how a caller searches and which values it accepts.
+
 ## Provider-native async execution
 
 On a full page, `IQueryContextExecutor<TView>` may need to count matches. The default supports every `IQueryable`: it enumerates `IAsyncEnumerable<T>` to count or calls LINQ `Count()` synchronously. An async provider should register its own executor so a count uses a server-side async operation. Measured on EF Core with SQLite and a full page of 50 (`tools/benchmarks`, #326):

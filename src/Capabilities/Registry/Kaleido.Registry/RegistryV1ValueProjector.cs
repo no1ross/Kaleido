@@ -25,7 +25,7 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
         ArgumentNullException.ThrowIfNull(property);
         lock (_nullability)
         {
-            return Describe(property, []);
+            return Describe(property, [], input: true);
         }
     }
 
@@ -44,11 +44,12 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
         }
     }
 
-    private ValueDefinition Describe(PropertyInfo property, HashSet<Type> path)
+    private ValueDefinition Describe(PropertyInfo property, HashSet<Type> path, bool input)
     {
         var info = _nullability.Create(property);
         var display = property.GetCustomAttribute<DisplayAttribute>();
         var shape = ApplyConstraints(property, Shape(property.PropertyType, info, nested: false, path));
+        var item = input ? property.GetCustomAttribute<InputItemAttribute>() : null;
 
         return new ValueDefinition
         {
@@ -56,6 +57,7 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
             DisplayName = display?.GetName(),
             Description = property.GetCustomAttribute<DescriptionAttribute>()?.Description ?? display?.GetDescription(),
             Prompt = display?.GetPrompt(),
+            ItemType = item is null ? null : Name(item.Type.ToString()),
             Presence = new PresenceDefinition
             {
                 Required = property.IsDefined(typeof(RequiredMemberAttribute)) || property.IsDefined(typeof(RequiredAttribute)),
@@ -249,7 +251,7 @@ internal sealed partial class RegistryV1ValueProjector(ILogger<RegistryV1ValuePr
             {
                 Type = "object",
                 Nullable = nullable,
-                Properties = members.ToDictionary(property => Name(property.Name), property => Describe(property, path), StringComparer.Ordinal),
+                Properties = members.ToDictionary(property => Name(property.Name), property => Describe(property, path, input: false), StringComparer.Ordinal),
             };
         }
         finally

@@ -12,6 +12,20 @@ const Kaleido.Registry.RegistryStatusNames.Degraded = "degraded" -> string!
 const Kaleido.Registry.RegistryStatusNames.NotReported = "notReported" -> string!
 const Kaleido.Registry.RegistryStatusNames.Unavailable = "unavailable" -> string!
 const Kaleido.Registry.RegistryStatusNames.Unknown = "unknown" -> string!
+Kaleido.Registry.InputItemAttribute
+Kaleido.Registry.InputItemAttribute.InputItemAttribute(Kaleido.Registry.InputItemType type) -> void
+Kaleido.Registry.InputItemAttribute.Type.get -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Boolean = 2 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Choice = 7 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Date = 5 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.DateTime = 6 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Display = 8 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Group = 9 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.LongText = 1 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Number = 4 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.Text = 0 -> Kaleido.Registry.InputItemType
+Kaleido.Registry.InputItemType.WholeNumber = 3 -> Kaleido.Registry.InputItemType
 Kaleido.Registry.KaleidoRegistryServiceCollectionExtensions
 Kaleido.Registry.RegistryErrorCodes
 Kaleido.Registry.RegistryInstanceStateNames

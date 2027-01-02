@@ -474,6 +474,8 @@ Kaleido.Contracts.Registry.V1.ValueDefinition.DisplayName.init -> void
 Kaleido.Contracts.Registry.V1.ValueDefinition.Equals(Kaleido.Contracts.Registry.V1.ValueDefinition? other) -> bool
 Kaleido.Contracts.Registry.V1.ValueDefinition.Id.get -> string!
 Kaleido.Contracts.Registry.V1.ValueDefinition.Id.init -> void
+Kaleido.Contracts.Registry.V1.ValueDefinition.ItemType.get -> string?
+Kaleido.Contracts.Registry.V1.ValueDefinition.ItemType.init -> void
 Kaleido.Contracts.Registry.V1.ValueDefinition.Notice.get -> Kaleido.Contracts.Registry.V1.NoticeDefinition?
 Kaleido.Contracts.Registry.V1.ValueDefinition.Notice.init -> void
 Kaleido.Contracts.Registry.V1.ValueDefinition.Presence.get -> Kaleido.Contracts.Registry.V1.PresenceDefinition!

@@ -112,7 +112,7 @@ internal sealed class InformationRequestElicitor : IInformationRequestElicitor
         {
             switch (item.Type)
             {
-                case InformationItemType.Group:
+                case InputItemType.Group:
                     message?.AppendLine().AppendLine(item.Text.Trim());
 
                     foreach (var nested in Questions(item.Items, item.Text.Trim(), message))
@@ -122,7 +122,7 @@ internal sealed class InformationRequestElicitor : IInformationRequestElicitor
 
                     break;
 
-                case InformationItemType.Display:
+                case InputItemType.Display:
                     message?.AppendLine(item.Text.Trim());
                     break;
 
@@ -144,7 +144,7 @@ internal sealed class InformationRequestElicitor : IInformationRequestElicitor
 
         return item.Type switch
         {
-            InformationItemType.Choice when item.Repeats =>
+            InputItemType.Choice when item.Repeats =>
                 new ElicitRequestParams.TitledMultiSelectEnumSchema
                 {
                     Title = title,
@@ -157,7 +157,7 @@ internal sealed class InformationRequestElicitor : IInformationRequestElicitor
                     Default = proposed.Length > 0 ? proposed : null,
                 },
 
-            InformationItemType.Choice =>
+            InputItemType.Choice =>
                 new ElicitRequestParams.TitledSingleSelectEnumSchema
                 {
                     Title = title,
@@ -166,7 +166,7 @@ internal sealed class InformationRequestElicitor : IInformationRequestElicitor
                     Default = first,
                 },
 
-            InformationItemType.Boolean =>
+            InputItemType.Boolean =>
                 new ElicitRequestParams.BooleanSchema
                 {
                     Title = title,
@@ -174,16 +174,16 @@ internal sealed class InformationRequestElicitor : IInformationRequestElicitor
                     Default = bool.TryParse(first, out var flag) ? flag : null,
                 },
 
-            InformationItemType.WholeNumber =>
+            InputItemType.WholeNumber =>
                 new ElicitRequestParams.NumberSchema { Type = "integer", Title = title, Description = description, Default = Number(first) },
 
-            InformationItemType.Number =>
+            InputItemType.Number =>
                 new ElicitRequestParams.NumberSchema { Title = title, Description = description, Default = Number(first) },
 
-            InformationItemType.Date =>
+            InputItemType.Date =>
                 new ElicitRequestParams.StringSchema { Title = title, Description = description, Format = "date", Default = first },
 
-            InformationItemType.DateTime =>
+            InputItemType.DateTime =>
                 new ElicitRequestParams.StringSchema { Title = title, Description = description, Format = "date-time", Default = first },
 
             _ =>

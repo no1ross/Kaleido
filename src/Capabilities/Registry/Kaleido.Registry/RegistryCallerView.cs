@@ -105,7 +105,12 @@ internal sealed class RegistryCallerView
                         caller, evaluator, local, cancellationToken))
                     {
                         onDeniedLookup?.Invoke(step, input, lookup);
-                        inputs.Add(input with { ValueSource = null, Notice = _lookupNotPermitted });
+                        inputs.Add(input with
+                        {
+                            ValueSource = null,
+                            ItemType = input.ItemType is "choice" ? null : input.ItemType,
+                            Notice = _lookupNotPermitted,
+                        });
                     }
                     else
                     {

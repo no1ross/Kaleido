@@ -136,6 +136,11 @@ The earlier seven-package review remains a historical snapshot. The following un
 - [x] **Outbound clients:** the neutral `IKaleidoProcessorClient`/`IKaleidoQueryableClient` factories and `IKaleidoRegistryClient` remain public in their capability `*.Client` packages, which now also own their HTTP implementations. `Kaleido.Clients.AddClients(KaleidoClientOptions?)` is the explicit bundle without authority participation; retire `Kaleido.Clients.Http`, `AddHttpClients()` and all gRPC/mixed-only packages and transport selectors. No client assembly gains an ASP.NET server dependency.
 - [x] **OTLP options:** `KaleidoOpenTelemetryOptions.Protocol` remains a public option but accepts only `http/protobuf`; null defaults to HTTP/protobuf. Explicit gRPC values and standard OTEL protocol overrides fail registration, rather than silently selecting a different exporter.
 
+## Pre-1.0 input item-type checklist amendment (#684; [ADR 0070](0070-opt-in-input-item-types-in-registry.md))
+
+- [x] **Shared authoring:** move and rename the Process `InformationItemType` enum without an alias to `Kaleido.Registry.InputItemType` and add optional `InputItemAttribute` for known Process/Queryable input properties. The Registry owner is shared by both capabilities; runtime information-question wire values stay unchanged.
+- [x] **Published hint:** add optional `ValueDefinition.ItemType` to the dependency-free Contracts package and V1 schema. It does not replace `ValueSchema`, add a transport dependency, describe results, or change validation of submitted values. Consumer KAL2023 and startup validation enforce valid declarations.
+
 ## Pre-1.0 transport-package checklist amendment (#661; [ADR 0063](0063-transport-contracts-and-client-host-infrastructure.md))
 
 - [x] **Shared data contracts:** `Kaleido.Transport.Contracts` owns public `KaleidoJsonOptions`, error/header types, Process `ExecuteProcessRequest`/`ProcessStepRequest`/`ExecuteStepRequest<T>`, Queryable `QueryApiBody`/`QueryApiRequest` and fixed route helpers. Move these unshipped names from the four retired `Kaleido.Http`, `Kaleido.Process.Http`, `Kaleido.Queryable.Http` and `Kaleido.Registry.Http` assemblies without changing the JSON, header, path or Registry V1 values. No ASP.NET or capability-runtime dependency is added.

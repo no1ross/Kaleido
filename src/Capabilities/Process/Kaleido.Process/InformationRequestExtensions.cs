@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Registry;
 
 namespace Kaleido.Process;
 
@@ -83,10 +84,10 @@ internal static class InformationRequestExtensions
             .. items
                 .Select(item => item.Type switch
                 {
-                    InformationItemType.Group when enabled.Contains(item.Id) =>
+                    InputItemType.Group when enabled.Contains(item.Id) =>
                         Round(item.Items, askable, enabled, firstRound) is { Length: > 0 } nested ? Plain(item) with { Items = nested } : null,
-                    InformationItemType.Group => null,
-                    InformationItemType.Display => firstRound && enabled.Contains(item.Id) ? Plain(item) : null,
+                    InputItemType.Group => null,
+                    InputItemType.Display => firstRound && enabled.Contains(item.Id) ? Plain(item) : null,
                     _ => askable.Contains(item.Id) ? Plain(item) : null,
                 })
                 .OfType<InformationItem>(),
@@ -121,8 +122,8 @@ internal static class InformationRequestExtensions
     }
 
     // Whether answers of this type have an order (the ordering operators apply).
-    public static bool IsOrdered(this InformationItemType type) =>
-        type is InformationItemType.WholeNumber or InformationItemType.Number or InformationItemType.Date or InformationItemType.DateTime;
+    public static bool IsOrdered(this InputItemType type) =>
+        type is InputItemType.WholeNumber or InputItemType.Number or InputItemType.Date or InputItemType.DateTime;
 
     private static void Evaluate(
         IReadOnlyList<InformationItem> items,
@@ -155,25 +156,25 @@ internal static class InformationRequestExtensions
 
     // Ordering for numbers, dates and date-times; equality (0 or 1) for the other types; null when
     // either side cannot be read as the type (then no comparison holds).
-    private static int? Compare(InformationItemType type, string answer, string expected) =>
+    private static int? Compare(InputItemType type, string answer, string expected) =>
         type switch
         {
-            InformationItemType.Boolean =>
+            InputItemType.Boolean =>
                 bool.TryParse(answer, out var a) && bool.TryParse(expected, out var e) ? (a == e ? 0 : 1) : null,
-            InformationItemType.WholeNumber or InformationItemType.Number =>
+            InputItemType.WholeNumber or InputItemType.Number =>
                 decimal.TryParse(answer, NumberStyles.Number, CultureInfo.InvariantCulture, out var a) &&
                 decimal.TryParse(expected, NumberStyles.Number, CultureInfo.InvariantCulture, out var e) ? a.CompareTo(e) : null,
-            InformationItemType.Date =>
+            InputItemType.Date =>
                 DateOnly.TryParseExact(answer, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var a) &&
                 DateOnly.TryParseExact(expected, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var e) ? a.CompareTo(e) : null,
-            InformationItemType.DateTime =>
+            InputItemType.DateTime =>
                 DateTimeOffset.TryParse(answer, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var a) &&
                 DateTimeOffset.TryParse(expected, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var e) ? a.CompareTo(e) : null,
             _ => string.Equals(answer.Trim(), expected.Trim(), StringComparison.Ordinal) ? 0 : 1,
         };
 
     private static bool IsQuestion(InformationItem item) =>
-        item.Type is not (InformationItemType.Group or InformationItemType.Display);
+        item.Type is not (InputItemType.Group or InputItemType.Display);
 
     private static bool IsAnswered(IReadOnlyDictionary<string, IReadOnlyList<string>> answers, string id) =>
         answers.TryGetValue(id, out var given) && given.Any(x => !string.IsNullOrWhiteSpace(x));

@@ -283,7 +283,7 @@ internal sealed partial class KaleidoToolInvoker
                     Text = (note is null ? string.Empty : note + " ") +
                         $"Search {lookup.QueryTitle ?? lookup.Source}: enter details that identify the record" +
                         (lookup.Display.Count > 0 ? $" (e.g. {string.Join(", ", lookup.Display.Take(3).Select(Humanize))})." : "."),
-                    Type = InformationItemType.Text,
+                    Type = InputItemType.Text,
                 },
             ],
         };
@@ -302,7 +302,7 @@ internal sealed partial class KaleidoToolInvoker
                         ? string.Create(CultureInfo.InvariantCulture, $"Showing the first {candidates.Rows.Count} of {total} results. Pick one, or search again with more details."
 )
                         : "Pick the result that is the right record, or search again.",
-                    Type = InformationItemType.Choice,
+                    Type = InputItemType.Choice,
                     Options = candidates.Labels
                         .Select((label, i) => new InformationOption { Value = i.ToString(System.Globalization.CultureInfo.InvariantCulture), Display = label })
                         .Append(new InformationOption { Value = SearchAgainValue, Display = "None of these: search again" })

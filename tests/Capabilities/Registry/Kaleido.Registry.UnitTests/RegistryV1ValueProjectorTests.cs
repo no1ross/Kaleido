@@ -334,6 +334,28 @@ public sealed class RegistryV1ValueProjectorTests : Kaleido.UnitTests.SutFixture
             (described.DisplayName, described.Description, described.Prompt));
     }
 
+    [Fact]
+    public void Describe_AnnotatedInputPublishesItemTypeButTechnicalResultDoesNot()
+    {
+        var projector = CreateSut();
+        var property = typeof(AnnotatedInput).GetProperty(nameof(AnnotatedInput.Explanation))
+            ?? throw new InvalidOperationException("Explanation was not found.");
+
+        var input = projector.Describe(property);
+        var result = projector.DescribeType(typeof(AnnotatedInput), "result");
+
+        Assert.Equal("longText", input.ItemType);
+        Assert.Equal("string", input.Schema.Type);
+        Assert.Null(Assert.IsType<ValueSchema>(result.Schema).Properties?["explanation"].ItemType);
+    }
+
+    private sealed record AnnotatedInput
+    {
+        [InputItem(InputItemType.LongText)]
+        [Description("An explanation")]
+        public string Explanation { get; init; } = string.Empty;
+    }
+
     private sealed record DisplayStep
     {
         [Display(Name = "Field name", Description = "Displayed meaning", Prompt = "Ask for field")]

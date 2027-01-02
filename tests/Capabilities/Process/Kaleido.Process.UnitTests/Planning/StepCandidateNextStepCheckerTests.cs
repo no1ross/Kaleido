@@ -1,6 +1,7 @@
 using Kaleido.Contracts.Registry.V1;
 using Kaleido.Process.Context;
 using Kaleido.Process.Registry;
+using Kaleido.Registry;
 
 using Kaleido.UnitTests;
 
@@ -13,7 +14,7 @@ public sealed class StepCandidateNextStepCheckerTests
         new()
         {
             InformationRequestId = "out-of-network",
-            Items = [new InformationItem { Id = "q1", Text = "Proceed?", Type = InformationItemType.Boolean }]
+            Items = [new InformationItem { Id = "q1", Text = "Proceed?", Type = InputItemType.Boolean }]
         };
 
     private static StepCandidateNextStepChecker CreateSut(

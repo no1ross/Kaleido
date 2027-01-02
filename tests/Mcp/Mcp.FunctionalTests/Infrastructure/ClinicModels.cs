@@ -89,7 +89,7 @@ public static class VisitQuestions
             {
                 Id = Reason,
                 Text = "Why is the patient visiting today?",
-                Type = InformationItemType.Choice,
+                Type = InputItemType.Choice,
                 Options =
                 [
                     new InformationOption { Value = "checkup", Display = "Routine check-up" },
@@ -100,7 +100,7 @@ public static class VisitQuestions
             {
                 Id = Urgent,
                 Text = "Is it urgent?",
-                Type = InformationItemType.Boolean
+                Type = InputItemType.Boolean
             }
         ]
     };
@@ -118,7 +118,7 @@ public static class VisitQuestions
             {
                 Id = WhatHappened,
                 Text = "What happened?",
-                Type = InformationItemType.Text,
+                Type = InputItemType.Text,
                 EnableWhen = [new InformationCondition { Question = Urgent, Operator = InformationConditionOperator.Equals, Answer = "true" }]
             }
         ]

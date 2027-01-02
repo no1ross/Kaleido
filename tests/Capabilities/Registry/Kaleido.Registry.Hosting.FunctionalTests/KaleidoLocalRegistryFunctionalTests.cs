@@ -135,6 +135,12 @@ public sealed class KaleidoLocalRegistryFunctionalTests
 
         Assert.Equal(nameof(MembersSource), queryable.Id);
         Assert.Equal("name", Assert.Single(queryable.Fields).Id);
+        Assert.Equal("text", Assert.Single(queryable.Fields).ItemType);
+        Assert.Null(queryable.Result?.ItemSchema.Properties?["name"].ItemType);
+        using var wire = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var resultField = wire.RootElement.GetProperty("services")[0].GetProperty("queryables")[0]
+            .GetProperty("result").GetProperty("itemSchema").GetProperty("properties").GetProperty("name");
+        Assert.False(resultField.TryGetProperty("itemType", out _));
         Assert.Equal(["equals"], Assert.Single(queryable.Fields).Capabilities?.Filter?.Operators);
         Assert.Equal("name", Assert.Single(Assert.IsType<PagingDefinition>(queryable.Paging).DefaultSort).Field);
         Assert.Equal("/queryable/memberssource/query", Assert.Single(queryable.Bindings).Path);
@@ -219,6 +225,7 @@ public sealed class KaleidoLocalRegistryFunctionalTests
     {
         [Filterable(FilterOperator.Equals)]
         [Sortable]
+        [InputItem(InputItemType.Text)]
         public string Name { get; init; } = string.Empty;
     }
 

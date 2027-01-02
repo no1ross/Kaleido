@@ -48,6 +48,10 @@ public sealed record CaptureMemberStep : IProcessStep
 
 `ServiceName` and `ServiceVersion` pin the publishing service's identity, not a URL prefix; `Source`, optional `View` and `Field` are published names. The Process publisher validates the declaration's identity but does not query or require a configured destination for UI-only lookups. The actual consuming client must have that target configured and validates it before network access; a remote publisher's full lookup graph cannot be checked at the Process publisher's startup. Inputs in one `Group` use the **same** result; the default non-URL key is `service@version:source[:view]`, so different versions do not share a selection. Name groups when the same query is used twice. `Display` fields identify results for people; one field in the group can declare them. Kaleido publishes the link but never chooses a record: UI/MCP guides the user/agent ([MCP lookups](../../../src/Mcp/Mcp/README.md#lookups)); the handler must still validate the chosen id against its domain rules.
 
+## Opt-in input item types
+
+When a consumer or agent needs more than the CLR type to understand a known input, use `[InputItem]` on that step property. For example, `[InputItem(InputItemType.LongText)]` on a `string` explains that a longer response is expected; it does not change the typed validation rules or mandate a UI control. `InputItemType` and `[InputItem]` live in `Kaleido.Registry` and are shared with Queryable. The Registry publishes `inputs[].itemType` only for annotated properties. `Choice` requires `[Lookup]` on the same Process property; the caller selects a result and supplies its value. A plain enum's finite values alone do not constitute a lookup, and `Group`/`Display` belong only to runtime questionnaires. Invalid annotations fail at compilation (KAL2023) and at startup. Known fields remain step properties; runtime-decided questions still use an information request.
+
 ## Information step (runtime-decided questions)
 
 Known inputs are step properties. A handler that learns questions at runtime requires an information step; Kaleido owns the schema, not the question content:
@@ -65,7 +69,7 @@ return ProcessStepHandlerResult.RequireInformation<CaptureOutOfNetworkResponseSt
             {
                 Id = "reason",
                 Text = "Why is an out-of-network provider needed?",
-                Type = InformationItemType.Choice,
+                Type = InputItemType.Choice,
                 Options = [new InformationOption { Value = "no-in-network", Display = "No in-network provider available" }]
             }
         ]

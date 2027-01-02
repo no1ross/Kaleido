@@ -31,7 +31,7 @@
                   "classifications": [{ "namespace": "orders", "code": "personal-data" }]
                 },
                 {
-                  "id": "Quantity", "presence": { "required": true, "nullable": false },
+                  "id": "Quantity", "itemType": "wholeNumber", "presence": { "required": true, "nullable": false },
                   "schema": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 100, "allowedValues": [], "deniedValues": [] },
                   "classifications": []
                 },
@@ -105,7 +105,7 @@
           "access": { "mode": "authenticated", "requirements": [] },
           "fields": [
             {
-              "id": "Name", "presence": { "required": false, "nullable": false },
+              "id": "Name", "itemType": "text", "presence": { "required": false, "nullable": false },
               "schema": { "type": "string", "allowedValues": [], "deniedValues": [] },
               "capabilities": {
                 "filter": { "operators": ["equals", "contains"] },

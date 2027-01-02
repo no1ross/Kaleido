@@ -24,3 +24,4 @@ KAL2019 | Kaleido.Usage | Warning | A [Required] query parameter has a non-nulla
 KAL2020 | Kaleido.Usage | Error | A [Filterable] operator does not apply to the property's type
 KAL2021 | Kaleido.Usage | Warning | Step result or view output property has no description
 KAL2022 | Kaleido.Usage | Warning | An entry step's handler completes the process
+KAL2023 | Kaleido.Usage | Error | [InputItem] must describe a supported input with a matching type and lookup for Choice

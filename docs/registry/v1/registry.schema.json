@@ -231,6 +231,7 @@
         "displayName": { "type": "string" },
         "description": { "type": "string" },
         "prompt": { "type": "string" },
+        "itemType": { "enum": ["text", "longText", "boolean", "wholeNumber", "number", "date", "dateTime", "choice"] },
         "presence": { "$ref": "#/$defs/Presence" },
         "schema": { "$ref": "#/$defs/ValueSchema" },
         "valueSource": { "$ref": "#/$defs/ValueSource" },

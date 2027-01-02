@@ -60,14 +60,14 @@ public sealed class KaleidoJsonOptionsTests
                 {
                     Id = "Group",
                     Text = "About the member",
-                    Type = InformationItemType.Group,
+                    Type = InputItemType.Group,
                     Items =
                     [
                         new InformationItem
                         {
                             Id = "Side",
                             Text = "Which side?",
-                            Type = InformationItemType.Choice,
+                            Type = InputItemType.Choice,
                             Repeats = true,
                             Options = [new InformationOption { Value = "Left", Display = "Left side" }],
                             ProposedAnswers = [new InformationAnswer { Value = "Left" }],
@@ -122,7 +122,7 @@ public sealed class KaleidoJsonOptionsTests
             Names<MessageType>());
         Assert.Equal(
             """["text","longText","boolean","wholeNumber","number","date","dateTime","choice","display","group"]""",
-            Names<InformationItemType>());
+            Names<InputItemType>());
         Assert.Equal(
             """["exists","equals","notEquals","greaterThan","lessThan","greaterThanOrEqual","lessThanOrEqual"]""",
             Names<InformationConditionOperator>());
