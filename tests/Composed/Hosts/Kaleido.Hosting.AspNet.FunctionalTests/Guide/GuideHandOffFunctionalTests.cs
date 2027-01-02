@@ -514,7 +514,7 @@ public sealed class GuideHandOffFunctionalTests
                 {
                     InformationRequestId = "return-reason",
                     Title = "Why is this being returned?",
-                    Items = [new InformationItem { Id = "reason", Text = "Return reason", Type = InformationItemType.Text }],
+                    Items = [new InformationItem { Id = "reason", Text = "Return reason", Type = InputItemType.Text }],
                 }, opened),
                 ReturnMode.Required => ProcessStepHandlerResult.Success<ReceiveReturnStep>(opened),
                 ReturnMode.Restricted => ProcessStepHandlerResult.Success<ApproveReturnStep>(opened),

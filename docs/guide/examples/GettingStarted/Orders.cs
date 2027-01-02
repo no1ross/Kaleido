@@ -5,6 +5,7 @@ using Kaleido.Process;
 using Kaleido.Process.Execution;
 using Kaleido.Queryable;
 using Kaleido.Queryable.Query;
+using Kaleido.Registry;
 
 namespace Kaleido.Guide.Examples.GettingStarted;
 
@@ -65,6 +66,7 @@ public sealed record PlaceOrderStep : IProcessStep
 {
     [Required]
     [Description("What to order.")]
+    [InputItem(InputItemType.Text)]
     public required string Item { get; init; }
 
     [Range(1, 10)]

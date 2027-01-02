@@ -59,14 +59,14 @@ public sealed class GiftWrapHandler : IProcessStepHandler<GiftWrapStep>
                 {
                     Id = "wrap",
                     Text = "Should the order be gift wrapped?",
-                    Type = InformationItemType.Boolean,
+                    Type = InputItemType.Boolean,
                 },
                 // Asked only when the first answer is yes.
                 new InformationItem
                 {
                     Id = "paper",
                     Text = "Which wrapping paper?",
-                    Type = InformationItemType.Choice,
+                    Type = InputItemType.Choice,
                     Options =
                     [
                         new InformationOption { Value = "red", Display = "Red" },

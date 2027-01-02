@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics;
 using Kaleido.Observability;
+using Kaleido.Registry;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -348,15 +349,15 @@ public sealed class SqliteProcessContextStoreTests
                         {
                             Id = "reason",
                             Text = "Why?",
-                            Type = InformationItemType.Choice,
+                            Type = InputItemType.Choice,
                             Options = [new InformationOption { Value = "continuity", Display = "Continuity of care" }]
                         },
                         new InformationItem
                         {
                             Id = "details",
                             Text = "Details",
-                            Type = InformationItemType.Group,
-                            Items = [new InformationItem { Id = "visits", Text = "Visits", Type = InformationItemType.WholeNumber, Repeats = true }]
+                            Type = InputItemType.Group,
+                            Items = [new InformationItem { Id = "visits", Text = "Visits", Type = InputItemType.WholeNumber, Repeats = true }]
                         }
                     ]
                 }
@@ -373,10 +374,10 @@ public sealed class SqliteProcessContextStoreTests
         // #442: the exchange id survives a reload (a restart), so a stale answer is still refused.
         Assert.Equal("5c1e0b9a7d3f4e2a8b6c4d2e0f1a3b5c", request.ExchangeId);
         Assert.Equal("Out-of-network attestation", request.Title);
-        Assert.Equal(InformationItemType.Choice, request.Items[0].Type);
+        Assert.Equal(InputItemType.Choice, request.Items[0].Type);
         Assert.Equal("Continuity of care", Assert.Single(request.Items[0].Options).Display);
         var nested = Assert.Single(request.Items[1].Items);
-        Assert.Equal(InformationItemType.WholeNumber, nested.Type);
+        Assert.Equal(InputItemType.WholeNumber, nested.Type);
         Assert.True(nested.Repeats);
     }
 

@@ -1,3 +1,4 @@
+using Kaleido.Registry;
 using Kaleido.UnitTests;
 
 namespace Kaleido.Process.UnitTests;
@@ -8,45 +9,45 @@ public sealed class InformationRequestExtensionsTests
     private static InformationCondition When(string question, InformationConditionOperator op, string? answer = null) =>
         new() { Question = question, Operator = op, Answer = answer };
 
-    private static InformationItem Question(string id, InformationItemType type, params InformationCondition[] enableWhen) =>
+    private static InformationItem Question(string id, InputItemType type, params InformationCondition[] enableWhen) =>
         new()
         {
             Id = id,
             Text = id,
             Type = type,
-            Options = type == InformationItemType.Choice ? [new() { Value = "Spine" }, new() { Value = "Knee" }] : [],
+            Options = type == InputItemType.Choice ? [new() { Value = "Spine" }, new() { Value = "Knee" }] : [],
             EnableWhen = enableWhen,
         };
 
     private static Dictionary<string, IReadOnlyList<string>> Given(params (string Id, string[] Values)[] answers) =>
         answers.ToDictionary(x => x.Id, x => (IReadOnlyList<string>)x.Values, StringComparer.Ordinal);
 
-    public static TheoryData<InformationItemType, InformationConditionOperator, string, string[], bool> Comparisons() =>
+    public static TheoryData<InputItemType, InformationConditionOperator, string, string[], bool> Comparisons() =>
         new()
         {
-            { InformationItemType.Choice, InformationConditionOperator.Equals, "Knee", ["Knee"], true },
-            { InformationItemType.Choice, InformationConditionOperator.Equals, "Knee", ["Spine"], false },
-            { InformationItemType.Choice, InformationConditionOperator.NotEquals, "Spine", ["Knee"], true },
-            { InformationItemType.Choice, InformationConditionOperator.NotEquals, "Spine", ["Spine"], false },
-            { InformationItemType.Boolean, InformationConditionOperator.Equals, "true", ["True"], true },
-            { InformationItemType.WholeNumber, InformationConditionOperator.GreaterThan, "5", ["6"], true },
-            { InformationItemType.WholeNumber, InformationConditionOperator.GreaterThan, "5", ["5"], false },
-            { InformationItemType.WholeNumber, InformationConditionOperator.GreaterThanOrEqual, "5", ["5"], true },
-            { InformationItemType.Number, InformationConditionOperator.LessThan, "2.5", ["2.25"], true },
-            { InformationItemType.Number, InformationConditionOperator.LessThanOrEqual, "2.5", ["2.50"], true },
-            { InformationItemType.Date, InformationConditionOperator.LessThan, "2024-05-01", ["2024-04-30"], true },
-            { InformationItemType.DateTime, InformationConditionOperator.GreaterThan, "2024-05-01T00:00:00Z", ["2024-05-01T01:00:00+00:00"], true },
-            { InformationItemType.Text, InformationConditionOperator.Equals, "yes", [" yes "], true },
+            { InputItemType.Choice, InformationConditionOperator.Equals, "Knee", ["Knee"], true },
+            { InputItemType.Choice, InformationConditionOperator.Equals, "Knee", ["Spine"], false },
+            { InputItemType.Choice, InformationConditionOperator.NotEquals, "Spine", ["Knee"], true },
+            { InputItemType.Choice, InformationConditionOperator.NotEquals, "Spine", ["Spine"], false },
+            { InputItemType.Boolean, InformationConditionOperator.Equals, "true", ["True"], true },
+            { InputItemType.WholeNumber, InformationConditionOperator.GreaterThan, "5", ["6"], true },
+            { InputItemType.WholeNumber, InformationConditionOperator.GreaterThan, "5", ["5"], false },
+            { InputItemType.WholeNumber, InformationConditionOperator.GreaterThanOrEqual, "5", ["5"], true },
+            { InputItemType.Number, InformationConditionOperator.LessThan, "2.5", ["2.25"], true },
+            { InputItemType.Number, InformationConditionOperator.LessThanOrEqual, "2.5", ["2.50"], true },
+            { InputItemType.Date, InformationConditionOperator.LessThan, "2024-05-01", ["2024-04-30"], true },
+            { InputItemType.DateTime, InformationConditionOperator.GreaterThan, "2024-05-01T00:00:00Z", ["2024-05-01T01:00:00+00:00"], true },
+            { InputItemType.Text, InformationConditionOperator.Equals, "yes", [" yes "], true },
             // Unreadable as the type: no comparison holds.
-            { InformationItemType.WholeNumber, InformationConditionOperator.LessThan, "5", ["several"], false },
+            { InputItemType.WholeNumber, InformationConditionOperator.LessThan, "5", ["several"], false },
             // Repeats: Equals when any answer matches, NotEquals when none does.
-            { InformationItemType.Choice, InformationConditionOperator.Equals, "Knee", ["Spine", "Knee"], true },
-            { InformationItemType.Choice, InformationConditionOperator.NotEquals, "Knee", ["Spine", "Knee"], false },
+            { InputItemType.Choice, InformationConditionOperator.Equals, "Knee", ["Spine", "Knee"], true },
+            { InputItemType.Choice, InformationConditionOperator.NotEquals, "Knee", ["Spine", "Knee"], false },
         };
 
     [Theory]
     [MemberData(nameof(Comparisons))]
-    public void Holds_ComparesTheAnswerByTheQuestionsType(InformationItemType type, InformationConditionOperator op, string expected, string[] answers, bool holds)
+    public void Holds_ComparesTheAnswerByTheQuestionsType(InputItemType type, InformationConditionOperator op, string expected, string[] answers, bool holds)
     {
         Assert.Equal(holds, When("q", op, expected).Holds(Question("q", type), answers));
     }
@@ -59,24 +60,24 @@ public sealed class InformationRequestExtensionsTests
     [InlineData(InformationConditionOperator.Equals, "Spine", false)]
     public void Holds_ForAnUnansweredQuestion_OnlyNotExistsHolds(InformationConditionOperator op, string expected, bool holds)
     {
-        Assert.Equal(holds, When("q", op, expected).Holds(Question("q", InformationItemType.Choice), []));
+        Assert.Equal(holds, When("q", op, expected).Holds(Question("q", InputItemType.Choice), []));
     }
 
     [Fact]
     public void Holds_ExistsTrue_ForAnAnsweredQuestion()
     {
-        Assert.True(When("q", InformationConditionOperator.Exists, "true").Holds(Question("q", InformationItemType.Text), ["x"]));
+        Assert.True(When("q", InformationConditionOperator.Exists, "true").Holds(Question("q", InputItemType.Text), ["x"]));
     }
 
     [Theory]
-    [InlineData(InformationItemType.WholeNumber, true)]
-    [InlineData(InformationItemType.Number, true)]
-    [InlineData(InformationItemType.Date, true)]
-    [InlineData(InformationItemType.DateTime, true)]
-    [InlineData(InformationItemType.Choice, false)]
-    [InlineData(InformationItemType.Boolean, false)]
-    [InlineData(InformationItemType.Text, false)]
-    public void IsOrdered_OnlyForNumbersAndDates(InformationItemType type, bool ordered)
+    [InlineData(InputItemType.WholeNumber, true)]
+    [InlineData(InputItemType.Number, true)]
+    [InlineData(InputItemType.Date, true)]
+    [InlineData(InputItemType.DateTime, true)]
+    [InlineData(InputItemType.Choice, false)]
+    [InlineData(InputItemType.Boolean, false)]
+    [InlineData(InputItemType.Text, false)]
+    public void IsOrdered_OnlyForNumbersAndDates(InputItemType type, bool ordered)
     {
         Assert.Equal(ordered, type.IsOrdered());
     }
@@ -87,18 +88,18 @@ public sealed class InformationRequestExtensionsTests
             InformationRequestId = "mri",
             Items =
             [
-                Question("bodyPart", InformationItemType.Choice),
-                Question("laterality", InformationItemType.Text, When("bodyPart", InformationConditionOperator.NotEquals, "Spine")),
-                Question("therapy", InformationItemType.Boolean),
+                Question("bodyPart", InputItemType.Choice),
+                Question("laterality", InputItemType.Text, When("bodyPart", InformationConditionOperator.NotEquals, "Spine")),
+                Question("therapy", InputItemType.Boolean),
                 new InformationItem
                 {
                     Id = "therapyDetails",
                     Text = "Therapy",
-                    Type = InformationItemType.Group,
+                    Type = InputItemType.Group,
                     EnableWhen = [When("therapy", InformationConditionOperator.Equals, "true")],
-                    Items = [Question("weeks", InformationItemType.WholeNumber)],
+                    Items = [Question("weeks", InputItemType.WholeNumber)],
                 },
-                Question("either", InformationItemType.Text, When("bodyPart", InformationConditionOperator.Equals, "Knee"), When("therapy", InformationConditionOperator.Equals, "true")) with
+                Question("either", InputItemType.Text, When("bodyPart", InformationConditionOperator.Equals, "Knee"), When("therapy", InformationConditionOperator.Equals, "true")) with
                 {
                     EnableBehavior = InformationEnableBehavior.Any,
                 },
@@ -138,9 +139,9 @@ public sealed class InformationRequestExtensionsTests
             InformationRequestId = "chain",
             Items =
             [
-                Question("a", InformationItemType.Boolean),
-                Question("b", InformationItemType.Text, When("a", InformationConditionOperator.Equals, "true")),
-                Question("c", InformationItemType.Text, When("b", InformationConditionOperator.Exists, "true")),
+                Question("a", InputItemType.Boolean),
+                Question("b", InputItemType.Text, When("a", InformationConditionOperator.Equals, "true")),
+                Question("c", InputItemType.Text, When("b", InformationConditionOperator.Exists, "true")),
             ],
         };
 
@@ -153,7 +154,7 @@ public sealed class InformationRequestExtensionsTests
     [Fact]
     public void NextRound_HasOnlyThisRoundsQuestions_WithoutConditions()
     {
-        var request = Mri with { Items = [new InformationItem { Id = "intro", Text = "MRI questions", Type = InformationItemType.Display }, .. Mri.Items] };
+        var request = Mri with { Items = [new InformationItem { Id = "intro", Text = "MRI questions", Type = InputItemType.Display }, .. Mri.Items] };
 
         var first = request.NextRound(Given());
         var second = request.NextRound(Given(("bodyPart", ["Knee"]), ("therapy", ["true"])));
@@ -177,7 +178,7 @@ public sealed class InformationRequestExtensionsTests
     [Fact]
     public void NextRound_ForARequestWithoutConditions_IsTheRequest()
     {
-        var plain = new InformationRequest { InformationRequestId = "plain", Items = [Question("a", InformationItemType.Text)] };
+        var plain = new InformationRequest { InformationRequestId = "plain", Items = [Question("a", InputItemType.Text)] };
 
         Assert.Same(plain, plain.NextRound(Given()));
     }

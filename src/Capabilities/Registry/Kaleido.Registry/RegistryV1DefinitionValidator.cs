@@ -246,11 +246,11 @@ internal sealed class RegistryV1DefinitionValidator : IRegistryV1DefinitionValid
         CheckIds(values.Select(x => x.Id), scope);
         foreach (var value in values)
         {
-            ValidateValue(value);
+            ValidateValue(value, input: true);
         }
     }
 
-    private static void ValidateValue(ValueDefinition value, HashSet<ValueSchema>? path = null)
+    private static void ValidateValue(ValueDefinition value, HashSet<ValueSchema>? path = null, bool input = false)
     {
         if (value.Presence is null)
         {
@@ -261,6 +261,22 @@ internal sealed class RegistryV1DefinitionValidator : IRegistryV1DefinitionValid
         if (!value.Presence.Nullable && value.Schema.AllowedValues.Any(choice => choice.Kind is "null"))
         {
             throw Invalid($"Non-nullable value '{value.Id}' cannot offer null as an accepted value.");
+        }
+
+        if (value.ItemType is { } itemType && (!input || !(itemType switch
+        {
+            "text" or "longText" => value.Schema.Type is "string" && value.Schema.Format is null,
+            "boolean" => value.Schema.Type is "boolean",
+            "wholeNumber" => value.Schema.Type is "integer",
+            "number" => value.Schema.Type is "number",
+            "date" => value.Schema.Type is "string" && value.Schema.Format is "date",
+            "dateTime" => value.Schema.Type is "string" && value.Schema.Format is "date-time",
+            "choice" => (value.Schema.Type is "string" or "integer" or "number" or "boolean") &&
+                value.ValueSource is { Kind: "lookup", Lookup: not null },
+            _ => false,
+        })))
+        {
+            throw Invalid($"Value '{value.Id}' has an unsupported item type or one that does not match its input schema and source.");
         }
     }
 

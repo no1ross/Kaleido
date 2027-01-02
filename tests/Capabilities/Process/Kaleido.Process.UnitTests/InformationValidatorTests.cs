@@ -1,3 +1,4 @@
+using Kaleido.Registry;
 using Kaleido.UnitTests;
 
 namespace Kaleido.Process.UnitTests;
@@ -15,12 +16,12 @@ public sealed class InformationValidatorTests
             Title = "Out-of-network attestation",
             Items =
             [
-                new InformationItem { Id = "intro", Text = "Please answer the following.", Type = InformationItemType.Display },
+                new InformationItem { Id = "intro", Text = "Please answer the following.", Type = InputItemType.Display },
                 new InformationItem
                 {
                     Id = "reason",
                     Text = "Why is an out-of-network provider needed?",
-                    Type = InformationItemType.Choice,
+                    Type = InputItemType.Choice,
                     Options =
                     [
                         new InformationOption { Value = "no-in-network", Display = "No in-network provider available" },
@@ -31,13 +32,13 @@ public sealed class InformationValidatorTests
                 {
                     Id = "details",
                     Text = "Details",
-                    Type = InformationItemType.Group,
+                    Type = InputItemType.Group,
                     Items =
                     [
-                        new InformationItem { Id = "attested", Text = "I attest this is accurate.", Type = InformationItemType.Boolean },
-                        new InformationItem { Id = "visits", Text = "Number of visits", Type = InformationItemType.WholeNumber },
-                        new InformationItem { Id = "start", Text = "Start date", Type = InformationItemType.Date },
-                        new InformationItem { Id = "codes", Text = "Diagnosis codes", Type = InformationItemType.Text, Repeats = true }
+                        new InformationItem { Id = "attested", Text = "I attest this is accurate.", Type = InputItemType.Boolean },
+                        new InformationItem { Id = "visits", Text = "Number of visits", Type = InputItemType.WholeNumber },
+                        new InformationItem { Id = "start", Text = "Start date", Type = InputItemType.Date },
+                        new InformationItem { Id = "codes", Text = "Diagnosis codes", Type = InputItemType.Text, Repeats = true }
                     ]
                 }
             ]
@@ -59,7 +60,7 @@ public sealed class InformationValidatorTests
         {
             Id = "laterality",
             Text = "Which side is affected?",
-            Type = InformationItemType.Choice,
+            Type = InputItemType.Choice,
             Options = [new InformationOption { Value = "Left" }, new InformationOption { Value = "Right" }],
             ProposedAnswers = proposed.Select(x => new InformationAnswer { Value = x }).ToArray()
         };
@@ -69,7 +70,7 @@ public sealed class InformationValidatorTests
     {
         Assert.Empty(CreateSut().ValidateRequest(Proposing(
             Side("Left"),
-            new InformationItem { Id = "date", Text = "When?", Type = InformationItemType.Date, ProposedAnswers = [new InformationAnswer { Value = "2026-10-10" }] })));
+            new InformationItem { Id = "date", Text = "When?", Type = InputItemType.Date, ProposedAnswers = [new InformationAnswer { Value = "2026-10-10" }] })));
     }
 
     [Theory]
@@ -97,7 +98,7 @@ public sealed class InformationValidatorTests
         Assert.Contains(
             CreateSut().ValidateRequest(Proposing(
                 Side(),
-                new InformationItem { Id = "note", Text = "Note", Type = InformationItemType.Display, ProposedAnswers = [new InformationAnswer { Value = "x" }] })),
+                new InformationItem { Id = "note", Text = "Note", Type = InputItemType.Display, ProposedAnswers = [new InformationAnswer { Value = "x" }] })),
             x => x.Message.Contains("takes no proposed answer", StringComparison.Ordinal));
     }
 
@@ -131,16 +132,16 @@ public sealed class InformationValidatorTests
         var request =
             Request with
             {
-                Items = [.. Request.Items, new InformationItem { Id = "attested", Text = "Again", Type = InformationItemType.Boolean }]
+                Items = [.. Request.Items, new InformationItem { Id = "attested", Text = "Again", Type = InputItemType.Boolean }]
             };
 
         Assert.Contains(CreateSut().ValidateRequest(request), x => x.Message.Contains("'attested' is used more than once"));
     }
 
     [Theory]
-    [InlineData(InformationItemType.Choice, "has no options")]
-    [InlineData(InformationItemType.Group, "has no nested items")]
-    public void ValidateRequest_IncompleteItem_IsInvalid(InformationItemType type, string expected)
+    [InlineData(InputItemType.Choice, "has no options")]
+    [InlineData(InputItemType.Group, "has no nested items")]
+    public void ValidateRequest_IncompleteItem_IsInvalid(InputItemType type, string expected)
     {
         var request =
             Request with { Items = [new InformationItem { Id = "x", Text = "X", Type = type }] };
@@ -162,7 +163,7 @@ public sealed class InformationValidatorTests
                     {
                         Id = "x",
                         Text = "X",
-                        Type = InformationItemType.Choice,
+                        Type = InputItemType.Choice,
                         Options = [new InformationOption { Value = first }, new InformationOption { Value = second }],
                     },
                 ],
@@ -183,8 +184,8 @@ public sealed class InformationValidatorTests
                     {
                         Id = "x",
                         Text = "X",
-                        Type = InformationItemType.Text,
-                        Items = [new InformationItem { Id = "y", Text = "Y", Type = InformationItemType.Text }]
+                        Type = InputItemType.Text,
+                        Items = [new InformationItem { Id = "y", Text = "Y", Type = InputItemType.Text }]
                     }
                 ]
             };
@@ -325,8 +326,8 @@ public sealed class InformationValidatorTests
     {
         var problems =
             CreateSut().ValidateRequest(Proposing(
-                new InformationItem { Id = " ", Text = "Unnamed", Type = InformationItemType.Text },
-                new InformationItem { Id = "blank", Text = " ", Type = InformationItemType.Text }));
+                new InformationItem { Id = " ", Text = "Unnamed", Type = InputItemType.Text },
+                new InformationItem { Id = "blank", Text = " ", Type = InputItemType.Text }));
 
         Assert.Equal(2, problems.Count);
         Assert.All(problems, x => Assert.Equal(ProcessorErrorCodes.InformationRequestInvalid, x.Code));
@@ -342,8 +343,8 @@ public sealed class InformationValidatorTests
             {
                 Id = "details",
                 Text = "Details",
-                Type = InformationItemType.Group,
-                Items = [new InformationItem { Id = "note", Text = "Note", Type = InformationItemType.Text }],
+                Type = InputItemType.Group,
+                Items = [new InformationItem { Id = "note", Text = "Note", Type = InputItemType.Text }],
                 ProposedAnswers = [new InformationAnswer { Value = "x" }]
             };
 
@@ -356,12 +357,12 @@ public sealed class InformationValidatorTests
     public void ValidateRequest_WithoutProposedAnswers_OrSeveralForARepeatingQuestion_IsWellFormed()
     {
         Assert.Empty(CreateSut().ValidateRequest(Proposing(
-            new InformationItem { Id = "plain", Text = "Plain", Type = InformationItemType.Text, ProposedAnswers = null! },
+            new InformationItem { Id = "plain", Text = "Plain", Type = InputItemType.Text, ProposedAnswers = null! },
             new InformationItem
             {
                 Id = "codes",
                 Text = "Codes",
-                Type = InformationItemType.Text,
+                Type = InputItemType.Text,
                 Repeats = true,
                 ProposedAnswers = [new InformationAnswer { Value = "M54.5" }, new InformationAnswer { Value = "M51.2" }]
             })));
@@ -370,7 +371,7 @@ public sealed class InformationValidatorTests
     [Fact]
     public void ValidateRequest_ANullProposedAnswer_DoesNotFit()
     {
-        var item = new InformationItem { Id = "note", Text = "Note", Type = InformationItemType.Text, ProposedAnswers = [null!] };
+        var item = new InformationItem { Id = "note", Text = "Note", Type = InputItemType.Text, ProposedAnswers = [null!] };
 
         var problem = Assert.Single(CreateSut().ValidateRequest(Proposing(item)));
 
@@ -378,13 +379,13 @@ public sealed class InformationValidatorTests
     }
 
     [Theory]
-    [InlineData(InformationItemType.LongText, "free text", true)]
-    [InlineData(InformationItemType.Number, "3.5", true)]
-    [InlineData(InformationItemType.Number, "three", false)]
-    [InlineData(InformationItemType.DateTime, "2024-05-01T10:00:00Z", true)]
-    [InlineData(InformationItemType.DateTime, "later", false)]
-    [InlineData((InformationItemType)999, "anything", false)]
-    public void ValidateResponse_AnswerFit_FollowsTheItemType(InformationItemType type, string value, bool fits)
+    [InlineData(InputItemType.LongText, "free text", true)]
+    [InlineData(InputItemType.Number, "3.5", true)]
+    [InlineData(InputItemType.Number, "three", false)]
+    [InlineData(InputItemType.DateTime, "2024-05-01T10:00:00Z", true)]
+    [InlineData(InputItemType.DateTime, "later", false)]
+    [InlineData((InputItemType)999, "anything", false)]
+    public void ValidateResponse_AnswerFit_FollowsTheItemType(InputItemType type, string value, bool fits)
     {
         var request = new InformationRequest { InformationRequestId = "r", Items = [new InformationItem { Id = "q", Text = "Q?", Type = type }] };
         var answers = new Answers { InformationRequestId = "r", Items = [Answer("q", value)] };
@@ -395,13 +396,13 @@ public sealed class InformationValidatorTests
     }
 
     [Theory]
-    [InlineData(InformationItemType.Boolean, "expects true or false")]
-    [InlineData(InformationItemType.WholeNumber, "expects a whole number")]
-    [InlineData(InformationItemType.Number, "expects a number")]
-    [InlineData(InformationItemType.Date, "expects a date, yyyy-MM-dd")]
-    [InlineData(InformationItemType.DateTime, "expects an ISO 8601 date and time")]
-    [InlineData(InformationItemType.Text, "expects non-empty text")]
-    public void ValidateResponse_AnAnswerThatDoesNotFit_DescribesWhatTheQuestionExpects(InformationItemType type, string expected)
+    [InlineData(InputItemType.Boolean, "expects true or false")]
+    [InlineData(InputItemType.WholeNumber, "expects a whole number")]
+    [InlineData(InputItemType.Number, "expects a number")]
+    [InlineData(InputItemType.Date, "expects a date, yyyy-MM-dd")]
+    [InlineData(InputItemType.DateTime, "expects an ISO 8601 date and time")]
+    [InlineData(InputItemType.Text, "expects non-empty text")]
+    public void ValidateResponse_AnAnswerThatDoesNotFit_DescribesWhatTheQuestionExpects(InputItemType type, string expected)
     {
         var request = new InformationRequest { InformationRequestId = "r", Items = [new InformationItem { Id = "q", Text = "Q?", Type = type }] };
         var answers = new Answers { InformationRequestId = "r", Items = [Answer("q", " ")] };
@@ -414,7 +415,7 @@ public sealed class InformationValidatorTests
     [Fact]
     public void ValidateResponse_ANullAnswer_DoesNotFit()
     {
-        var request = new InformationRequest { InformationRequestId = "r", Items = [new InformationItem { Id = "q", Text = "Q?", Type = InformationItemType.Text }] };
+        var request = new InformationRequest { InformationRequestId = "r", Items = [new InformationItem { Id = "q", Text = "Q?", Type = InputItemType.Text }] };
         var answers = new Answers { InformationRequestId = "r", Items = [new InformationResponseItem { ItemId = "q", Answers = [null!] }] };
 
         var problem = Assert.Single(CreateSut().ValidateResponse(request, answers));
@@ -492,25 +493,25 @@ public sealed class InformationValidatorTests
                 {
                     Id = "bodyPart",
                     Text = "Which body part?",
-                    Type = InformationItemType.Choice,
+                    Type = InputItemType.Choice,
                     Options = [new() { Value = "Spine" }, new() { Value = "Knee" }],
                 },
                 new InformationItem
                 {
                     Id = "laterality",
                     Text = "Which side?",
-                    Type = InformationItemType.Choice,
+                    Type = InputItemType.Choice,
                     Options = [new() { Value = "Left" }, new() { Value = "Right" }],
                     EnableWhen = [When("bodyPart", InformationConditionOperator.NotEquals, "Spine")],
                 },
-                new InformationItem { Id = "therapy", Text = "Was physical therapy tried?", Type = InformationItemType.Boolean },
+                new InformationItem { Id = "therapy", Text = "Was physical therapy tried?", Type = InputItemType.Boolean },
                 new InformationItem
                 {
                     Id = "therapyDetails",
                     Text = "Therapy",
-                    Type = InformationItemType.Group,
+                    Type = InputItemType.Group,
                     EnableWhen = [When("therapy", InformationConditionOperator.Equals, "true")],
-                    Items = [new InformationItem { Id = "weeks", Text = "For how many weeks?", Type = InformationItemType.WholeNumber }],
+                    Items = [new InformationItem { Id = "weeks", Text = "For how many weeks?", Type = InputItemType.WholeNumber }],
                 },
             ],
         };
@@ -552,11 +553,11 @@ public sealed class InformationValidatorTests
             InformationRequestId = "conditions",
             Items =
             [
-                new InformationItem { Id = "intro", Text = "Intro", Type = InformationItemType.Display },
-                new InformationItem { Id = "side", Text = "Side", Type = InformationItemType.Choice, Options = [new() { Value = "Left" }] },
-                new InformationItem { Id = "count", Text = "Count", Type = InformationItemType.WholeNumber },
-                new InformationItem { Id = "target", Text = "Target", Type = InformationItemType.Text, EnableWhen = [condition] },
-                new InformationItem { Id = "later", Text = "Later", Type = InformationItemType.Text },
+                new InformationItem { Id = "intro", Text = "Intro", Type = InputItemType.Display },
+                new InformationItem { Id = "side", Text = "Side", Type = InputItemType.Choice, Options = [new() { Value = "Left" }] },
+                new InformationItem { Id = "count", Text = "Count", Type = InputItemType.WholeNumber },
+                new InformationItem { Id = "target", Text = "Target", Type = InputItemType.Text, EnableWhen = [condition] },
+                new InformationItem { Id = "later", Text = "Later", Type = InputItemType.Text },
             ],
         };
 

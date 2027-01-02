@@ -99,6 +99,8 @@ keyed by item id. They use Kaleido's own schema; Kaleido is not a FHIR framework
 | `InformationResponseItem` | `itemId`, `answers`, optional nested `items` (mirroring groups) |
 | `InformationAnswer` | `value` (text) |
 
+`InformationItem.Type` uses `Kaleido.Registry.InputItemType`, the same semantic vocabulary that a known Process or Queryable input can opt into with `[InputItem]`. The answer protocols are still distinct: questionnaire `choice` has inline `options` and text answers, while a typed step input annotated `Choice` must publish a Process lookup and submits the typed selected value. Runtime questionnaire choices do not require a lookup.
+
 Item types and the answers they accept:
 
 | `type` | Answer `value` |
@@ -127,7 +129,7 @@ new InformationItem
 {
     Id = "Laterality",
     Text = "Which side?",
-    Type = InformationItemType.Choice,
+    Type = InputItemType.Choice,
     Options = [new() { Value = "Left" }, new() { Value = "Right" }],
     EnableWhen = [new() { Question = "BodyPart", Operator = InformationConditionOperator.NotEquals, Answer = "Spine" }],
 }

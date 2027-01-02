@@ -1,3 +1,5 @@
+using Kaleido.Registry;
+
 namespace Kaleido.Process;
 
 /// <summary>
@@ -19,7 +21,7 @@ public sealed record InformationResponseItem
 
 /// <summary>One answer to a question.</summary>
 /// <remarks>
-/// Answers are text, interpreted by the question's <see cref="InformationItemType"/>:
+/// Answers are text, interpreted by the question's <see cref="InputItemType"/>:
 /// <see langword="true"/>/<see langword="false"/>, <c>42</c>, <c>12.5</c>, <c>2024-05-01</c>, an ISO 8601 date-time,
 /// an option value, or free text. Kaleido checks the shape only; converting answers into
 /// internal representations is the handler's job.

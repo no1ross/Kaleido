@@ -28,6 +28,7 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
     private static ValueDefinition Lookup(string service, string source = "members", string version = "1") => new()
     {
         Id = "id",
+        ItemType = "choice",
         Presence = new PresenceDefinition { Required = true, Nullable = false },
         Schema = new ValueSchema { Type = "string" },
         ValueSource = new ValueSourceDefinition
@@ -75,6 +76,7 @@ public sealed class RegistryCallerViewTests : Kaleido.UnitTests.SutFixture
         var result = await CreateSut().ForCallerAsync(full, Caller("alice"), evaluator.Object, local, TestContext.Current.CancellationToken);
         var input = Assert.Single(Assert.Single(Assert.Single(result.Services[0].Processes).Steps).Inputs);
         Assert.Equal(redacted, input.ValueSource is null);
+        Assert.Equal(redacted ? null : "choice", input.ItemType);
         Assert.Equal(redacted ? "pro_not_permitted" : null, input.Notice?.Code);
         Assert.NotNull(Assert.Single(step.Inputs).ValueSource);
     }

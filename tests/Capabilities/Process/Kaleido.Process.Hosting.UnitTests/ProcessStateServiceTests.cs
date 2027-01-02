@@ -1,6 +1,7 @@
 using Kaleido.Observability;
 using Kaleido.Process.Context;
 using Kaleido.Process.Storage;
+using Kaleido.Registry;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,7 +16,7 @@ public sealed class ProcessStateServiceTests : Kaleido.UnitTests.SutFixture
     private static readonly InformationRequest PendingRequest = new()
     {
         InformationRequestId = "out-of-network",
-        Items = [new InformationItem { Id = "q1", Text = "Proceed?", Type = InformationItemType.Boolean }],
+        Items = [new InformationItem { Id = "q1", Text = "Proceed?", Type = InputItemType.Boolean }],
     };
 
     private static ProcessStateService CreateSut(

@@ -15,36 +15,36 @@ public sealed class InformationRequestElicitorTests
         Title = "MRI information",
         Items =
         [
-            new InformationItem { Id = "intro", Text = "Answer for the current episode.", Type = InformationItemType.Display },
+            new InformationItem { Id = "intro", Text = "Answer for the current episode.", Type = InputItemType.Display },
             new InformationItem
             {
                 Id = "history",
                 Text = "History",
-                Type = InformationItemType.Group,
+                Type = InputItemType.Group,
                 Items =
                 [
-                    new InformationItem { Id = "weeks", Text = "Weeks of symptoms?", Type = InformationItemType.WholeNumber },
-                    new InformationItem { Id = "pain", Text = "Pain score?", Type = InformationItemType.Number }
+                    new InformationItem { Id = "weeks", Text = "Weeks of symptoms?", Type = InputItemType.WholeNumber },
+                    new InformationItem { Id = "pain", Text = "Pain score?", Type = InputItemType.Number }
                 ]
             },
             new InformationItem
             {
                 Id = "contrast",
                 Text = "Contrast?",
-                Type = InformationItemType.Choice,
+                Type = InputItemType.Choice,
                 Options = [new InformationOption { Value = "with", Display = "With contrast" }, new InformationOption { Value = "without" }]
             },
             new InformationItem
             {
                 Id = "sites",
                 Text = "Body sites?",
-                Type = InformationItemType.Choice,
+                Type = InputItemType.Choice,
                 Repeats = true,
                 Options = [new InformationOption { Value = "knee" }, new InformationOption { Value = "hip" }]
             },
-            new InformationItem { Id = "implant", Text = "Metal implant?", Type = InformationItemType.Boolean },
-            new InformationItem { Id = "onset", Text = "Onset date?", Type = InformationItemType.Date },
-            new InformationItem { Id = "notes", Text = "Notes?", Type = InformationItemType.LongText }
+            new InformationItem { Id = "implant", Text = "Metal implant?", Type = InputItemType.Boolean },
+            new InformationItem { Id = "onset", Text = "Onset date?", Type = InputItemType.Date },
+            new InformationItem { Id = "notes", Text = "Notes?", Type = InputItemType.LongText }
         ]
     };
 
@@ -95,7 +95,7 @@ public sealed class InformationRequestElicitorTests
         var elicitation = CreateSut().ToElicitation(new InformationRequest
         {
             InformationRequestId = "q",
-            Items = [new InformationItem { Id = "a", Text = "A?", Type = InformationItemType.Text }]
+            Items = [new InformationItem { Id = "a", Text = "A?", Type = InputItemType.Text }]
         });
 
         Assert.Equal("Please answer the following questions.", elicitation.Message);
@@ -150,7 +150,7 @@ public sealed class InformationRequestElicitorTests
             InformationRequestId = "q",
             Items =
             [
-                new InformationItem { Id = "at", Text = " When? ", Type = InformationItemType.DateTime, ProposedAnswers = [new InformationAnswer { Value = " " }, new InformationAnswer { Value = "2026-10-01T09:00:00Z" }] }
+                new InformationItem { Id = "at", Text = " When? ", Type = InputItemType.DateTime, ProposedAnswers = [new InformationAnswer { Value = " " }, new InformationAnswer { Value = "2026-10-01T09:00:00Z" }] }
             ]
         });
 
@@ -169,9 +169,9 @@ public sealed class InformationRequestElicitorTests
             InformationRequestId = "q",
             Items =
             [
-                new InformationItem { Id = "flag", Text = "Flag?", Type = InformationItemType.Boolean, ProposedAnswers = [new InformationAnswer { Value = "maybe" }] },
-                new InformationItem { Id = "count", Text = "Count?", Type = InformationItemType.WholeNumber, ProposedAnswers = [new InformationAnswer { Value = "many" }] },
-                new InformationItem { Id = "score", Text = "Score?", Type = InformationItemType.Number, ProposedAnswers = [new InformationAnswer { Value = "2.5" }] }
+                new InformationItem { Id = "flag", Text = "Flag?", Type = InputItemType.Boolean, ProposedAnswers = [new InformationAnswer { Value = "maybe" }] },
+                new InformationItem { Id = "count", Text = "Count?", Type = InputItemType.WholeNumber, ProposedAnswers = [new InformationAnswer { Value = "many" }] },
+                new InformationItem { Id = "score", Text = "Score?", Type = InputItemType.Number, ProposedAnswers = [new InformationAnswer { Value = "2.5" }] }
             ]
         });
 
@@ -189,10 +189,10 @@ public sealed class InformationRequestElicitorTests
             InformationRequestId = "q",
             Items =
             [
-                new InformationItem { Id = "flag", Text = "Flag?", Type = InformationItemType.Boolean },
-                new InformationItem { Id = "empty", Text = "Empty?", Type = InformationItemType.Text },
-                new InformationItem { Id = "shape", Text = "Shape?", Type = InformationItemType.Text },
-                new InformationItem { Id = "mixed", Text = "Mixed?", Type = InformationItemType.Choice, Repeats = true }
+                new InformationItem { Id = "flag", Text = "Flag?", Type = InputItemType.Boolean },
+                new InformationItem { Id = "empty", Text = "Empty?", Type = InputItemType.Text },
+                new InformationItem { Id = "shape", Text = "Shape?", Type = InputItemType.Text },
+                new InformationItem { Id = "mixed", Text = "Mixed?", Type = InputItemType.Choice, Repeats = true }
             ]
         };
         var content = new Dictionary<string, JsonElement>

@@ -86,7 +86,9 @@ public sealed class GettingStartedTests : IAsyncLifetime
         Assert.Equal(("orders", "1"), (service.Id.Name, service.Id.Version));
         var process = Assert.Single(service.Processes);
         var steps = process.Steps;
-        Assert.Contains(steps, step => step.Id == "PlaceOrderStep");
+        var placeOrder = Assert.Single(steps, step => step.Id == "PlaceOrderStep");
+        Assert.Equal("text", Assert.Single(placeOrder.Inputs, input => input.Id == "item").ItemType);
+        Assert.Null(Assert.Single(placeOrder.Inputs, input => input.Id == "quantity").ItemType);
         Assert.Contains(steps, step => step.Id == "ConfirmOrderStep");
         Assert.Contains(process.Bindings, binding => binding is { Operation: "execute", Method: "POST", Path: "/processes/execute" });
         Assert.Contains(process.Bindings, binding => binding is { Operation: "state", Method: "GET", Path: "/processes/{processId}" });

@@ -32,7 +32,7 @@ public sealed class KaleidoToolInvokerTests
     private static readonly InformationRequest Questions = new()
     {
         InformationRequestId = "visit-intake",
-        Items = [new InformationItem { Id = "urgent", Text = "Urgent?", Type = InformationItemType.Boolean }]
+        Items = [new InformationItem { Id = "urgent", Text = "Urgent?", Type = InputItemType.Boolean }]
     };
 
     private static readonly KaleidoTool Search = new()
@@ -2651,12 +2651,12 @@ public sealed class KaleidoToolInvokerTests
         InformationRequestId = "visit-intake",
         Items =
         [
-            new InformationItem { Id = "urgent", Text = "Urgent?", Type = InformationItemType.Boolean },
+            new InformationItem { Id = "urgent", Text = "Urgent?", Type = InputItemType.Boolean },
             new InformationItem
             {
                 Id = "reason",
                 Text = "Why is it urgent?",
-                Type = InformationItemType.Text,
+                Type = InputItemType.Text,
                 EnableWhen = [new InformationCondition { Question = "urgent", Operator = InformationConditionOperator.Equals, Answer = "true" }],
             },
         ]

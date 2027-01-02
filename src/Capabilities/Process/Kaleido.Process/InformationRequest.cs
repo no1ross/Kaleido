@@ -1,3 +1,5 @@
+using Kaleido.Registry;
+
 namespace Kaleido.Process;
 
 /// <summary>
@@ -69,15 +71,15 @@ public sealed record InformationItem
     public required string Text { get; init; }
 
     /// <summary>What kind of item this is, and so which answers it accepts.</summary>
-    public InformationItemType Type { get; init; }
+    public InputItemType Type { get; init; }
 
     /// <summary>Whether the question accepts more than one answer.</summary>
     public bool Repeats { get; init; }
 
-    /// <summary>The allowed answers of a <see cref="InformationItemType.Choice"/> question.</summary>
+    /// <summary>The allowed answers of a <see cref="InputItemType.Choice"/> question.</summary>
     public IReadOnlyList<InformationOption> Options { get; init; } = [];
 
-    /// <summary>Nested items (for a <see cref="InformationItemType.Group"/>).</summary>
+    /// <summary>Nested items (for a <see cref="InputItemType.Group"/>).</summary>
     public IReadOnlyList<InformationItem> Items { get; init; } = [];
 
     /// <summary>
@@ -118,7 +120,7 @@ public sealed record InformationItem
     /// {
     ///     Id = "Laterality",
     ///     Text = "Which side?",
-    ///     Type = InformationItemType.Choice,
+    ///     Type = InputItemType.Choice,
     ///     Options = [new() { Value = "Left" }, new() { Value = "Right" }],
     ///     EnableWhen = [new() { Question = "BodyPart", Operator = InformationConditionOperator.NotEquals, Answer = "Spine" }],
     /// }
@@ -204,38 +206,4 @@ public sealed record InformationOption
 
     /// <summary>The text shown for this option; defaults to <see cref="Value"/> when absent.</summary>
     public string? Display { get; init; }
-}
-
-/// <summary>The kind of an <see cref="InformationItem"/> and the answers it accepts.</summary>
-public enum InformationItemType
-{
-    /// <summary>Free text on one line; any non-empty answer.</summary>
-    Text,
-
-    /// <summary>Free text that may span lines; any non-empty answer.</summary>
-    LongText,
-
-    /// <summary>Yes/no; the answer is <see langword="true"/> or <see langword="false"/>.</summary>
-    Boolean,
-
-    /// <summary>A whole number, for example <c>42</c>.</summary>
-    WholeNumber,
-
-    /// <summary>A number, for example <c>12.5</c> (invariant culture).</summary>
-    Number,
-
-    /// <summary>A date, <c>yyyy-MM-dd</c>.</summary>
-    Date,
-
-    /// <summary>A date and time in ISO 8601, for example <c>2024-05-01T13:30:00Z</c>.</summary>
-    DateTime,
-
-    /// <summary>One of the item's <see cref="InformationItem.Options"/> (by value).</summary>
-    Choice,
-
-    /// <summary>Text to show, with no answer.</summary>
-    Display,
-
-    /// <summary>A container for nested items, with no answer of its own.</summary>
-    Group,
 }

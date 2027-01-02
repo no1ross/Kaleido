@@ -71,4 +71,6 @@ internal static class DiagnosticIds
 
     /// <summary>A handler returns Complete() for an entry step (no DependsOn or AvailableAfter).</summary>
     public const string EntryStepCompletesProcess = "KAL2022";
+
+    public const string InputItemTypeMismatch = "KAL2023";
 }

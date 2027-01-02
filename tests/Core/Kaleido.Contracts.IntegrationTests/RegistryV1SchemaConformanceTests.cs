@@ -213,6 +213,31 @@ public sealed class RegistryV1SchemaConformanceTests
     }
 
     [Fact]
+    public void UnannotatedValue_OmitsItemTypeWithDefaultWebSerialization()
+    {
+        var value = new Registry.V1.ValueDefinition
+        {
+            Id = "name",
+            Presence = new Registry.V1.PresenceDefinition { Required = false, Nullable = false },
+            Schema = new Registry.V1.ValueSchema { Type = "string" },
+        };
+        var wire = JsonSerializer.SerializeToElement(value, JsonSerializerOptions.Web);
+
+        Assert.False(wire.TryGetProperty("itemType", out _));
+    }
+
+    [Fact]
+    public void UnknownInputItemType_IsRejectedByTheDocumentSchema()
+    {
+        var document = JsonNode.Parse(File.ReadAllText(Path.Combine(Fixtures, "complete-registry-v1.json")))
+            ?? throw new InvalidOperationException("Complete Registry example is empty.");
+        var input = document["services"]?[0]?["processes"]?[0]?["steps"]?[0]?["inputs"]?[1]
+            ?? throw new InvalidOperationException("Example input is missing.");
+        input["itemType"] = "unknown";
+        Assert.False(Schema.Evaluate(document).IsValid);
+    }
+
+    [Fact]
     public void RemovedTransportFields_AreRejectedByTheDocumentSchema()
     {
         var empty = JsonNode.Parse(File.ReadAllText(Path.Combine(Fixtures, "minimal-registry-v1.json")))

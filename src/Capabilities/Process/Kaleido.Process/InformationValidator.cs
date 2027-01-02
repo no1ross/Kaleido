@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kaleido.Registry;
 
 namespace Kaleido.Process;
 
@@ -46,7 +47,7 @@ internal sealed class InformationValidator : IInformationValidator
         {
             errors.AddRange(ValidateConditions(item, questions, earlier));
 
-            if (item.Type is not (InformationItemType.Group or InformationItemType.Display) && !string.IsNullOrWhiteSpace(item.Id))
+            if (item.Type is not (InputItemType.Group or InputItemType.Display) && !string.IsNullOrWhiteSpace(item.Id))
             {
                 earlier.TryAdd(item.Id, item);
             }
@@ -79,19 +80,19 @@ internal sealed class InformationValidator : IInformationValidator
 
         switch (item.Type)
         {
-            case InformationItemType.Choice when item.Options.Count == 0:
+            case InputItemType.Choice when item.Options.Count == 0:
                 yield return RequestError($"Choice item '{item.Id}' has no options.");
                 break;
 
-            case InformationItemType.Choice when !HasUniqueNonEmptyValues(item.Options):
+            case InputItemType.Choice when !HasUniqueNonEmptyValues(item.Options):
                 yield return RequestError($"Choice item '{item.Id}' has empty or duplicate option values.");
                 break;
 
-            case InformationItemType.Group when item.Items.Count == 0:
+            case InputItemType.Group when item.Items.Count == 0:
                 yield return RequestError($"Group item '{item.Id}' has no nested items.");
                 break;
 
-            case not InformationItemType.Group when item.Items.Count > 0:
+            case not InputItemType.Group when item.Items.Count > 0:
                 yield return RequestError($"Item '{item.Id}' is a {item.Type} but has nested items; only groups nest.");
                 break;
         }
@@ -169,7 +170,7 @@ internal sealed class InformationValidator : IInformationValidator
                 continue;
             }
 
-            if (question.Type is InformationItemType.Group or InformationItemType.Display)
+            if (question.Type is InputItemType.Group or InputItemType.Display)
             {
                 if (item.Answers.Count > 0)
                 {
@@ -198,7 +199,7 @@ internal sealed class InformationValidator : IInformationValidator
     {
         foreach (var question in questions)
         {
-            if (question.Type is InformationItemType.Group or InformationItemType.Display)
+            if (question.Type is InputItemType.Group or InputItemType.Display)
             {
                 continue;
             }
@@ -296,7 +297,7 @@ internal sealed class InformationValidator : IInformationValidator
             yield break;
         }
 
-        if (item.Type is InformationItemType.Group or InformationItemType.Display)
+        if (item.Type is InputItemType.Group or InputItemType.Display)
         {
             yield return RequestError($"Item '{item.Id}' is a {item.Type} and takes no proposed answer.");
             yield break;
@@ -325,13 +326,13 @@ internal sealed class InformationValidator : IInformationValidator
 
         return question.Type switch
         {
-            InformationItemType.Text or InformationItemType.LongText => true,
-            InformationItemType.Boolean => bool.TryParse(value, out _),
-            InformationItemType.WholeNumber => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
-            InformationItemType.Number => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
-            InformationItemType.Date => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
-            InformationItemType.DateTime => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _),
-            InformationItemType.Choice => question.Options.Any(x => string.Equals(x.Value, value, StringComparison.Ordinal)),
+            InputItemType.Text or InputItemType.LongText => true,
+            InputItemType.Boolean => bool.TryParse(value, out _),
+            InputItemType.WholeNumber => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            InputItemType.Number => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
+            InputItemType.Date => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            InputItemType.DateTime => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _),
+            InputItemType.Choice => question.Options.Any(x => string.Equals(x.Value, value, StringComparison.Ordinal)),
             _ => false,
         };
     }
@@ -340,12 +341,12 @@ internal sealed class InformationValidator : IInformationValidator
         InformationItem question) =>
         question.Type switch
         {
-            InformationItemType.Boolean => "expects true or false",
-            InformationItemType.WholeNumber => "expects a whole number",
-            InformationItemType.Number => "expects a number",
-            InformationItemType.Date => "expects a date, yyyy-MM-dd",
-            InformationItemType.DateTime => "expects an ISO 8601 date and time",
-            InformationItemType.Choice => $"expects one of: {string.Join(", ", question.Options.Select(x => x.Value))}",
+            InputItemType.Boolean => "expects true or false",
+            InputItemType.WholeNumber => "expects a whole number",
+            InputItemType.Number => "expects a number",
+            InputItemType.Date => "expects a date, yyyy-MM-dd",
+            InputItemType.DateTime => "expects an ISO 8601 date and time",
+            InputItemType.Choice => $"expects one of: {string.Join(", ", question.Options.Select(x => x.Value))}",
             _ => "expects non-empty text",
         };
 

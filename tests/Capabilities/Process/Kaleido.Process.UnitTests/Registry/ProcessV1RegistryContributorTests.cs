@@ -324,6 +324,7 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
             DisplayName = "Answer",
             Description = "Answer description",
             Prompt = "Enter answer",
+            ItemType = "longText",
             Presence = new PresenceDefinition { Required = true, Nullable = false },
             Schema = new ValueSchema { Type = "string", MinLength = 2, MaxLength = 30 },
             Classifications = [new ClassificationDefinition { Namespace = "privacy", Code = "private" }],
@@ -335,6 +336,7 @@ public sealed class ProcessV1RegistryContributorTests : SutFixture
 
         Assert.Same(projected, input);
         Assert.Equal("Enter answer", input.Prompt);
+        Assert.Equal("longText", input.ItemType);
         Assert.Equal(2, input.Schema.MinLength);
         Assert.Equal(30, input.Schema.MaxLength);
         Assert.Equal("private", Assert.Single(input.Classifications).Code);

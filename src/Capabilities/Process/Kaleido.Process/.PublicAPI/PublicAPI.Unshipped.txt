@@ -417,19 +417,8 @@ Kaleido.Process.InformationItem.Repeats.get -> bool
 Kaleido.Process.InformationItem.Repeats.init -> void
 Kaleido.Process.InformationItem.Text.get -> string!
 Kaleido.Process.InformationItem.Text.init -> void
-Kaleido.Process.InformationItem.Type.get -> Kaleido.Process.InformationItemType
+Kaleido.Process.InformationItem.Type.get -> Kaleido.Registry.InputItemType
 Kaleido.Process.InformationItem.Type.init -> void
-Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Boolean = 2 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Choice = 7 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Date = 5 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.DateTime = 6 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Display = 8 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Group = 9 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.LongText = 1 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Number = 4 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.Text = 0 -> Kaleido.Process.InformationItemType
-Kaleido.Process.InformationItemType.WholeNumber = 3 -> Kaleido.Process.InformationItemType
 Kaleido.Process.InformationOption
 Kaleido.Process.InformationOption.<Clone>$() -> Kaleido.Process.InformationOption!
 Kaleido.Process.InformationOption.Display.get -> string?

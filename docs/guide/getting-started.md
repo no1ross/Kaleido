@@ -80,6 +80,7 @@ public sealed record PlaceOrderStep : IProcessStep
 {
     [Required]
     [Description("What to order.")]
+    [InputItem(InputItemType.Text)]
     public required string Item { get; init; }
 
     [Range(1, 10)]
